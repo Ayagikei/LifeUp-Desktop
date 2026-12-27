@@ -4,7 +4,6 @@ package net.lifeupapp.app.ui.page.list.share
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
@@ -14,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import lifeupdesktop.composeapp.generated.resources.*
@@ -97,12 +95,7 @@ internal fun SharePreview(title: String, entries: List<TodoItem>, busy: Boolean,
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SegmentedChoice(listOf("Markdown", stringResource(Res.string.desktop_share_image)),
                 if (picture) 1 else 0, { if (!busy) picture = it == 1 })
-            Row(Modifier.toggleable(notes, enabled = !busy, role = Role.Checkbox, onValueChange = { notes = it })
-                .heightIn(min = 38.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Checkbox(notes, null, enabled = !busy)
-                Text(stringResource(Res.string.desktop_share_notes), style = MaterialTheme.typography.body2)
-            }
+            DeskCheckbox(stringResource(Res.string.desktop_share_notes), notes, enabled = !busy) { notes = it }
         }
         Surface(Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = palette.page,
             border = BorderStroke(1.dp, palette.border)) {

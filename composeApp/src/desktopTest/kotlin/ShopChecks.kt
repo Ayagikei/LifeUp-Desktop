@@ -24,6 +24,13 @@ fun shopChecks() {
     check(shop.trade(unusable)?.buy == true && inventory.trade(unusable) == null)
     check(ShopSection.entries.all { it.trade(owned.copy(id = null)) == null })
     val box = Effect(7, rewards = listOf(Reward(12, "3", "9"), Reward(12, "2", "0", true)))
+    val originalXp = Effect(12, "-3", "8", true, listOf(99, 4, 99))
+    val changedXp = originalXp.withSelectedSkills(setOf(4, 99, 5))
+    check(changedXp == originalXp.copy(skills = listOf(99, 4, 99, 5)))
+    check(changedXp.withSelectedSkills(setOf(4, 5)).skills == listOf(4L, 5L))
+    val unchecked = originalXp.withSelectedSkills(setOf(4))
+    check(unchecked.withSelectedSkills(setOf(4, 99), originalXp.skills) == originalXp)
+    check(readEffects(JsonArray(listOf(changedXp.json()))) == listOf(changedXp))
     val effects = listOf(
         Effect(1), Effect(2), Effect(3), Effect(4, skills = listOf(5)), Effect(5, skills = listOf(8)),
         Effect(6, "3", target = 4), box, Effect(8, "60"), Effect(9, text = "lifeup://api/foo", webView = true),

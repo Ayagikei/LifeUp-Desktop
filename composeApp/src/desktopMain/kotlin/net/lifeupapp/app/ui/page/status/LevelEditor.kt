@@ -16,6 +16,8 @@ import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.Skill
 import net.lifeupapp.app.ui.component.*
 import net.lifeupapp.app.ui.page.list.Dialog
+import net.lifeupapp.app.ui.page.list.add.EditorGrid
+import net.lifeupapp.app.ui.theme.LocalAppPalette
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -46,8 +48,9 @@ internal fun LevelEditor(data: StatusStore.State, reload: () -> Unit, close: () 
     var loadError by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
     val needsRules = mode == Mode.LEVEL || mode == Mode.RULES
-    LaunchedEffect(needsRules, attempt) {
-        if (needsRules && book == null) {
+    var requestedRules by remember { mutableStateOf(false) }
+    LaunchedEffect(requestedRules, attempt) {
+        if (requestedRules && book == null) {
             loadError = null
             request { currentLevels() }.onSuccess { book = it }.onFailure { loadError = "" }
         }
@@ -70,7 +73,7 @@ internal fun LevelEditor(data: StatusStore.State, reload: () -> Unit, close: () 
                     Outcome.STALE -> Res.string.lvl_stale
                     Outcome.UNCONFIRMED -> Res.string.lvl_unconfirmed
                 }
-                Text(stringResource(message), color = if (result == Outcome.MATCH) MaterialTheme.colors.primary else MaterialTheme.colors.error)
+                Text(stringResource(message), color = if (result == Outcome.MATCH) LocalAppPalette.current.success else MaterialTheme.colors.error)
                 DeskButton(::finish) { Text(stringResource(Res.string.lvl_back)) }
             } else if (busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -79,6 +82,7 @@ internal fun LevelEditor(data: StatusStore.State, reload: () -> Unit, close: () 
                 SegmentedChoice(Mode.entries.map { stringResource(it.label) }, mode.ordinal, { index ->
                     if (mode != Mode.entries[index]) {
                         mode = Mode.entries[index]
+                        if (mode == Mode.LEVEL || mode == Mode.RULES) requestedRules = true
                         preflightFailed = false
                     }
                 })
@@ -137,8 +141,10 @@ private fun WalletInput(current: Long?, confirm: (Change) -> Unit) {
     var reason by remember { mutableStateOf("") }
     val target = walletTarget(current, amount)
     Text(stringResource(Res.string.lvl_current, current.toString()))
-    Field(amount, Res.string.lvl_target, valid = amount.isEmpty() || target != null) { amount = it }
-    Field(reason, Res.string.lvl_reason) { reason = it }
+    EditorGrid {
+        Field(amount, Res.string.lvl_target, Modifier.weight(1f), valid = amount.isEmpty() || target != null) { amount = it }
+        Field(reason, Res.string.lvl_reason, Modifier.weight(1f)) { reason = it }
+    }
     if (amount.isNotEmpty() && target == null) Text(stringResource(Res.string.lvl_invalid_coin), color = MaterialTheme.colors.error)
     val summary = stringResource(Res.string.lvl_coin_confirm, current.toString(), target.toString())
     FormActions {
@@ -159,23 +165,28 @@ private fun WalletInput(current: Long?, confirm: (Change) -> Unit) {
 private fun SkillInput(skills: List<Skill>, book: LevelBook?, confirm: (Change) -> Unit) {
     var selected by remember { mutableStateOf<Long?>(null) }
     var input by remember { mutableStateOf("") }
-    NamePicker(skills.mapNotNull { skill -> skill.id?.let { PickerOption(it, skill.name) } }, selected, {
+    val skill = StatusSkillPicker(skills, selected) {
+        if (it != selected) input = ""
         selected = it
-        input = ""
-    }, allowClear = false)
-    val skill = skills.firstOrNull { it.id != null && it.id == selected } ?: return
+    } ?: return
     val value = input.toIntOrNull()
-    val plan = book?.let { planLevels(it.rows, value) }
+    val plan = remember(book, value) { book?.let { planLevels(it.rows, value) } }
     val target = if (plan == null) value?.takeIf { it >= 0 } else plan.startExp
     Text(stringResource(Res.string.lvl_skill_now, skill.level, skill.exp))
     if (plan != null) {
         if (plan.count > 0) Text(stringResource(Res.string.lvl_possible, plan.count.toString()))
         else Text(stringResource(Res.string.lvl_empty), color = MaterialTheme.colors.error)
     }
-    Field(input, if (plan == null) Res.string.lvl_exp else Res.string.lvl_level, valid = input.isBlank() || target != null) {
+    Field(input, if (plan == null) Res.string.lvl_exp else Res.string.lvl_level,
+        Modifier.widthIn(max = 320.dp), valid = input.isEmpty() || target != null) {
         input = it
     }
-    if (input.isNotEmpty() && target == null) Text(stringResource(Res.string.lvl_invalid_exp), color = MaterialTheme.colors.error)
+    if (input.isNotEmpty() && target == null) {
+        Text(stringResource(if (plan == null) Res.string.status_bad_exp else Res.string.status_bad_level),
+            color = MaterialTheme.colors.error)
+    } else if (plan != null && target != null) {
+        Text(stringResource(Res.string.status_level_preview, target), color = LocalAppPalette.current.accentInk)
+    }
     val summary = stringResource(Res.string.lvl_skill_confirm, skill.name, skill.exp.toString(), target.toString()) +
         if (plan != null) " " + stringResource(Res.string.lvl_start, value.toString()) else ""
     suspend fun readSkill() = ApiServiceImpl.getSkills().find { it.id == skill.id }
@@ -201,16 +212,19 @@ private fun RulesInput(
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         itemsIndexed(rows) { index, row ->
             fun update(next: LevelRange) { updateRows(rows.toMutableList().apply { set(index, next) }) }
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Field(row.start, Res.string.lvl_from, Modifier.weight(1f)) { update(row.copy(start = it)) }
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val start = row.start.toIntOrNull() ?: 0
+                Field(row.start, Res.string.lvl_from, Modifier.weight(1f), valid = start > 0) { update(row.copy(start = it)) }
                 val last = index == rows.lastIndex
                 val end = if (last && row.end == Int.MAX_VALUE.toString()) "" else row.end
-                Field(end, Res.string.lvl_to, Modifier.weight(1.25f)) {
+                Field(end, Res.string.lvl_to, Modifier.weight(1.25f), valid = (row.end.toIntOrNull() ?: 0) >= maxOf(1, start)) {
                     update(row.copy(end = if (last && it.isEmpty()) Int.MAX_VALUE.toString() else it))
                 }
-                Field(row.exp, Res.string.lvl_cost, Modifier.weight(1.25f)) { update(row.copy(exp = it)) }
-                DeskTextButton({ updateRows(rows.filterIndexed { i, _ -> i != index }) }, enabled = rows.size > 1) {
-                    Text(stringResource(Res.string.growthx_remove))
+                Field(row.exp, Res.string.lvl_cost, Modifier.weight(1.25f), valid = (row.exp.toIntOrNull() ?: 0) > 0) {
+                    update(row.copy(exp = it))
+                }
+                DeskIconButton({ updateRows(rows.filterIndexed { i, _ -> i != index }) }, enabled = rows.size > 1) {
+                    Glyph(Mark.Close, stringResource(Res.string.status_remove_range, index + 1))
                 }
             }
         }
@@ -243,7 +257,7 @@ private fun RulesInput(
     }
     val switch = stringResource(if (book.custom) Res.string.lvl_reset else Res.string.lvl_restore)
     val prompt = stringResource(if (book.custom) Res.string.lvl_reset_confirm else Res.string.lvl_restore_confirm)
-    Divider(color = net.lifeupapp.app.ui.theme.LocalAppPalette.current.border)
+    Divider(color = LocalAppPalette.current.border)
     DeskOutline({
         confirm(Change(prompt, "level_define", listOf("custom" to (!book.custom).toString()),
             unchanged = { currentLevels() == book },

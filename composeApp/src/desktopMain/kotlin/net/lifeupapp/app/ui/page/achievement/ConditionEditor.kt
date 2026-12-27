@@ -1,7 +1,9 @@
 package net.lifeupapp.app.ui.page.achievement
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
+import SkillIcon
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import net.lifeupapp.app.ui.page.item.MerchandiseArt
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -11,14 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import net.lifeupapp.app.ui.theme.LocalAppPalette
 import lifeupdesktop.composeapp.generated.resources.*
-import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.*
-import net.lifeupapp.app.ui.AppStore
 import net.lifeupapp.app.ui.component.*
-import net.lifeupapp.app.ui.page.list.Dialog
 import net.lifeupapp.app.ui.page.status.*
-import net.lifeupapp.app.ui.theme.AppDimens
-import net.lifeupapp.app.ui.view.PageState
 import org.jetbrains.compose.resources.stringResource
 
 internal val conditionLabels = mapOf(
@@ -73,6 +70,7 @@ internal val conditionLabels = mapOf(
 internal fun ConditionEditor(
     rows: List<ConditionRow>,
     options: Map<Relation, List<PickerOption>>,
+    catalog: RewardCatalog,
     onChange: (List<ConditionRow>) -> Unit,
 ) {
     val types = conditionLabels.map { (type, label) -> PickerOption(type.toLong(), stringResource(label)) }
@@ -104,7 +102,8 @@ internal fun ConditionEditor(
                     Relation.SKILL -> Res.string.editor_skill
                     else -> Res.string.growthx_item
                 })
-                NamePicker(choices, row.related, { update(row.copy(related = it)) }, allowClear = false)
+                NamePicker(choices, row.related, { update(row.copy(related = it)) }, allowClear = false,
+                    leading = { ConditionIcon(row.relation, it, catalog) })
                 if (row.related != null && choices.none { it.id == row.related }) {
                     Text(stringResource(Res.string.growthx_missing), color = MaterialTheme.colors.error)
                 }
@@ -122,6 +121,7 @@ internal fun ConditionEditor(
 internal fun ConditionSummary(
     condition: AchievementCondition,
     options: Map<Relation, List<PickerOption>>,
+    catalog: RewardCatalog,
     actions: GrowthActions,
     close: () -> Unit,
 ) {
@@ -132,7 +132,11 @@ internal fun ConditionSummary(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, style = MaterialTheme.typography.subtitle2)
-            if (subject != null) Text(subject, style = MaterialTheme.typography.body2)
+            if (subject != null) Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ConditionIcon(relation, condition.relatedId, catalog)
+                Text(subject, style = MaterialTheme.typography.body2)
+            }
             Text(stringResource(Res.string.growthx_progress, condition.current, condition.target, "${condition.progress}%"),
                 style = MaterialTheme.typography.caption, color = LocalAppPalette.current.muted)
         }
@@ -144,5 +148,15 @@ internal fun ConditionSummary(
             DeskOutline({ actions.send("unlock_condition", listOf("id" to condition.id.toString()), close) },
                 enabled = !actions.busy) { Text(stringResource(Res.string.growthx_manual)) }
         }
+    }
+}
+
+@Composable
+private fun ConditionIcon(relation: Relation, id: Long, catalog: RewardCatalog) {
+    val icon = Modifier.size(26.dp).clearAndSetSemantics {}
+    when (relation) {
+        Relation.ITEM -> catalog.items[id]?.let { MerchandiseArt(it.name, it.icon, 26.dp, icon) }
+        Relation.SKILL -> catalog.skills[id]?.let { key(id, it.icon) { SkillIcon(it, icon) } }
+        else -> Unit
     }
 }

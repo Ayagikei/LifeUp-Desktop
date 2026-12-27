@@ -16,13 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerState
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,8 +30,12 @@ import androidx.compose.ui.window.rememberDialogState
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.ui.page.list.rememberScrollbarAdapter
 import net.lifeupapp.app.ui.component.*
+import net.lifeupapp.app.ui.page.achievement.AchievementIcon
+import net.lifeupapp.app.ui.page.item.MerchandiseArt
+import net.lifeupapp.app.datasource.data.Achievement
+import net.lifeupapp.app.datasource.data.ShopItem
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import net.lifeupapp.app.datasource.ApiServiceImpl
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import net.lifeupapp.app.ui.view.AsyncImage
@@ -45,10 +44,8 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import java.io.File
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.util.*
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 
@@ -58,6 +55,7 @@ fun FeelingsInputDialog(
     onCloseRequest: () -> Unit,
     onSubmit: (String, Long, List<String>, List<File>, Int?, Long?) -> Unit,
     initialContent: String = "",
+    initialLinkTitle: String = "",
     initialTimeMillis: Long? = null,
     initialAttachments: List<String> = emptyList(),
     saving: Boolean,
@@ -75,17 +73,9 @@ fun FeelingsInputDialog(
     val scrollState = rememberScrollState()
     val title = stringResource(if (initialTimeMillis == null) Res.string.feelings_input_dialog_title else Res.string.desk_editing)
 
-    val currentDate = remember {
-        Calendar.getInstance().apply { initialTimeMillis?.let { timeInMillis = it } }
-    }
-    val datePickerState =
-        rememberDatePickerState(initialSelectedDateMillis = currentDate.toInstant().atZone(ZoneId.systemDefault())
-            .toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    val timePickerState = rememberTimePickerState(
-        initialHour = currentDate.get(Calendar.HOUR_OF_DAY),
-        initialMinute = currentDate.get(Calendar.MINUTE),
-        is24Hour = true
-    )
+    val initial = remember { (initialTimeMillis?.let(Instant::ofEpochMilli) ?: Instant.now()).atZone(ZoneId.systemDefault()) }
+    var date by remember { mutableStateOf(initial.toLocalDate()) }
+    var time by remember { mutableStateOf(LocalTime.of(initial.hour, initial.minute)) }
 
     DialogWindow(
         onCloseRequest = onCloseRequest,
@@ -106,13 +96,14 @@ fun FeelingsInputDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(title, style = MaterialTheme.typography.h6)
+                    Text(title, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.h6)
                     DeskButton(
                         enabled = !saving && (content.isNotBlank() || existing.isNotEmpty() || selectedImagePaths.isNotEmpty()) &&
                             (link == null || link == 2 || target != null),
                         onClick = {
-                            val time = combineDateTime(datePickerState, timePickerState)
-                            val timestamp = initialTimeMillis?.takeIf { it / 60000 == time / 60000 } ?: time
+                            val timestamp = if (date == initial.toLocalDate() &&
+                                time.hour == initial.hour && time.minute == initial.minute && initialTimeMillis != null
+                            ) initialTimeMillis else date.atTime(time).atZone(initial.zone).toInstant().toEpochMilli()
                             onSubmit(content, timestamp, existing, selectedImagePaths.map(::File), link, target)
                         }
                     ) {
@@ -139,6 +130,9 @@ fun FeelingsInputDialog(
                     Text(stringResource(Res.string.utilityui_related), style = MaterialTheme.typography.subtitle2)
                     Spacer(Modifier.height(6.dp))
                     FeelingLink(initialTimeMillis != null, link, target, { link = it; target = null }, { target = it })
+                    if (link == null && initialLinkTitle.isNotBlank()) {
+                        Text(initialLinkTitle, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.body2)
+                    }
                     Spacer(Modifier.height(12.dp))
                     // Date and Time selection
                     FlowRow(
@@ -154,7 +148,7 @@ fun FeelingsInputDialog(
                             Text(
                                 stringResource(
                                     Res.string.feelings_input_date_format,
-                                    getSelectedDateString(datePickerState)
+                                    date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
                                 )
                             )
                         }
@@ -162,31 +156,25 @@ fun FeelingsInputDialog(
                             Text(
                                 stringResource(
                                     Res.string.feelings_input_time_format,
-                                    getSelectedTimeString(timePickerState)
+                                    time.toString()
                                 )
                             )
                         }
                     }
 
-                    if (showDatePicker) {
-                        DatePickerDialog(
-                            onDismissRequest = { showDatePicker = false },
-                            confirmButton = {
-                                DeskTextButton(onClick = { showDatePicker = false }) {
-                                    Text(stringResource(Res.string.feelings_input_ok))
-                                }
-                            }
-                        ) {
-                            DatePicker(state = datePickerState)
-                        }
-                    }
+                    if (showDatePicker) CalendarDayDialog(date, { showDatePicker = false }) { date = it }
 
                     if (showTimePicker) {
+                        val draftTime = rememberTimePickerState(initialHour = time.hour,
+                            initialMinute = time.minute, is24Hour = true)
                         TimePickerDialog(
                             onDismiss = { showTimePicker = false },
-                            onConfirm = { showTimePicker = false }
+                            onConfirm = {
+                                time = LocalTime.of(draftTime.hour, draftTime.minute)
+                                showTimePicker = false
+                            }
                         ) {
-                            TimePicker(state = timePickerState)
+                            TimePicker(state = draftTime)
                         }
                     }
 
@@ -200,22 +188,29 @@ fun FeelingsInputDialog(
                         Text(stringResource(Res.string.desk_photos))
                     }
                     if (existing.isNotEmpty()) {
-                        LazyRow {
+                        val attachmentsState = rememberLazyListState()
+                        LazyRow(state = attachmentsState) {
                             itemsIndexed(existing) { index, uri ->
                                 key(uri) {
                                     Box(Modifier.padding(4.dp)) {
                                         AsyncImage(true, { loadImageBitmap(ApiServiceImpl.getIconUrl(uri)) },
                                             { BitmapPainter(it) }, stringResource(Res.string.feelings_input_attachment_desc, index + 1),
                                             Modifier.size(108.dp).clip(MaterialTheme.shapes.small), contentScale = ContentScale.Crop,
-                                            onError = { Spacer(Modifier.size(108.dp)) })
+                                            onError = {
+                                                Image(painterResource(Res.drawable.ic_pic_loading_cir),
+                                                    stringResource(Res.string.feelings_input_attachment_desc, index + 1),
+                                                    Modifier.size(108.dp))
+                                            })
                                         DeskIconButton(enabled = !saving, onClick = { existing = existing.filterIndexed { i, _ -> i != index } },
                                             modifier = Modifier.align(Alignment.TopEnd).background(MaterialTheme.colors.surface, CircleShape)) {
-                                            Icon(Icons.Default.Delete, stringResource(Res.string.feelings_input_delete_image))
+                                            Icon(Icons.Default.Delete, stringResource(Res.string.feelings_input_delete_image),
+                                                tint = MaterialTheme.colors.error)
                                         }
                                     }
                                 }
                             }
                         }
+                        HorizontalScrollbar(rememberScrollbarAdapter(attachmentsState), Modifier.fillMaxWidth())
                     }
                     // Image preview
                     if (selectedImagePaths.isNotEmpty()) {
@@ -318,29 +313,6 @@ fun TimePickerDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-fun getSelectedDateString(state: DatePickerState): String {
-    return state.selectedDateMillis?.let { millis ->
-        val date = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-        date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
-    } ?: "Not set"
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-fun getSelectedTimeString(state: TimePickerState): String {
-    return String.format("%02d:%02d", state.hour, state.minute)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-fun combineDateTime(dateState: DatePickerState, timeState: TimePickerState): Long {
-    val date = dateState.selectedDateMillis?.let {
-        Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-    } ?: LocalDate.now()
-    val time = LocalTime.of(timeState.hour, timeState.minute)
-    return date.atTime(time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-}
-
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FeelingLink(
@@ -360,6 +332,8 @@ private fun FeelingLink(
     if (link == null || link == 2) return
     Spacer(Modifier.height(8.dp))
     var options by remember(link) { mutableStateOf<List<PickerOption>?>(null) }
+    var achievements by remember(link) { mutableStateOf<Map<Long?, Achievement>>(emptyMap()) }
+    var items by remember(link) { mutableStateOf<Map<Long?, ShopItem>>(emptyMap()) }
     var error by remember(link) { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
     LaunchedEffect(link, attempt) {
@@ -367,9 +341,14 @@ private fun FeelingLink(
         try {
             options = when (link) {
                 0 -> ApiServiceImpl.getAllTasks().mapNotNull { t -> t.id?.let { PickerOption(it, t.name) } }
-                1 -> ApiServiceImpl.getAllAchievements().filter { it.isNormalAchievement() }
-                    .mapNotNull { a -> a.id?.let { PickerOption(it, a.name) } }
-                else -> ApiServiceImpl.getAllItems().mapNotNull { i -> i.id?.let { PickerOption(it, i.name) } }
+                1 -> {
+                    achievements = ApiServiceImpl.getAllAchievements().filter { it.isNormalAchievement() }.associateBy { it.id }
+                    achievements.values.mapNotNull { a -> a.id?.let { PickerOption(it, a.name) } }
+                }
+                else -> {
+                    items = ApiServiceImpl.getAllItems().associateBy { it.id }
+                    items.values.mapNotNull { i -> i.id?.let { PickerOption(it, i.name) } }
+                }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -380,6 +359,18 @@ private fun FeelingLink(
     when {
         error -> DeskTextButton(onClick = { attempt++ }) { Text(stringResource(Res.string.desk_retry)) }
         options == null -> LinearProgressIndicator()
-        else -> NamePicker(options.orEmpty(), target, select)
+        else -> NamePicker(options.orEmpty(), target, select, leading = { id ->
+            val icon = Modifier.size(24.dp).clearAndSetSemantics {}
+            when (link) {
+                0 -> Glyph(Mark.Tasks, modifier = icon)
+                1 -> achievements[id]?.let { achievement ->
+                    val resolved = remember(achievement) { achievement.copy(iconUri = ApiServiceImpl.getIconUrl(achievement.iconUri)) }
+                    AchievementIcon(resolved, icon)
+                }
+                else -> items[id]?.let { item ->
+                    MerchandiseArt(item.name, remember(item.icon) { ApiServiceImpl.getIconUrl(item.icon) }, 24.dp, icon)
+                }
+            }
+        })
     }
 }

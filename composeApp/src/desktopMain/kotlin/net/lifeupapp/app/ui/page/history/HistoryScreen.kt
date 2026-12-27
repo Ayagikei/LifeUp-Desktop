@@ -17,8 +17,6 @@ import net.lifeupapp.app.ui.page.list.add.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalDensity
 import java.time.format.DateTimeFormatter
@@ -37,11 +35,18 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
     var showRewards by remember { mutableStateOf(false) }
     val catalog = rememberRewardCatalog(
-        needSkills = showRewards && state.items.any { it.exp != 0 && it.skillIds.isNotEmpty() },
-        needItems = showRewards && state.items.any { it.items.isNotEmpty() || it.itemId > 0 }
+        needSkills = showRewards && state.items.any { task ->
+            task.skillIds.isNotEmpty() && (task.exp != 0 || task.subTasks.any { it.exp != 0 })
+        },
+        needItems = showRewards && state.items.any { task ->
+            task.items.isNotEmpty() || task.itemId > 0 || task.subTasks.any { it.items.isNotEmpty() }
+        }
     )
     var pending by remember { mutableStateOf<Pair<Task, HistoryCommand>?>(null) }
-    val visible = remember(state.items, query) { state.items.filter { it.matchesQuery(query.trim()) } }
+    val visible = remember(state.items, query, showRewards, catalog.items, catalog.skills) {
+        val q = query.trim()
+        state.items.filter { it.matchesQuery(q) || showRewards && catalog.matches(it, q) }
+    }
     val busy = store.action.busy || state.loading
     Column(modifier) {
         TaskNotice(store.action)
@@ -57,14 +62,12 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
             Column {
                 val date = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL) }
                 val time = remember { DateTimeFormatter.ofPattern("HH:mm") }
-                Row(Modifier.fillMaxWidth().padding(horizontal = pageGutter).padding(bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    DesktopSearch(query, { query = it }, Modifier.weight(1f), stringResource(Res.string.taskx_search_history))
-                    Row(Modifier.toggleable(showRewards, role = Role.Checkbox, onValueChange = { showRewards = it })
-                        .heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Checkbox(showRewards, null)
-                        Text(stringResource(Res.string.desk_reward_config), style = MaterialTheme.typography.body2)
+                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = pageGutter).padding(bottom = 10.dp)) {
+                    val narrow = maxWidth < 470.dp * LocalDensity.current.fontScale
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        DesktopSearch(query, { query = it }, if (narrow) Modifier.fillMaxWidth() else Modifier.weight(1f),
+                            stringResource(if (showRewards) Res.string.desk_find_history_rewards else Res.string.taskx_search_history))
+                        DeskCheckbox(stringResource(Res.string.desk_reward_config), showRewards) { showRewards = it }
                     }
                 }
                 AppList(onNearEnd = { if (query.isBlank() && !busy && !state.moreError) store.load(true) }) {
@@ -135,13 +138,17 @@ private fun HistoryRow(task: Task, time: String?, busy: Boolean, catalog: Reward
                         if (time != null) Text(time, style = MaterialTheme.typography.caption, color = colors.muted)
                     }
                     if (task.notes.isNotBlank()) Text(task.notes, style = MaterialTheme.typography.body2, color = colors.muted)
-                    if (query.isNotEmpty()) task.subTasks.filter { it.todo.contains(query, true) }.forEach {
+                    if (catalog != null) RewardStrip(task.rewards(), catalog, Modifier.padding(top = 4.dp))
+                    task.subTasks.filter { child ->
+                        if (query.isBlank()) catalog != null && !child.rewards(task).empty
+                        else catalog?.matchesChild(task, child, query) ?: child.todo.contains(query, true)
+                    }.forEach { child ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Glyph(Mark.List, modifier = Modifier.size(16.dp), tint = colors.muted)
-                            Text(it.todo, style = MaterialTheme.typography.body2)
+                            Text(child.todo, style = MaterialTheme.typography.body2)
                         }
+                        if (catalog != null) RewardStrip(child.rewards(task), catalog, Modifier.padding(start = 22.dp))
                     }
-                    if (catalog != null) RewardStrip(task.rewards(), catalog, Modifier.padding(top = 4.dp))
                 }
                 if (task.id != null) {
                     val commands = HistoryCommand.entries.filter { it.available(task.status) }

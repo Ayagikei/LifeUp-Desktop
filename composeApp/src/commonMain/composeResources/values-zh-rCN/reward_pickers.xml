@@ -1,0 +1,8 @@
+<resources>
+    <string name="desk_picker_add_item">添加物品</string>
+    <string name="desk_picker_search_items">按物品名称搜索</string>
+    <string name="desk_picker_quantity">%1$s的数量</string>
+    <string name="desk_picker_unknown_skill">未知属性 #%1$s</string>
+    <string name="desk_picker_unknown_item">未知物品 #%1$s</string>
+    <string name="desk_picker_search_skills">按属性名称搜索</string>
+</resources>

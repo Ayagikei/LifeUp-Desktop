@@ -3,6 +3,12 @@ package net.lifeupapp.app.ui.page.feelings
 import net.lifeupapp.app.ui.component.DeskButton
 import net.lifeupapp.app.ui.component.DeskTextButton
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +23,7 @@ import kotlinx.coroutines.launch
 import net.lifeupapp.app.ui.page.save.showDirectoryChooser
 import net.lifeupapp.app.ui.AppStore
 import net.lifeupapp.app.ui.page.feelings.add.FeelingsInputDialog
-import net.lifeupapp.app.ui.page.list.Dialog
+import net.lifeupapp.app.ui.component.DeskCheckbox
 import net.lifeupapp.app.ui.text.StringText
 @Composable
 fun FeelingsScreen(modifier: Modifier = Modifier) {
@@ -44,6 +50,7 @@ fun FeelingsScreen(modifier: Modifier = Modifier) {
     if (state.showAddedDialog) {
         FeelingsInputDialog(
             initialContent = state.editingFeeling?.content.orEmpty(),
+            initialLinkTitle = state.editingFeeling?.takeIf { it.type != 2 }?.title.orEmpty(),
             initialTimeMillis = state.editingFeeling?.time,
             onCloseRequest = model::onCloseAddDialog,
             initialAttachments = state.editingFeeling?.attachments.orEmpty(),
@@ -72,22 +79,24 @@ fun FeelingsScreen(modifier: Modifier = Modifier) {
             onDismissRequest = { model.showExport(false) },
             title = { Text(StringText.feelings_export_dialog_title) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(Res.string.desk_export_desc))
-                    listOf(
-                        StringText.feelings_export_group_by_day to "yyyy-MM-dd",
-                        StringText.feelings_export_group_by_month to "yyyy-MM",
-                        StringText.feelings_export_group_by_year to "yyyy"
-                    ).forEach { (title, pattern) ->
-                        DeskTextButton(onClick = { selected = pattern }) {
-                            RadioButton(selected == pattern, onClick = null)
-                            Text(title, Modifier.padding(start = 12.dp))
+                    Column(Modifier.selectableGroup()) {
+                        listOf(
+                            StringText.feelings_export_group_by_day to "yyyy-MM-dd",
+                            StringText.feelings_export_group_by_month to "yyyy-MM",
+                            StringText.feelings_export_group_by_year to "yyyy"
+                        ).forEach { (title, pattern) ->
+                            Row(Modifier.fillMaxWidth().selectable(selected == pattern, role = Role.RadioButton) {
+                                selected = pattern
+                            }.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                RadioButton(selected == pattern, onClick = null)
+                                Text(title, style = MaterialTheme.typography.body2)
+                            }
                         }
                     }
-                    DeskTextButton(onClick = { favoritesOnly = !favoritesOnly }) {
-                        Checkbox(favoritesOnly, null)
-                        Text(stringResource(Res.string.desk_fav), Modifier.padding(start = 12.dp))
-                    }
+                    DeskCheckbox(stringResource(Res.string.routine_export_favorites), favoritesOnly, Modifier.fillMaxWidth()) { favoritesOnly = it }
                 }
             },
             dismissButton = {

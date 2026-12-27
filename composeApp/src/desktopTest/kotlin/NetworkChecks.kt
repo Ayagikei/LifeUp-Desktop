@@ -46,6 +46,12 @@ internal suspend fun networkChecks() {
     try {
         val origin = checkNotNull(net.lifeupapp.app.ui.connectionUrl("127.0.0.1", server.address.port.toString()))
         OkHttpClientHolder.connect(origin, "local-test")
+        val apiImages = net.lifeupapp.app.datasource.ApiServiceImpl
+        val external = "https://images.example.test/gallery/first.webp?size=128"
+        check(apiImages.getIconUrl(external) == external)
+        val local = "content://net.lifeup.provider/files/photo%20A.webp"
+        check(okhttp3.HttpUrl.Companion.run { apiImages.getIconUrl(local).toHttpUrl().pathSegments } == listOf("files", local))
+        check(apiImages.getIconUrl("").isEmpty())
         fun get(path: String): Int {
             val req = Request.Builder().url(checkNotNull(origin.resolve(path))).build()
             return OkHttpClientHolder.okHttpClient.newCall(req).execute().use { it.code }

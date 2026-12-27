@@ -315,7 +315,7 @@ private fun TimerControls(mode: TimerMode, timer: PhoneTimer, store: PomodoroSto
             Text(stringResource(Res.string.timerui_up_hint), style = MaterialTheme.typography.body2,
                 color = MaterialTheme.colors.unimportantText)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+        TimerActionRow {
             if (state == RunState.RUNNING) {
                 DeskButton({ store.command(timer, mode, timerArgs("pause", mode)) }, Modifier.weight(1f), enabled = available) {
                     Text(stringResource(Res.string.pomodoro_pause))
@@ -369,8 +369,5 @@ private fun TimerControls(mode: TimerMode, timer: PhoneTimer, store: PomodoroSto
 
 @Composable
 internal fun RewardOption(value: Boolean, change: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(value, change)
-        Text(stringResource(Res.string.tmx_reward))
-    }
+    DeskCheckbox(stringResource(Res.string.tmx_reward), value, Modifier.fillMaxWidth(), change = change)
 }

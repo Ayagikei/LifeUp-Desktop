@@ -1,0 +1,8 @@
+<resources>
+    <string name="schedule_weekdays">每週幾</string>
+    <string name="schedule_starts">開始時間為 %1$s</string>
+    <string name="schedule_end">重複結束條件</string>
+    <string name="schedule_count">重複週期數</string>
+    <string name="schedule_never">永不結束</string>
+    <string name="schedule_clear_phone">如需取消結束條件，請在手機上編輯任務。</string>
+</resources>

@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.ExperimentalUnitApi
 import androidx.compose.ui.unit.TextUnit
@@ -95,7 +94,24 @@ fun AppTheme(
     CompositionLocalProvider(LocalAppPalette provides palette, LocalScrollbarStyle provides scrollbar) {
         MaterialTheme(
             colors = palette.toColors(),
-            content = content,
+            content = {
+                val baseScheme = if (palette.isLight) androidx.compose.material3.lightColorScheme()
+                    else androidx.compose.material3.darkColorScheme()
+                // Date and time pickers are Material 3 even though the surrounding editor uses Material 2.
+                androidx.compose.material3.MaterialTheme(
+                    colorScheme = baseScheme.copy(
+                        primary = palette.accentInk, onPrimary = palette.page,
+                        primaryContainer = palette.accentSoft, onPrimaryContainer = palette.accentInk,
+                        secondary = palette.accentInk, onSecondary = palette.page,
+                        secondaryContainer = palette.accentSoft, onSecondaryContainer = palette.accentInk,
+                        surface = palette.page, surfaceVariant = palette.field,
+                        onSurface = palette.ink, onSurfaceVariant = palette.muted,
+                        background = palette.desk, onBackground = palette.ink,
+                        surfaceTint = palette.accentInk, error = palette.error
+                    ),
+                    content = content
+                )
+            },
             shapes = androidx.compose.material.Shapes(
                 small = RoundedCornerShape(AppDimens.radiusButton),
                 medium = RoundedCornerShape(AppDimens.radiusCard),

@@ -4,13 +4,11 @@ import net.lifeupapp.app.ui.theme.LocalAppPalette
 import net.lifeupapp.app.ui.component.DeskButton
 import net.lifeupapp.app.ui.component.DeskTextButton
 import net.lifeupapp.app.ui.component.DeskIconButton
-import androidx.compose.foundation.background
-import net.lifeupapp.app.ui.component.Glyph
-import net.lifeupapp.app.ui.component.Mark
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.Icon
+import androidx.compose.foundation.Image
 import androidx.compose.material.LinearProgressIndicator
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
@@ -38,8 +36,8 @@ import net.lifeupapp.app.ui.component.AppList
 import net.lifeupapp.app.ui.component.CategoryMenuTitle
 import net.lifeupapp.app.ui.component.CategoryOption
 import net.lifeupapp.app.ui.component.PageSearch
-import net.lifeupapp.app.ui.component.MetaChip
 import net.lifeupapp.app.ui.component.RewardStrip
+import net.lifeupapp.app.ui.component.RewardRetry
 import net.lifeupapp.app.ui.component.RewardCatalog
 import net.lifeupapp.app.ui.component.rewards
 import net.lifeupapp.app.ui.component.PageScaffold
@@ -52,11 +50,14 @@ import net.lifeupapp.app.ui.theme.unimportantText
 import net.lifeupapp.app.ui.view.AsyncImage
 import net.lifeupapp.app.ui.view.PageState
 import net.lifeupapp.app.ui.view.loadImageBitmap
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun AchievementContent(
     catalog: RewardCatalog,
+    claims: AchievementClaims,
+    onClaim: () -> Unit,
     modifier: Modifier = Modifier,
     categoryExpanded: Boolean,
     items: List<Achievement>,
@@ -72,9 +73,11 @@ internal fun AchievementContent(
     pageState: PageState
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    val visible = remember(items, searchQuery) {
+    val visible = remember(items, searchQuery, catalog.items) {
         val q = searchQuery.trim()
-        if (q.isEmpty()) items else items.filter { it.name.contains(q, ignoreCase = true) || it.desc.contains(q, ignoreCase = true) }
+        if (q.isEmpty()) items else items.filter {
+            it.name.contains(q, ignoreCase = true) || it.desc.contains(q, ignoreCase = true) || catalog.matches(it.rewards(), q)
+        }
     }
     PageScaffold(
         modifier = modifier,
@@ -84,19 +87,19 @@ internal fun AchievementContent(
                 label = selectedCategory?.name ?: StringText.module_achievements,
                 expanded = categoryExpanded,
                 options = categories.mapNotNull { c -> c.id?.let { CategoryOption(it, c.name) } },
-                onExpand = onCategoryExpended,
+                onExpand = { if (!claims.busy) onCategoryExpended() },
                 onDismiss = onCategoryDismissed,
                 onSelect = onCategoryClicked
             )
         },
         actions = {
-            DeskButton(onAddClicked, enabled = selectedCategory?.type == AchievementCategory.AchievementType.USER.type) {
+            DeskButton(onAddClicked, enabled = !claims.busy && selectedCategory?.type == AchievementCategory.AchievementType.USER.type) {
                 Icon(Icons.Default.Add, null, Modifier.size(AppDimens.iconSm))
                 Spacer(Modifier.width(AppDimens.space4))
                 Text(stringResource(Res.string.achievement_add))
             }
-            DeskTextButton(onAddCategoryClicked) { Text(stringResource(Res.string.growthx_lists)) }
-            DeskIconButton(onRefreshClick) { Icon(Icons.Default.Refresh, stringResource(Res.string.growthx_refresh)) }
+            DeskTextButton(onAddCategoryClicked, enabled = !claims.busy) { Text(stringResource(Res.string.growthx_lists)) }
+            DeskIconButton(onRefreshClick, enabled = !claims.busy) { Icon(Icons.Default.Refresh, stringResource(Res.string.growthx_refresh)) }
         },
         pageState = pageState,
         emptyText = stringResource(Res.string.empty_achievements)
@@ -104,11 +107,14 @@ internal fun AchievementContent(
         Column {
             PageSearch(searchQuery, { searchQuery = it })
             AppList {
-                if (items.any { it.isNormalAchievement() }) item { AchievementSummary(items) }
+                if (items.any { it.isNormalAchievement() } && (searchQuery.isBlank() || claims.busy || claims.outcome != null)) {
+                    item { AchievementHero(items, claims, onClaim, allowClaim = searchQuery.isBlank()) }
+                }
+                if (catalog.itemError) item { RewardRetry(catalog) }
                 if (visible.isEmpty()) item { Text(stringResource(if (items.isEmpty()) Res.string.empty_achievements else Res.string.growthx_no_match)) }
                 items(visible) { item ->
                     if (item.isNormalAchievement()) {
-                        AppCard(onClick = { item.id?.takeIf { it > 0 }?.let(onItemClicked) }) {
+                        AppCard(onClick = if (claims.busy) null else ({ item.id?.takeIf { it > 0 }?.let(onItemClicked) })) {
                             AchievementRow(item, catalog)
                         }
                     } else {
@@ -121,23 +127,16 @@ internal fun AchievementContent(
 }
 
 @Composable
-private fun AchievementSummary(items: List<Achievement>) {
-    val achievements = remember(items) { items.filter { it.isNormalAchievement() } }
-    val unlocked = achievements.count { it.status == 1 || it.status == 2 }
-    val pending = achievements.count { it.status == 1 }
-    AppCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
-                    Text(stringResource(Res.string.focusui_unlocked), Modifier.weight(1f), style = MaterialTheme.typography.subtitle2)
-                    Text("$unlocked / ${achievements.size}", style = MaterialTheme.typography.h6)
-                }
-                LinearProgressIndicator(unlocked.toFloat() / achievements.size,
-                    Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
-                    backgroundColor = MaterialTheme.colors.cardBorder)
-            }
-            if (pending > 0) MetaChip(stringResource(Res.string.focusui_pending, pending))
-        }
+internal fun AchievementIcon(item: Achievement?, modifier: Modifier) {
+    val icon = item?.iconUri.orEmpty()
+    key(icon) {
+        AsyncImage(condition = icon.isNotBlank(), load = { loadImageBitmap(icon) },
+            painterFor = { remember(it) { BitmapPainter(it) } }, contentDescription = item?.name.orEmpty(),
+            modifier = modifier.clip(MaterialTheme.shapes.small),
+            onError = {
+                Image(painterResource(Res.drawable.ic_badge_v2_circle),
+                    null, modifier)
+            })
     }
 }
 
@@ -149,24 +148,7 @@ private fun AchievementRow(item: Achievement, catalog: RewardCatalog) {
         else -> MaterialTheme.colors.unimportantText
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
-        key(item.iconUri) {
-            AsyncImage(
-                condition = item.iconUri.isNotBlank(),
-                load = { loadImageBitmap(item.iconUri) },
-                painterFor = { remember { BitmapPainter(it) } },
-                contentDescription = item.name,
-                modifier = Modifier.size(48.dp),
-                onError = {
-                    val palette = LocalAppPalette.current
-                    val symbol = if (item.status == 1) Mark.Gift else Mark.Trophy
-                    val color = if (item.status == 2) palette.coin else tone
-                    Box(Modifier.size(48.dp).background(color.copy(alpha = .11f), CircleShape),
-                        contentAlignment = Alignment.Center) {
-                        Glyph(symbol, modifier = Modifier.size(25.dp), tint = color)
-                    }
-                }
-            )
-        }
+        AchievementIcon(item, Modifier.size(48.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.space4)) {
             Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.subtitle1, fontWeight = FontWeight.SemiBold)

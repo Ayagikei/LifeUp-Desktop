@@ -1,5 +1,6 @@
 package net.lifeupapp.app
 
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.runBlocking
 import net.lifeupapp.app.datasource.data.SubTask
 import net.lifeupapp.app.datasource.data.Task
@@ -8,6 +9,7 @@ import net.lifeupapp.app.ui.page.list.TodoItem
 import net.lifeupapp.app.ui.page.list.share.*
 import net.lifeupapp.app.ui.theme.AppPalette
 import net.lifeupapp.app.ui.theme.ThemeStyle
+import net.lifeupapp.app.ui.theme.withAccent
 import java.awt.datatransfer.DataFlavor
 import java.nio.file.Files
 import javax.imageio.ImageIO
@@ -55,6 +57,19 @@ internal fun shareChecks() {
             val png = saveImages(directory, small)
             val image = ImageIO.read(png.toFile())
             check(image.width == 1080 && image.height >= 520)
+            for (tone in listOf(palette, palette.withAccent(androidx.compose.ui.graphics.Color(0xFF7C3AED)),
+                    AppPalette.resolve(ThemeStyle.JOURNAL, true))) {
+                val styled = layoutCards(blocks, tone)
+                val bitmap = styled.draw(0)
+                for (line in styled.pages.first().filter { it.check == true }) {
+                    val side = if (line.kind == Kind.TASK) 34 else 27
+                    val x = line.x - side - 18
+                    val y = line.y + (line.height - side) / 2
+                    check(bitmap.getRGB(x + side / 2, y + 4) == tone.accentInk.toArgb()) {
+                        "The task image must use the selected accent for checked boxes"
+                    }
+                }
+            }
             check(ClipboardPng(image).getTransferData(DataFlavor.imageFlavor) === image)
         }
     } finally {

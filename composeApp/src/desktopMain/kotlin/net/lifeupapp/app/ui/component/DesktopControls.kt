@@ -6,6 +6,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
@@ -23,6 +24,25 @@ import androidx.compose.ui.unit.dp
 import net.lifeupapp.app.ui.theme.*
 import lifeupdesktop.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+
+@Composable
+internal fun DeskCheckbox(
+    label: String, checked: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, change: (Boolean) -> Unit,
+) {
+    val palette = LocalAppPalette.current
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = MaterialTheme.shapes.small
+    Row(modifier.clip(shape)
+        .then(if (focused) Modifier.border(1.dp, palette.accentInk, shape) else Modifier)
+        .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+        .toggleable(checked, source, indication = null, enabled = enabled, role = Role.Checkbox, onValueChange = change)
+        .heightIn(min = AppDimens.controlHeight).padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+        Checkbox(checked, onCheckedChange = null, enabled = enabled)
+        Text(label, style = MaterialTheme.typography.body2, color = if (enabled) palette.ink else palette.muted)
+    }
+}
 
 private enum class ActionStyle { Primary, Secondary, Text, Icon }
 

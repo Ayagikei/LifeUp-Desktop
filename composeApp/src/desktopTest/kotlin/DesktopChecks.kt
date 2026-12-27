@@ -1,6 +1,5 @@
 package net.lifeupapp.app
 
-import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
@@ -43,7 +42,7 @@ fun main() = runBlocking {
     shopChecks()
     println("PASS: shop")
     achievementChecks()
-    println("PASS: achievement multi-attribute selection, edit semantics and condition targets")
+    println("PASS: achievement conditions, skill selection, batch claims, stale records and lost replies")
     rewardChecks()
     println("PASS: top attributes, shared reads, phone switching, reward catalogs, retry, search and previews")
     taskChecks()

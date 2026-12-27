@@ -89,6 +89,25 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         input("Reward 60", 1)
         click("Reward 60")
         check(selected == 60L)
+        click(getString(Res.string.desk_clear))
+        check(selected == null)
+        val skills = (1L..30L).map { id -> Skill.builder { setId(id); setName("Attribute $id") } }
+        var checked by mutableStateOf(setOf(1L))
+        var showRewards by mutableStateOf(false)
+        scene.setContent {
+            AppTheme {
+                Column {
+                    SkillSelector(skills, checked) { checked = it }
+                    DeskCheckbox("Show rewards", showRewards) { showRewards = it }
+                }
+            }
+        }
+        frame()
+        input("attribute 28")
+        click("Attribute 28")
+        check(checked == setOf(1L, 28L))
+        click("Show rewards")
+        check(showRewards)
         var search by mutableStateOf("")
         var tab by mutableStateOf(0)
         var renamed = false
@@ -145,6 +164,15 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         check("Focus" in labels() && "Endurance" in labels() && "Tea" in labels())
         check(visibleLabels().count { it == xp } == 1)
         check("10–16" in labels() && getString(Res.string.desk_reward_x, 2) in labels())
+        click("Focus")
+        check(descriptions().none { "Focus" in it && "Endurance" in it })
+        click("Focus")
+        check(descriptions().any { "Focus" in it && "Endurance" in it })
+        click(getString(Res.string.desk_reward_remove, "Tea"))
+        check("Tea" !in labels())
+        click(getString(Res.string.desk_picker_add_item))
+        click("Tea")
+        check(getString(Res.string.desk_reward_x, 1) in labels())
         input("8", 1)
         check(getString(Res.string.taskx_coin_error) in labels() && "10–8" !in labels())
         click(getString(Res.string.taskx_schedule))

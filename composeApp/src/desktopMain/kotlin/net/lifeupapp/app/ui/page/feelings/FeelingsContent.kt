@@ -22,8 +22,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.Icon
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import net.lifeupapp.app.ui.component.DesktopSearch
@@ -45,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -192,10 +191,10 @@ private fun FeelingRow(
             val listState = rememberLazyListState()
             LazyRow(state = listState) {
                 itemsIndexed(item.attachments) { index, attachment ->
-                    AsyncImage(
+                    key(attachment) { AsyncImage(
                         condition = attachment.isNotBlank(),
                         load = { loadImageBitmap(ApiServiceImpl.getIconUrl(attachment)) },
-                        painterFor = { remember { BitmapPainter(it) } },
+                        painterFor = { remember(it) { BitmapPainter(it) } },
                         contentDescription = stringResource(Res.string.feelings_input_attachment_desc, index + 1),
                         modifier = Modifier
                             .padding(end = AppDimens.space8, top = AppDimens.space8)
@@ -209,7 +208,7 @@ private fun FeelingRow(
                                 modifier = Modifier.size(156.dp)
                             )
                         }
-                    )
+                    ) }
                 }
             }
             HorizontalScrollbar(

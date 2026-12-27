@@ -1,0 +1,8 @@
+<resources>
+    <string name="schedule_weekdays">Specific weekdays</string>
+    <string name="schedule_starts">Starts %1$s</string>
+    <string name="schedule_end">End repeat</string>
+    <string name="schedule_count">Number of cycles</string>
+    <string name="schedule_never">Never</string>
+    <string name="schedule_clear_phone">To remove this end condition, edit the task on your phone.</string>
+</resources>

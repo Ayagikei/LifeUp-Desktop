@@ -1,10 +1,9 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package net.lifeupapp.app.ui.page.status
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,11 +15,8 @@ import net.lifeupapp.app.ui.theme.LocalAppPalette
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.*
-import net.lifeupapp.app.ui.AppStore
 import net.lifeupapp.app.ui.component.*
-import net.lifeupapp.app.ui.page.list.Dialog
-import net.lifeupapp.app.ui.theme.AppDimens
-import net.lifeupapp.app.ui.view.PageState
+import net.lifeupapp.app.ui.page.list.add.EditorGrid
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -78,7 +74,9 @@ internal fun SettingsForm(data: StatusStore.State, actions: GrowthActions, close
                 }
             }
         }
-        Text(stringResource(Res.string.growthx_percent), style = MaterialTheme.typography.body2, color = palette.muted)
+        if (selected != "line_of_credit" && selected != "atm_balance") {
+            Text(stringResource(Res.string.growthx_percent), style = MaterialTheme.typography.body2, color = palette.muted)
+        }
         val valid = validSetting(selected, value.trim())
         Field(value, labels.getValue(selected), valid = valid) { value = it }
         FormActions {
@@ -115,17 +113,31 @@ internal fun AdjustForm(data: StatusStore.State, actions: GrowthActions, close: 
             "item" to Res.string.growthx_item)
         SegmentedChoice(types.map { stringResource(it.second) }, types.indexOfFirst { it.first == type },
             { type = types[it].first })
-        if (type != "coin") {
-            val options = if (type == "item") rememberOptions(type, ::shopOptions)
-                else data.skills.mapNotNull { skill -> skill.id?.let { PickerOption(it, skill.name) } }
-            NamePicker(options, target, { target = it }, allowClear = false)
+        val catalog = rememberRewardCatalog(needItems = type == "item")
+        when (type) {
+            "item" -> {
+                StatusItemPicker(catalog, target) { target = it }
+                if (catalog.items[target] == null) return@GrowthForm
+            }
+            "exp" -> {
+                val eligible = remember(data.skills) { data.skills.filter { (it.id ?: 0) > 0 } }
+                val skill = StatusSkillPicker(eligible, target) { target = it } ?: return@GrowthForm
+                Text(stringResource(Res.string.lvl_skill_now, skill.level, skill.exp),
+                    style = MaterialTheme.typography.body2, color = LocalAppPalette.current.muted)
+            }
         }
         val params = adjustmentParams(type, number, reason, target)
-        Field(number, Res.string.adjust_amount, valid = number.isEmpty() || (number.toLongOrNull() ?: 0) > 0) { number = it }
-        Field(reason, Res.string.adjust_reason) { reason = it }
+        val invalid = number.isNotEmpty() && adjustmentQuantity(type, number) == null
+        EditorGrid {
+            Field(number, Res.string.adjust_amount, Modifier.weight(1f), valid = !invalid) { number = it }
+            Field(reason, Res.string.status_reason, Modifier.weight(2f), valid = reason.isEmpty() || reason.isNotBlank()) { reason = it }
+        }
+        if (invalid) Text(stringResource(Res.string.status_quantity,
+            if (type == "coin") Long.MAX_VALUE.toString() else Int.MAX_VALUE.toString()), color = MaterialTheme.colors.error)
         FormActions {
             DeskOutline({ params?.let { actions.send("penalty", it, close) } }, enabled = params != null && !actions.busy) {
-                Text(stringResource(Res.string.adjust_penalty), color = MaterialTheme.colors.error)
+                Text(stringResource(Res.string.adjust_penalty),
+                    color = if (params != null && !actions.busy) MaterialTheme.colors.error else LocalContentColor.current)
             }
             Spacer(Modifier.weight(1f))
             DeskButton({ params?.let { actions.send("reward", it, close) } }, enabled = params != null && !actions.busy) {
@@ -155,13 +167,14 @@ private fun LiveDetails(id: Long, groups: List<SkillGroup>?, actions: GrowthActi
         }
     }
     Divider(color = LocalAppPalette.current.border)
+    val loading = refresh > 0 && values == null && error == null
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         DeskTextButton({ confirm = true }, enabled = !actions.busy) { Text(title, color = MaterialTheme.colors.error) }
-        DeskTextButton({ refresh++ }) {
+        DeskTextButton({ refresh++ }, enabled = !loading && !actions.busy) {
             Text(stringResource(if (isSkill) Res.string.skill_query else Res.string.skill_group_query))
         }
     }
-    LoadMessage(refresh > 0 && values == null && error == null, error) { refresh++ }
+    LoadMessage(loading, error) { refresh++ }
     values?.let { result ->
         if (groups != null) {
             val group = groups.find { it.id == result["group_id"]?.toLongOrNull() }?.content
@@ -188,17 +201,35 @@ internal fun SkillForm(item: Skill?, groups: List<SkillGroup>, actions: GrowthAc
         val validColor = color.isBlank() || Regex("#[a-fA-F0-9]{6}").matches(color)
         val validDesc = desc.isNotBlank() || item?.desc.isNullOrBlank()
         val validExp = (exp.toIntOrNull() ?: -1) >= 0
-        Field(name, Res.string.skill_name) { name = it }
-        Field(desc, Res.string.skill_desc, valid = validDesc, multiline = true) { desc = it }
-        if (!validDesc) Text(stringResource(Res.string.growthx_skill_desc_required), color = MaterialTheme.colors.error)
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Field(exp, Res.string.growthx_xp, Modifier.weight(1f), validExp) { exp = it }
-            Field(color, Res.string.skill_color, Modifier.weight(1f), validColor) { color = it }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (item != null) SkillPicture(item, 48.dp)
+            Field(name, Res.string.skill_name, Modifier.weight(1f)) { name = it }
         }
-        FormLabel(Res.string.growthx_group)
-        val options = listOf(PickerOption(0, stringResource(Res.string.growthx_ungrouped))) +
-            groups.mapNotNull { section -> section.id?.let { PickerOption(it, section.content) } }
-        NamePicker(options, group, { group = it ?: 0L }, allowClear = false)
+        var showDescription by remember { mutableStateOf(desc.isNotEmpty()) }
+        if (showDescription) Field(desc, Res.string.skill_desc, valid = validDesc, multiline = true) { desc = it }
+        else DeskTextButton({ showDescription = true }) {
+            Glyph(Mark.Plus)
+            Text(stringResource(Res.string.status_add_description))
+        }
+        if (!validDesc) Text(stringResource(Res.string.growthx_skill_desc_required), color = MaterialTheme.colors.error)
+        EditorGrid {
+            Field(exp, Res.string.lvl_exp, Modifier.weight(1f), validExp) { exp = it }
+            Column(Modifier.weight(1f)) {
+                SkillColorInput(item?.color ?: 0, color, validColor) { color = it }
+            }
+        }
+        if (!validExp) Text(stringResource(Res.string.status_bad_exp), color = MaterialTheme.colors.error)
+        if (!validColor) Text(stringResource(Res.string.status_bad_color), color = MaterialTheme.colors.error)
+        if (groups.isNotEmpty() || group != 0L) {
+            val options = listOf(PickerOption(0, stringResource(Res.string.growthx_ungrouped))) +
+                groups.mapNotNull { section -> section.id?.let { PickerOption(it, section.content) } }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FormLabel(Res.string.growthx_group)
+                NamePicker(options, group, { group = it ?: 0L }, allowClear = false)
+                if (options.none { it.id == group }) Text(stringResource(Res.string.status_missing_group),
+                    color = LocalAppPalette.current.muted)
+            }
+        }
         FormActions {
             DeskButton({
                 val params = buildList {
@@ -223,10 +254,7 @@ internal fun GroupForm(group: SkillGroup?, actions: GrowthActions, close: () -> 
     var collapsed by remember { mutableStateOf(group?.collapsed ?: false) }
     GrowthForm(group?.content ?: stringResource(Res.string.skill_group_add), actions, close) {
         Field(name, Res.string.skill_group_name) { name = it }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(collapsed, { collapsed = it })
-            Text(stringResource(Res.string.growthx_collapsed))
-        }
+        DeskCheckbox(stringResource(Res.string.growthx_collapsed), collapsed) { collapsed = it }
         FormActions {
             DeskButton({
                 val params = mutableListOf("content" to name.trim(), "collapsed" to collapsed.toString())

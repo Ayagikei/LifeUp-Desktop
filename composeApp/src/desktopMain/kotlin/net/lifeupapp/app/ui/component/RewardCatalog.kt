@@ -22,6 +22,8 @@ internal class RewardCatalog(
     val skills get() = directory.byId
     var items by mutableStateOf<Map<Long, ShopItem>>(emptyMap())
         private set
+    var itemsLoaded by mutableStateOf(false)
+        private set
     private var usesSkills by mutableStateOf(false)
     val skillError get() = usesSkills && directory.failed
     var itemError by mutableStateOf(false)
@@ -40,6 +42,7 @@ internal class RewardCatalog(
                     items = list.mapNotNull { item ->
                         item.id?.let { it to item.copy(icon = ApiServiceImpl.getIconUrl(item.icon)) }
                     }.toMap()
+                    itemsLoaded = true
                 }.onFailure { itemError = true }
             }
         }
@@ -48,18 +51,17 @@ internal class RewardCatalog(
     private fun itemMatches(reward: RewardItem, query: String) =
         items[reward.itemId]?.name?.contains(query, ignoreCase = true) == true
 
-    private fun attributeMatches(task: Task, query: String) =
-        task.skillIds.any { skills[it]?.name?.contains(query, ignoreCase = true) == true }
+    fun matches(rewards: Rewards, query: String): Boolean =
+        (rewards.exp != 0 && rewards.skillIds.any { skills[it]?.name?.contains(query, ignoreCase = true) == true }) ||
+            rewards.items.any { itemMatches(it, query) }
 
     fun matches(task: Task, query: String): Boolean =
-        (task.exp != 0 && attributeMatches(task, query)) || task.rewardItems().any { itemMatches(it, query) } ||
-            childMatches(task, query)
+        matches(task.rewards(), query) || childMatches(task, query)
 
-    fun childMatches(task: Task, query: String): Boolean =
-        query.isNotEmpty() && task.subTasks.any { sub ->
-            sub.todo.contains(query, ignoreCase = true) || sub.items.any { itemMatches(it, query) } ||
-                (sub.exp != 0 && attributeMatches(task, query))
-        }
+    fun matchesChild(task: Task, sub: SubTask, query: String): Boolean =
+        query.isNotEmpty() && (sub.todo.contains(query, ignoreCase = true) || matches(sub.rewards(task), query))
+
+    fun childMatches(task: Task, query: String): Boolean = task.subTasks.any { matchesChild(task, it, query) }
 
     fun refresh() = request(usesSkills, itemLoad != null, refresh = true)
     fun retry() = request(skillError, itemError, refresh = true)

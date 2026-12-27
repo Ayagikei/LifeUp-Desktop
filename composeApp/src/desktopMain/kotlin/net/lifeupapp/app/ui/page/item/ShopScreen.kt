@@ -1,5 +1,12 @@
 package net.lifeupapp.app.ui.page.item
 
+import SkillIcon
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import net.lifeupapp.app.ui.component.Glyph
+import net.lifeupapp.app.ui.component.Mark
+
 import net.lifeupapp.app.ui.view.ClickableTextWithUrl
 
 import net.lifeupapp.app.ui.component.DeskButton
@@ -121,7 +128,9 @@ private fun TradeEditor(trade: ShopDialog.Trade, busy: Boolean, store: ShopStore
         }
         if (item.desc.isNotBlank()) ClickableTextWithUrl(item.desc, modifier = Modifier.padding(top = AppDimens.space8))
         Spacer(Modifier.height(AppDimens.space12))
-        Field(if (trade.buy) Res.string.formula_amount else Res.string.shopx_times, quantity) { quantity = it }
+        Field(if (trade.buy) Res.string.formula_amount else Res.string.shopx_times, quantity, invalid = count !in 1..limit) {
+            quantity = it
+        }
         if (preview != null) {
             UseDetails(preview, count, store)
         } else if (count !in 1..limit) {
@@ -158,18 +167,10 @@ private fun UseDetails(preview: UsePreview, count: Int, store: ShopStore) {
 
 @Composable
 private fun EffectPreview(effect: Effect, store: ShopStore) {
-    fun itemName(id: Long?) = store.items.firstOrNull { it.id == id }?.name
     val title = stringResource(effectName(effect.type))
     val quantity = if (effect.max.isBlank()) effect.min else "${effect.min} – ${effect.max}"
     val detail = when {
-        effect.coins -> quantity
-        effect.experience -> {
-            LaunchedEffect(store) { if (store.skills == null) store.fetchSkills() }
-            val names = store.skills.orEmpty().filter { it.id in effect.skills }.joinToString(", ") { it.name }
-            "$names  $quantity"
-        }
-        effect.stock -> "${itemName(effect.target).orEmpty()}  $quantity"
-        effect.type == 6 -> itemName(effect.target).orEmpty()
+        effect.coins || effect.experience || effect.stock -> quantity
         effect.type == 8 -> stringResource(Res.string.desk_seconds, effect.min)
         effect.type == 9 -> effect.text
         effect.type == 16 -> effect.soundName ?: effect.text
@@ -188,14 +189,40 @@ private fun EffectPreview(effect: Effect, store: ShopStore) {
             }
         } else Text("$title  $detail")
     }
+    if (effect.experience) {
+        val directory = store.skillDirectory
+        LaunchedEffect(directory) { directory.request() }
+        effect.skills.distinct().forEach { id ->
+            val skill = directory.byId[id]
+            Row(Modifier.padding(start = 42.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val icon = Modifier.size(26.dp).clip(CircleShape).clearAndSetSemantics {}
+                if (skill != null && (skill.icon.isNotBlank() || skill.type in 1..6)) {
+                    key(id, skill.icon) { SkillIcon(skill, icon) }
+                } else Glyph(Mark.Stats, modifier = icon)
+                Text(skill?.name?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.desk_picker_unknown_skill, id.toString()))
+            }
+        }
+    }
+    if (effect.stock || effect.type == 6) PreviewItem(store, effect.target)
     if (effect.type == 7) {
         val sum = effect.rewards.filterNot { it.fixed }.sumOf { it.weight.toLong() }
         for (reward in effect.rewards) {
             val chance = if (reward.fixed) "100%" else if (sum <= 0) "—"
                 else java.text.NumberFormat.getPercentInstance().apply { maximumFractionDigits = 2 }
                     .format(reward.weight.toDouble() / sum)
-            Text("${itemName(reward.id) ?: stringResource(Res.string.growthx_missing)} × ${reward.amount}   $chance")
+            PreviewItem(store, reward.id, "× ${reward.amount}   $chance")
         }
+    }
+}
+
+@Composable
+private fun PreviewItem(store: ShopStore, id: Long?, amount: String? = null) {
+    Row(Modifier.padding(start = 42.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        EffectItemArt(store, id)
+        Text(effectItemName(store, id), Modifier.weight(1f))
+        if (amount != null) Text(amount)
     }
 }
 

@@ -13,6 +13,7 @@ import net.lifeupapp.app.ui.page.feelings.journalUploadName
 import net.lifeupapp.app.utils.logger
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.Request
@@ -220,9 +221,16 @@ object ApiServiceImpl : ApiService {
     })
 
     override fun getIconUrl(icon: String): String {
-        if (icon.isEmpty()) {
-            return ""
+        if (icon.isBlank()) return ""
+        // Android returns gallery URLs as HTTPS and grants Cloud access to local content URIs.
+        if (icon.startsWith("https://", ignoreCase = true)) {
+            return icon.toHttpUrlOrNull()?.takeIf { it.username.isEmpty() && it.password.isEmpty() }
+                ?.toString().orEmpty()
         }
+        return cloudFileUrl(icon)
+    }
+
+    private fun cloudFileUrl(icon: String): String {
         val host = OkHttpClientHolder.host
         val url = (host).toHttpUrl().newBuilder()
             .addPathSegment("files")
@@ -381,7 +389,7 @@ object ApiServiceImpl : ApiService {
             if (backupFileUri.isBlank()) {
                 throw IllegalStateException("backup_file_uri is null or blank")
             } else {
-                return@withContext getIconUrl(backupFileUri)
+                return@withContext cloudFileUrl(backupFileUri)
             }
         }
     }

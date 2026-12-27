@@ -17,10 +17,23 @@ internal class AchievementStore(scope: CoroutineScope, global: AppStoreImpl) :
     )
 
     private var category: Long? = null
+    val claims = AchievementClaims(scope) {
+        global.refreshRewards()
+        reload()
+    }
+
+    fun claimAll() {
+        val current = data ?: return
+        if (actions.busy || claims.busy || state != net.lifeupapp.app.ui.view.PageState.Content) return
+        actions.clear()
+        claims.collect(current.current?.id ?: return, current.achievements)
+    }
 
     init { reload() }
 
     fun select(id: Long) {
+        if (claims.busy) return
+        claims.clear()
         category = id
         reload()
     }

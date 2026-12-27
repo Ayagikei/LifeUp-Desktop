@@ -47,11 +47,15 @@ internal fun validSetting(key: String, value: String) = when (key) {
     else -> false
 }
 
+internal fun adjustmentQuantity(type: String, number: String): Long? = when (type) {
+    "coin" -> number.toLongOrNull()?.takeIf { it > 0 }
+    "item", "exp" -> number.toLongOrNull()?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }
+    else -> null
+}
+
 internal fun adjustmentParams(type: String, number: String, reason: String, target: Long?): List<Pair<String, String>>? {
-    val quantity = number.toLongOrNull() ?: return null
-    if (quantity <= 0 || reason.isBlank()) return null
-    if (type !in setOf("coin", "item", "exp")) return null
-    if (type != "coin" && ((target ?: 0) <= 0 || quantity > Int.MAX_VALUE)) return null
+    val quantity = adjustmentQuantity(type, number) ?: return null
+    if (reason.isBlank() || type != "coin" && (target ?: 0) <= 0) return null
     return buildList {
         add("type" to type)
         add("number" to quantity.toString())

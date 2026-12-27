@@ -8,7 +8,6 @@ import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.ShopCategory
 import net.lifeupapp.app.datasource.data.ShopItem
 import net.lifeupapp.app.ui.AppStoreImpl
-import net.lifeupapp.app.ui.component.PickerOption
 import org.jetbrains.compose.resources.StringResource
 
 internal class ShopStore(private val scope: CoroutineScope, private val globalStore: AppStoreImpl) {
@@ -17,8 +16,8 @@ internal class ShopStore(private val scope: CoroutineScope, private val globalSt
         private set
     var categories by mutableStateOf(emptyList<ShopCategory>())
         private set
-    var skills by mutableStateOf<List<PickerOption>?>(null)
-        private set
+    val itemsById by derivedStateOf { items.mapNotNull { item -> item.id?.let { it to item } }.toMap() }
+    val skillDirectory get() = globalStore.skillDirectory
     val coin get() = globalStore.coinValue
     val balanceStale get() = globalStore.connectionIssue
     var loading by mutableStateOf(true)
@@ -47,16 +46,6 @@ internal class ShopStore(private val scope: CoroutineScope, private val globalSt
                 if (loading) failed = true
                 loading = false
             }
-        }
-    }
-
-    suspend fun fetchSkills() {
-        skills = try {
-            api.getSkills().mapNotNull { skill -> skill.id?.let { PickerOption(it, skill.name) } }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
         }
     }
 

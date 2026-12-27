@@ -81,6 +81,9 @@ internal fun DesktopTimerPanel(
                     if (!timer.isBreak) Text(timer.label.ifBlank { timer.taskName }, Modifier.weight(1f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.muted)
                 }
+                if (!timer.isBreak && timer.label.isNotBlank() && timer.taskName.isNotBlank() && timer.label != timer.taskName) {
+                    LinkedTaskName(timer.taskName)
+                }
             }
             val display: @Composable () -> Unit = {
                 LocalTimeDisplay(timer, now, if (timer.active) timer.target else duration,
@@ -92,14 +95,7 @@ internal fun DesktopTimerPanel(
                         SegmentedChoice(stageNames, timer.stage.ordinal, { index ->
                             transition { timer.select(TimerMode.DOWN, Stage.entries[index]) }
                         })
-                        Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
-                            DeskField(minutes, { minutes = it }, Modifier.weight(1f), singleLine = true,
-                                label = { Text(stringResource(Res.string.pomodoro_minutes)) },
-                                isError = minutes.toLongOrNull()?.let { it < 0 } != false)
-                            DeskField(seconds, { seconds = it }, Modifier.weight(1f), singleLine = true,
-                                label = { Text(stringResource(Res.string.tmx_seconds)) },
-                                isError = seconds.toLongOrNull()?.let { it in 0L..59L } != true)
-                        }
+                        DurationFields(minutes, seconds, { minutes = it }, { seconds = it })
                         if (duration == null) Text(stringResource(Res.string.dtimer_invalid),
                             color = palette.error, style = MaterialTheme.typography.caption)
                     }
@@ -113,7 +109,7 @@ internal fun DesktopTimerPanel(
                         DeskTextButton(showPhone) { Text(stringResource(Res.string.desk_focus_open)) }
                     }
                     if (timer.active) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+                        TimerActionRow {
                             DeskButton({ transition { if (timer.running) timer.pause(it) else timer.resume(it) } },
                                 Modifier.weight(1f), enabled = timer.canToggleTimer(phoneRunning)) {
                                 Text(stringResource(if (timer.running) Res.string.pomodoro_pause else Res.string.tmx_resume))

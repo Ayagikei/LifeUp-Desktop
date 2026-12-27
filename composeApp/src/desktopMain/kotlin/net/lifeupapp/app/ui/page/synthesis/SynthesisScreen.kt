@@ -2,8 +2,6 @@ package net.lifeupapp.app.ui.page.synthesis
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.*
@@ -99,14 +97,7 @@ fun SynthesisScreen(modifier: Modifier = Modifier) {
             ) {
                 DesktopSearch(query, { query = it }, Modifier.weight(1f))
                 Spacer(Modifier.width(AppDimens.space16))
-                Row(
-                    Modifier.toggleable(available, role = Role.Checkbox) { available = it },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(available, null)
-                    Spacer(Modifier.width(AppDimens.space8))
-                    Text(stringResource(Res.string.growthx_available))
-                }
+                DeskCheckbox(stringResource(Res.string.growthx_available), available) { available = it }
             }
             AppList {
                 if (visible.isEmpty()) item { Text(stringResource(Res.string.empty_synthesis)) }
@@ -224,8 +215,9 @@ private fun FormulaEditor(
     fun dismiss() { if (!actions.busy) { actions.clear(); close() } }
     Dialog(title, ::dismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
-            val options = rememberOptions(Unit, ::shopOptions)
-            FormulaEditorContent(item, default, lists, options, actions.busy, cancel = ::dismiss) { params ->
+            val catalog = rememberRewardCatalog(needItems = true)
+            RewardRetry(catalog)
+            FormulaEditorContent(item, default, lists, catalog.items.values.toList(), actions.busy, cancel = ::dismiss) { params ->
                 actions.send("synthesis_formula", params, close)
             }
             Feedback(actions)
@@ -235,11 +227,11 @@ private fun FormulaEditor(
 
 @Composable
 internal fun FormulaEditorContent(
-    item: Synthesis?, default: Long?, lists: List<SynthesisCategory>, options: List<PickerOption>, busy: Boolean,
+    item: Synthesis?, default: Long?, lists: List<SynthesisCategory>, options: List<ShopItem>, busy: Boolean,
     cancel: () -> Unit = {}, save: (List<Pair<String, String>>) -> Unit,
 ) {
     var category by remember { mutableStateOf(item?.categoryId ?: default ?: lists.firstOrNull()?.id) }
-    fun List<SynthesisItemInfo>?.lines() = this?.map { ItemLine(it.itemId, it.amount.toString()) } ?: listOf(ItemLine())
+    fun List<SynthesisItemInfo>?.lines() = this?.map { ItemLine(it.itemId, it.amount.toString()) } ?: emptyList()
     var input by remember { mutableStateOf(item?.input.lines()) }
     var review by remember { mutableStateOf(false) }
     var output by remember { mutableStateOf(item?.output.lines()) }
@@ -287,12 +279,13 @@ internal fun FormulaEditorContent(
 
 @Composable
 private fun FormulaLines(
-    label: org.jetbrains.compose.resources.StringResource, rows: List<ItemLine>, options: List<PickerOption>,
+    label: org.jetbrains.compose.resources.StringResource, rows: List<ItemLine>, options: List<ShopItem>,
     update: (List<ItemLine>) -> Unit,
 ) {
     AppCard(contentPadding = PaddingValues(20.dp)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            ItemLines(label, rows, options, showDivider = false, change = update)
+            Text(stringResource(label), style = MaterialTheme.typography.subtitle1)
+            ItemLines(rows, options, update)
         }
     }
 }

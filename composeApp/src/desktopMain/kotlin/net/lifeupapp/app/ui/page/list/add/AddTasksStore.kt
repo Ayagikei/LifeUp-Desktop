@@ -8,7 +8,8 @@ import java.time.Instant
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZoneOffset
+import net.lifeupapp.app.ui.component.pickerDay
+import net.lifeupapp.app.ui.component.pickerMillis
 import java.time.format.DateTimeFormatter
 
 internal fun Long.realDate() = takeIf { it > 0 && it != Long.MAX_VALUE }
@@ -17,10 +18,10 @@ internal fun localDateTime(value: Long, zone: ZoneId = ZoneId.systemDefault()) =
     Instant.ofEpochMilli(value).atZone(zone).toLocalDateTime()
 
 internal fun pickerDate(value: Long, zone: ZoneId = ZoneId.systemDefault()) =
-    localDateTime(value, zone).toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    localDateTime(value, zone).toLocalDate().pickerMillis()
 
 internal fun selectedTime(utcDay: Long, time: LocalTime, zone: ZoneId = ZoneId.systemDefault()): Long? {
-    val local = localDateTime(utcDay, ZoneOffset.UTC).toLocalDate().atTime(time)
+    val local = pickerDay(utcDay).atTime(time)
     val instant = local.atZone(zone)
     return instant.takeIf { it.toLocalDateTime() == local }?.toInstant()?.toEpochMilli()
 }
@@ -63,6 +64,7 @@ internal data class TaskDraft(
 ) {
     val canEnd get() = frequency !in listOf(0, -1, -3)
     val hasEnd get() = canEnd && (end != null || cycles.isNotEmpty())
+    private val weekdays get() = if (frequency == 1 && days.size < 7) days else emptySet()
 
     fun rewardIssue(old: TaskDraft?): StringResource? {
         val min = coins.toIntOrNull()
@@ -111,8 +113,8 @@ internal data class TaskDraft(
         field("importance", importance, old?.importance)
         field("difficulty", difficulty, old?.difficulty)
         field("frequency", frequency, old?.frequency)
-        if (frequency == 1 && days != old?.days.orEmpty()) {
-            add("weekdays" to days.sorted().joinToString(",").ifEmpty { "none" })
+        if (frequency == 1 && weekdays != old?.weekdays.orEmpty()) {
+            add("weekdays" to weekdays.sorted().joinToString(",").ifEmpty { "none" })
         }
         if (old == null || deadline != old.deadline) {
             if (deadline == null) add("no_deadline" to "true") else add("deadline" to deadline.toString())
@@ -142,10 +144,11 @@ internal data class TaskDraft(
             }
         }
         if (type == 4) field("expected_focus_minutes", target, old?.target)
-        if (canEnd && (cycles != old?.cycles.orEmpty() || end != old?.end || freezeAtEnd != (old?.freezeAtEnd == true))) {
+        // edit_task ignores zero targets. Only a positive count or date replaces the old rule.
+        if (hasEnd && (cycles != old?.cycles.orEmpty() || end != old?.end || freezeAtEnd != (old?.freezeAtEnd == true))) {
             if (end != null) add("repeat_end_date" to end.toString())
-            else add("repeat_target_times" to cycles.ifEmpty { "0" })
-            if (hasEnd) add("repeat_end_behavior" to if (freezeAtEnd) "1" else "0")
+            else add("repeat_target_times" to cycles)
+            add("repeat_end_behavior" to if (freezeAtEnd) "1" else "0")
         }
     }
 }

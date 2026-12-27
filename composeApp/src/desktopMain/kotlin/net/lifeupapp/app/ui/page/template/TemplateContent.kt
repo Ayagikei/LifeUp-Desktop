@@ -39,11 +39,12 @@ fun TemplateContent(modifier: Modifier = Modifier) {
     )
     val action = store.action
     val busy = action.busy || state.loading
-    val visible = remember(state.items, query) {
+    val visible = remember(state.items, query, catalog.items, catalog.skills) {
         val q = query.trim()
         state.items.filter { item ->
             val draft = drafts.getValue(item.id)
-            item.name.contains(q, true) || draft.name.contains(q, true) || draft.notes.contains(q, true)
+            item.name.contains(q, true) || draft.name.contains(q, true) || draft.notes.contains(q, true) ||
+                catalog.matches(draft.rewardPreview(), q)
         }
     }
     Column(modifier) {
@@ -65,6 +66,7 @@ fun TemplateContent(modifier: Modifier = Modifier) {
             Column {
                 PageSearch(query, { query = it }, stringResource(Res.string.desk_ui_find_template))
                 AdaptiveList { columns ->
+                    if (catalog.itemError || catalog.skillError) item { RewardRetry(catalog) }
                     if (visible.isEmpty()) item {
                         Text(stringResource(if (query.isBlank()) Res.string.desk_ui_new_template else Res.string.taskx_no_match))
                     }
@@ -142,9 +144,11 @@ private fun TemplateCard(
                 color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         RewardStrip(draft.rewardPreview(), catalog, Modifier.padding(bottom = 12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (draft.frequency != 0) MetaChip(getFrequencyText(draft.frequency))
-            Spacer(Modifier.weight(1f))
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (draft.frequency != 0) Box(Modifier.align(Alignment.CenterVertically).padding(end = 8.dp)) {
+                MetaChip(getFrequencyText(draft.frequency, draft.days))
+            } else Spacer(Modifier.weight(1f))
             DeskOutline(use, enabled = enabled) {
                 Glyph(Mark.Plus)
                 Text(stringResource(Res.string.template_create_task))

@@ -1,0 +1,22 @@
+<resources>
+    <string name="desk_ach_redeem">一鍵領取</string>
+    <string name="desk_ach_claiming">領取中 %1$d / %2$d</string>
+    <string name="desk_ach_result">已領取 %1$d 項成就獎勵</string>
+    <string name="desk_ach_skipped">%1$d 項狀態已變更，已略過</string>
+    <string name="desk_ach_unknown">有 %1$d 項無法確認，請重新整理清單後核對。</string>
+    <string name="desk_ach_clear">關閉領取結果</string>
+    <string name="desk_ach_all">已全部領取</string>
+    <string name="desk_ach_edit">編輯成就</string>
+    <string name="desk_ach_picture">成就圖示</string>
+    <string name="desk_ach_manual_help">未設定解鎖條件時，可手動解鎖成就。</string>
+    <string name="desk_ach_rule_help">滿足以下所有條件後自動解鎖。</string>
+    <string name="desk_ach_invalid">請檢查此組的數值和選項。</string>
+    <string name="desk_ach_need_name">請填寫成就名稱。</string>
+    <string name="desk_ach_need_list">請選擇成就清單。</string>
+    <string name="desk_ach_list">成就清單</string>
+    <string name="desk_ach_claim_scope">領取此清單的所有待領獎勵</string>
+    <string name="desk_ach_name_long">手機只保留名稱的前 500 個字元，請縮短名稱。</string>
+    <string name="desk_ach_desc_long">手機只保留描述的前 20 萬個字元，請縮短描述。</string>
+    <string name="desk_ach_default_icon">使用預設圖示</string>
+    <string name="desk_ach_enter_exp">填寫大於零的經驗值後，可選擇獲得經驗的屬性。</string>
+</resources>

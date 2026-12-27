@@ -32,8 +32,9 @@ data class AppPalette(
     fun toColors(): Colors = Colors(
         primary = accent,
         onPrimary = onAccent,
-        secondary = coin,
-        onSecondary = if (isLight) Color.White else desk,
+        // Material 2 checkboxes and radio buttons read secondary, not primary.
+        secondary = accentInk,
+        onSecondary = page,
         error = error,
         onError = if (isLight) Color.White else desk,
         background = desk,
@@ -42,7 +43,7 @@ data class AppPalette(
         onSurface = ink,
         isLight = isLight,
         primaryVariant = accent,
-        secondaryVariant = coin
+        secondaryVariant = accentInk
     )
 
     companion object {

@@ -1,6 +1,7 @@
 package net.lifeupapp.app.ui.page.save
 
 import net.lifeupapp.app.ui.component.DeskButton
+import net.lifeupapp.app.ui.component.DeskCheckbox
 import net.lifeupapp.app.ui.component.DeskOutline
 import androidx.compose.desktop.ui.tooling.preview.Preview
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -93,9 +94,8 @@ fun SaveScreen(modifier: Modifier = Modifier) {
                         Text(stringResource(Res.string.save_export), style = MaterialTheme.typography.subtitle1)
                         Spacer(Modifier.height(6.dp))
                         Text(stringResource(Res.string.desk_backup_help), color = MaterialTheme.colors.unimportantText)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = includeMedia, onCheckedChange = { includeMedia = it })
-                            Text(stringResource(Res.string.save_include_media_files), style = MaterialTheme.typography.body2)
+                        DeskCheckbox(stringResource(Res.string.save_include_media_files), includeMedia, enabled = !busy) {
+                            includeMedia = it
                         }
                         DeskButton(
                             enabled = !busy,

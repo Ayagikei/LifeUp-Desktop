@@ -3,10 +3,6 @@
 package net.lifeupapp.app.ui.page.list.add
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import net.lifeupapp.app.ui.theme.LocalAppPalette
 import androidx.compose.material.*
@@ -19,17 +15,13 @@ import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.component.*
 import net.lifeupapp.app.ui.page.list.*
-import net.lifeupapp.app.ui.page.list.Dialog
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.rememberDatePickerState
-import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.DateTimeParseException
-import java.time.format.TextStyle
-import java.util.Locale
 
 @Composable
 internal fun TaskEditor(
@@ -100,7 +92,7 @@ internal fun TaskEditor(
                         RewardPreview(draft, catalog)
                     }
                 }
-                TaskTab.SCHEDULE -> TaskSection { Schedule(draft, old) { draft = it } }
+                TaskTab.SCHEDULE -> Schedule(draft, old) { draft = it }
                 TaskTab.REWARDS -> {
                     TaskSection { RewardFields(draft, catalog) { draft = it } }
                     TaskSection {
@@ -120,17 +112,7 @@ internal fun TaskEditor(
 }
 
 @Composable
-private fun CountOption(label: StringResource, checked: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = change)
-        .heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Checkbox(checked, null)
-        Text(stringResource(label), style = MaterialTheme.typography.body2)
-    }
-}
-
-@Composable
-private fun EditorGrid(content: @Composable FlowRowScope.() -> Unit) {
+internal fun EditorGrid(content: @Composable FlowRowScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         FlowRow(
             Modifier.fillMaxWidth(), maxItemsInEachRow = if (maxWidth >= 460.dp) 2 else 1,
@@ -156,7 +138,7 @@ private fun issueTab(issue: StringResource) = when (issue) {
 }
 
 @Composable
-private fun TaskSection(content: @Composable ColumnScope.() -> Unit) {
+internal fun TaskSection(content: @Composable ColumnScope.() -> Unit) {
     AppCard(contentPadding = PaddingValues(20.dp)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
     }
@@ -194,8 +176,8 @@ private fun TaskBasics(
             }
         }
         if (taskId == null && draft.type == 1) {
-            CountOption(Res.string.desk_reward_partial, draft.proportional) { draft = draft.copy(proportional = it) }
-            CountOption(Res.string.desk_reward_scale, draft.scaleItems) { draft = draft.copy(scaleItems = it) }
+            DeskCheckbox(stringResource(Res.string.desk_reward_partial), draft.proportional) { draft = draft.copy(proportional = it) }
+            DeskCheckbox(stringResource(Res.string.desk_reward_scale), draft.scaleItems) { draft = draft.copy(scaleItems = it) }
         }
         val levels = (1..4).map { it to it.toString() }
         EditorGrid {
@@ -217,7 +199,7 @@ internal fun Field(
 }
 
 @Composable
-private fun <T> Choice(
+internal fun <T> Choice(
     label: StringResource, options: List<Pair<T, String>>, selected: T?, modifier: Modifier = Modifier,
     change: (T) -> Unit,
 ) {
@@ -248,70 +230,10 @@ private fun EditorLabel(label: StringResource) {
 }
 
 @Composable
-private fun Schedule(draft: TaskDraft, old: TaskDraft?, update: (TaskDraft) -> Unit) {
-    var custom by remember { mutableStateOf(false) }
-    var interval by remember { mutableStateOf("") }
-    val options = (listOf(0, 1, 7, -4, -5, -1, -3) + draft.frequency).distinct().map {
-        it to getFrequencyText(it)
-    } + (-2 to stringResource(Res.string.taskx_interval))
-    Choice(Res.string.task_details_frequency, options, draft.frequency) {
-        if (it == -2) {
-            interval = draft.frequency.takeIf { it > 0 }?.toString().orEmpty()
-            custom = true
-        } else update(draft.copy(frequency = it, days = emptySet()))
-    }
-    if (custom) Dialog(stringResource(Res.string.taskx_interval), { custom = false }) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.End) {
-            Field(Res.string.taskx_interval, interval) { interval = it }
-            DeskButton({
-                interval.toIntOrNull()?.let { update(draft.copy(frequency = it, days = emptySet())) }
-                custom = false
-            }, enabled = (interval.toIntOrNull() ?: 0) > 0) { Text(stringResource(Res.string.confirm)) }
-        }
-    }
-    if (draft.frequency == 1) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            (1..7).forEach { day ->
-                val selected = draft.days.isEmpty() || day in draft.days
-                val label = DayOfWeek.of(day).getDisplayName(TextStyle.SHORT, Locale.getDefault())
-                DeskOutline(onClick = {
-                    val days = draft.days.ifEmpty { (1..7).toSet() }
-                    val next = if (selected) days - day else days + day
-                    update(draft.copy(days = if (next.size == 7) emptySet() else next))
-                }, enabled = !selected || draft.days.size != 1) { Text(if (selected) "✓ $label" else label) }
-            }
-        }
-    }
-    EditorGrid {
-        TaskDate(Res.string.taskx_start, draft.start, LocalTime.MIDNIGHT, old?.start == null, Modifier.weight(1f)) {
-            update(draft.copy(start = it))
-        }
-        TaskDate(Res.string.task_deadline, draft.deadline, modifier = Modifier.weight(1f)) {
-            update(draft.copy(deadline = it))
-        }
-        TaskDate(Res.string.taskx_reminder, draft.reminder, LocalTime.of(9, 0), old?.reminder == null, Modifier.weight(1f)) {
-            update(draft.copy(reminder = it))
-        }
-        if (draft.canEnd && draft.end == null) {
-            Field(Res.string.taskx_cycles, draft.cycles, Modifier.weight(1f)) { update(draft.copy(cycles = it)) }
-        }
-        if (draft.canEnd && draft.cycles.isEmpty()) {
-            TaskDate(Res.string.taskx_end, draft.end, modifier = Modifier.weight(1f)) { update(draft.copy(end = it)) }
-        }
-    }
-    if (draft.canEnd) {
-        if (draft.hasEnd) Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(draft.freezeAtEnd, { update(draft.copy(freezeAtEnd = it)) })
-            Text(stringResource(Res.string.taskx_freeze_end))
-        }
-    }
-}
-
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
 internal fun TaskDate(
     label: StringResource, value: Long?, defaultTime: LocalTime = LocalTime.of(23, 59),
-    clear: Boolean = true, modifier: Modifier = Modifier, change: (Long?) -> Unit,
+    clear: Boolean = true, modifier: Modifier = Modifier, placeholder: StringResource = Res.string.desk_reward_date,
+    change: (Long?) -> Unit,
 ) {
     var show by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -319,28 +241,32 @@ internal fun TaskDate(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             DeskOutline({ show = true }, Modifier.weight(1f)) {
                 Glyph(Mark.Calendar, tint = LocalAppPalette.current.muted)
-                Text(value?.let { formatTime(it) } ?: stringResource(Res.string.desk_reward_date), Modifier.weight(1f))
+                Text(value?.let { formatTime(it) } ?: stringResource(placeholder), Modifier.weight(1f))
             }
             if (value != null && clear) DeskIconButton({ change(null) }) {
                 Glyph(Mark.Close, stringResource(Res.string.taskx_clear))
             }
         }
     }
-    if (show) {
-        val date = rememberDatePickerState(initialSelectedDateMillis = value?.let { pickerDate(it) })
-        var time by remember { mutableStateOf(value?.let { localDateTime(it).toLocalTime().toString().take(5) } ?: defaultTime.toString()) }
-        val parsed = try { LocalTime.parse(time) } catch (_: DateTimeParseException) { null }
-        val millis = parsed?.let { t -> date.selectedDateMillis?.let { selectedTime(it, t) } }
-        DatePickerDialog(
-            onDismissRequest = { show = false },
-            confirmButton = {
-                DeskTextButton({ change(millis); show = false }, enabled = millis != null) { Text(stringResource(Res.string.confirm)) }
-            },
-            dismissButton = { DeskTextButton({ show = false }) { Text(stringResource(Res.string.cancel)) } }
-        ) {
-            Field(Res.string.taskx_clock, time, Modifier.padding(horizontal = 16.dp)) { time = it }
-            DatePicker(date, title = null, headline = null)
-        }
+    if (show) TaskDateDialog(value, defaultTime, { show = false }, change)
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun TaskDateDialog(value: Long?, defaultTime: LocalTime, dismiss: () -> Unit, change: (Long) -> Unit) {
+    val date = rememberDatePickerState(initialSelectedDateMillis = value?.let { pickerDate(it) })
+    var time by remember { mutableStateOf(value?.let { localDateTime(it).toLocalTime().toString().take(5) } ?: defaultTime.toString()) }
+    val parsed = try { LocalTime.parse(time) } catch (_: DateTimeParseException) { null }
+    val millis = parsed?.let { t -> date.selectedDateMillis?.let { selectedTime(it, t) } }
+    DatePickerDialog(
+        onDismissRequest = dismiss,
+        confirmButton = {
+            DeskTextButton({ millis?.let(change); dismiss() }, enabled = millis != null) { Text(stringResource(Res.string.confirm)) }
+        },
+        dismissButton = { DeskTextButton(dismiss) { Text(stringResource(Res.string.cancel)) } }
+    ) {
+        Field(Res.string.taskx_clock, time, Modifier.padding(horizontal = 16.dp)) { time = it }
+        DatePicker(date, title = null, headline = null)
     }
 }
 
@@ -353,8 +279,6 @@ private fun RewardPreview(draft: TaskDraft, catalog: RewardCatalog) {
 
 @Composable
 private fun RewardFields(draft: TaskDraft, catalog: RewardCatalog, update: (TaskDraft) -> Unit) {
-    val skills = remember(catalog.skills) { catalog.skills.map { (id, skill) -> PickerOption(id, skill.name) } }
-    val items = remember(catalog.items) { catalog.items.map { (id, item) -> PickerOption(id, item.name) } }
     if (draft.rewardIssue(null) == null && !draft.rewardPreview().empty) Column { RewardPreview(draft, catalog) }
     EditorGrid {
         Field(Res.string.task_details_coins, draft.coins, Modifier.weight(1f)) { update(draft.copy(coins = it, templateAutoCoins = false)) }
@@ -365,22 +289,7 @@ private fun RewardFields(draft: TaskDraft, catalog: RewardCatalog, update: (Task
     RewardRetry(catalog)
     Divider(color = LocalAppPalette.current.border)
     Text(stringResource(Res.string.task_details_skills), style = MaterialTheme.typography.subtitle2)
-    val unknown = stringResource(Res.string.common_unknown)
-    if (draft.skills.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        draft.skills.forEach { id ->
-            val name = skills.find { it.id == id }?.name ?: unknown
-            val remove = stringResource(Res.string.desk_reward_remove, name)
-            DeskOutline({ update(draft.copy(skills = draft.skills - id)) },
-                Modifier.semantics { contentDescription = remove }) {
-                Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.width(6.dp))
-                Glyph(Mark.Close, modifier = Modifier.size(14.dp))
-            }
-        }
-    }
-    if (skills.isNotEmpty()) NamePicker(skills.filter { it.id !in draft.skills }, null, { id ->
-        if (id != null) update(draft.copy(skills = draft.skills + id))
-    }, allowClear = false)
+    SkillSelector(catalog.skills.values.toList(), draft.skills) { update(draft.copy(skills = it)) }
     Field(Res.string.task_details_exp, draft.exp) { update(draft.copy(exp = it)) }
     if (draft.skills.isEmpty() && (draft.exp.toIntOrNull() ?: 0) > 0) Text(
         stringResource(Res.string.desk_reward_need_skill), style = MaterialTheme.typography.body2,
@@ -389,22 +298,8 @@ private fun RewardFields(draft: TaskDraft, catalog: RewardCatalog, update: (Task
         style = MaterialTheme.typography.caption, color = LocalAppPalette.current.muted)
     Divider(color = LocalAppPalette.current.border)
     Text(stringResource(Res.string.task_details_item_reward), style = MaterialTheme.typography.subtitle2)
-    draft.rewards.forEachIndexed { index, reward ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(items.find { it.id == reward.id }?.name ?: unknown, Modifier.weight(1f))
-            Field(Res.string.add_tasks_reward_shop_items_quantity, reward.amount, Modifier.weight(1f)) { value ->
-                update(draft.copy(rewards = draft.rewards.toMutableList().apply { set(index, reward.copy(amount = value)) }))
-            }
-            DeskTextButton({ update(draft.copy(rewards = draft.rewards.filterIndexed { i, _ -> i != index })) }) {
-                Text(stringResource(Res.string.taskx_remove))
-            }
-        }
-    }
-    if (items.isNotEmpty()) NamePicker(items.filter { option -> draft.rewards.none { it.id == option.id } }, null, { id ->
-        if (id != null) update(draft.copy(rewards = draft.rewards + ItemAmount(id)))
-    }, allowClear = false)
+    ItemRewardPicker(catalog.items.values.toList(), draft.rewards) { update(draft.copy(rewards = it)) }
 }
-
 
 @Composable
 private fun BackgroundEditor(draft: TaskDraft, update: (TaskDraft) -> Unit) {
@@ -413,14 +308,8 @@ private fun BackgroundEditor(draft: TaskDraft, update: (TaskDraft) -> Unit) {
     if (draft.picture.isEmpty() && !draft.localPicture) return
     Text(stringResource(Res.string.desk_opacity, (draft.opacity * 100).toInt()))
     Slider(draft.opacity, { update(draft.copy(opacity = it)) })
-    FlowRow {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(draft.outline, { update(draft.copy(outline = it)) })
-            Text(stringResource(Res.string.desk_outline))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(draft.lightNotes, { update(draft.copy(lightNotes = it)) })
-            Text(stringResource(Res.string.desk_light))
-        }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        DeskCheckbox(stringResource(Res.string.desk_outline), draft.outline) { update(draft.copy(outline = it)) }
+        DeskCheckbox(stringResource(Res.string.desk_light), draft.lightNotes) { update(draft.copy(lightNotes = it)) }
     }
 }

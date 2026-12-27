@@ -1,14 +1,15 @@
 package net.lifeupapp.app.ui.page.pomodoro
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.data.*
-import net.lifeupapp.app.ui.AppStore
 import net.lifeupapp.app.ui.component.*
 import net.lifeupapp.app.ui.page.list.Dialog
 import net.lifeupapp.app.ui.theme.AppDimens
@@ -88,6 +89,30 @@ internal fun RecordCard(record: PomodoroRecord, store: PomodoroStore, edit: () -
 // A newly entered end time must be reproducible with the minute picker on retry.
 internal fun manualEndMinute(now: Long) = now - now % 60_000L
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TimerActionRow(minWidth: Dp = 144.dp, content: @Composable RowScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val spacing = AppDimens.space12
+        val pairWidth = minWidth * 2 * LocalDensity.current.fontScale.coerceAtLeast(1f) + spacing
+        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (maxWidth >= pairWidth) 2 else 1,
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) { content() }
+    }
+}
+
+@Composable
+internal fun DurationFields(minutes: String, seconds: String, setMinutes: (String) -> Unit, setSeconds: (String) -> Unit) {
+    TimerActionRow(minWidth = 104.dp) {
+        DeskField(minutes, setMinutes, Modifier.weight(1f), singleLine = true,
+            label = { Text(stringResource(Res.string.pomodoro_minutes)) },
+            isError = durationMillis(minutes, "0") == null)
+        DeskField(seconds, setSeconds, Modifier.weight(1f), singleLine = true,
+            label = { Text(stringResource(Res.string.tmx_seconds)) },
+            isError = durationMillis("0", seconds) == null)
+    }
+}
+
 @Composable
 internal fun RecordForm(record: PomodoroRecord?, store: PomodoroStore, close: () -> Unit) {
     val title = stringResource(if (record == null) Res.string.tmx_manual else Res.string.tmx_edit)
@@ -114,12 +139,7 @@ internal fun RecordForm(record: PomodoroRecord?, store: PomodoroStore, close: ()
                         if (it != null) end = it
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
-                    DeskField(minutes, { minutes = it }, Modifier.weight(1f), singleLine = true,
-                        label = { Text(stringResource(Res.string.pomodoro_minutes)) }, isError = duration == null)
-                    DeskField(seconds, { seconds = it }, Modifier.weight(1f), singleLine = true,
-                        label = { Text(stringResource(Res.string.tmx_seconds)) }, isError = duration == null)
-                }
+                DurationFields(minutes, seconds, { minutes = it }, { seconds = it })
                 if (args == null) Text(stringResource(if (record == null) Res.string.tmx_invalid else Res.string.tmx_span),
                     color = MaterialTheme.colors.error)
                 if (record == null && args != null) {
@@ -142,11 +162,11 @@ internal fun RecordForm(record: PomodoroRecord?, store: PomodoroStore, close: ()
                 }
                 TimerFeedback(store)
                 Divider(color = MaterialTheme.colors.cardBorder)
-                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
-                    DeskTextButton(close, enabled = !store.sending) { Text(stringResource(Res.string.cancel)) }
+                TimerActionRow {
+                    DeskTextButton(close, Modifier.weight(1f), enabled = !store.sending) { Text(stringResource(Res.string.cancel)) }
                     DeskButton({
                         if (args != null) store.send(if (record == null) "add_pomodoro" else "edit_pomodoro", args, close)
-                    }, enabled = args != null && changed && !store.sending) {
+                    }, Modifier.weight(1f), enabled = args != null && changed && !store.sending) {
                         Text(stringResource(if (prior == null) Res.string.tmx_save else Res.string.focus_retry))
                     }
                 }
@@ -184,7 +204,7 @@ internal fun TomatoPanel(store: PomodoroStore) {
                     Text(stringResource(Res.string.tmx_set_warning), style = MaterialTheme.typography.body2)
                     DeskField(number, { number = it }, Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text(stringResource(Res.string.tmx_amount)) }, isError = amount < 0)
-                    Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+                    TimerActionRow {
                         mapOf("increase" to Res.string.tmx_increase, "decrease" to Res.string.tmx_decrease).forEach { (action, label) ->
                             DeskOutline({ change(action) },
                                 Modifier.weight(1f), enabled = balance.allows(action, amount) && !store.sending) {

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.Strings
@@ -167,17 +168,24 @@ private fun WalletActions(open: (Form) -> Unit) {
 }
 
 @Composable
+internal fun SkillPicture(item: Skill, size: Dp) {
+    if (item.type == Skill.SkillType.USER.type && item.icon.isBlank() && item.name.isNotBlank()) {
+        val color = if (item.color == 0) MaterialTheme.colors.primary else Color(item.color)
+        Box(Modifier.size(size).background(color.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+            val name = item.name.trim()
+            Text(name.substring(0, name.offsetByCodePoints(0, 1)),
+                style = if (size >= 40.dp) MaterialTheme.typography.h6 else MaterialTheme.typography.body2)
+        }
+    } else {
+        key(item.id, item.icon) { SkillIcon(skill = item, modifier = Modifier.size(size)) }
+    }
+}
+
+@Composable
 private fun SkillRow(item: Skill) {
     val color = if (item.color == 0) MaterialTheme.colors.primary else Color(item.color)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
-        if (item.type == Skill.SkillType.USER.type && item.icon.isBlank() && item.name.isNotBlank()) {
-            Box(Modifier.size(48.dp).background(color.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
-                val name = item.name.trim()
-                Text(name.substring(0, name.offsetByCodePoints(0, 1)), style = MaterialTheme.typography.h6)
-            }
-        } else {
-            key(item.id, item.icon) { SkillIcon(skill = item, modifier = Modifier.size(48.dp)) }
-        }
+        SkillPicture(item, 48.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(item.name, Modifier.weight(1f).padding(end = AppDimens.space8), maxLines = 1,

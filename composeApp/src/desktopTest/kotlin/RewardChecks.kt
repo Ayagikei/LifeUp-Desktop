@@ -88,7 +88,7 @@ internal suspend fun rewardChecks() = withContext(Dispatchers.Main) {
     repeat(10) { catalog.request(needSkills = true, needItems = false) }
     suspend fun waitUntil(done: () -> Boolean) = withTimeout(3000) { while (!done()) delay(5) }
     waitUntil { skillCalls == 1 }
-    check(itemCalls == 0)
+    check(itemCalls == 0 && !catalog.itemsLoaded)
     catalog.request(true, true)
     gate.complete(Unit)
     waitUntil { catalog.skillError && catalog.items.isNotEmpty() }
@@ -99,6 +99,12 @@ internal suspend fun rewardChecks() = withContext(Dispatchers.Main) {
     check(catalog.childMatches(family, "tea") && catalog.childMatches(family, "warm"))
     check(catalog.childMatches(family, "力量") && !catalog.childMatches(family, ""))
     check(!catalog.childMatches(task, "tea"))
+    check(catalog.itemsLoaded && catalog.matches(modern.draft().rewardPreview(), "tEA"))
+    val childOnly = family.copy(exp = 0, itemId = 0)
+    check(!catalog.matches(childOnly.rewards(), "力量"))
+    check(catalog.matchesChild(childOnly, childOnly.subTasks.single(), "力量"))
+    check(catalog.matches(childOnly, "力量") && catalog.matches(childOnly, "tea"))
+    check(!catalog.matchesChild(childOnly, sub.copy(exp = 0), "Running"))
     check(catalog.matches(task,"力量") && catalog.matches(task,"runNiNg"))
     check(catalog.matches(task.copy(itemId = 0, subTasks = listOf(sub.copy(items = modern.items))), "Tea"))
     check(!catalog.skillError && skillCalls == 2 && itemCalls == 1)

@@ -19,6 +19,7 @@ internal suspend fun appearanceChecks() {
             check(contrast(palette.accentInk, palette.page) >= 4.5f)
             check(contrast(palette.buttonFill, palette.onAccent) >= 4.5f)
             check(contrast(palette.muted, palette.page) >= 4.5f)
+            check(palette.toColors().secondary == palette.accentInk) { "Selection controls must follow the accent" }
         }
     }
     val zone = ZoneId.of("Asia/Shanghai")

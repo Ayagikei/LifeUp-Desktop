@@ -17,9 +17,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import net.lifeupapp.app.ui.view.ClickableTextWithUrl
-import java.time.DayOfWeek
-import java.time.format.TextStyle
-import java.util.Locale
 
 private enum class TaskCommand(val api: String, val title: StringResource, val question: StringResource) {
     FREEZE("freeze", Res.string.task_freeze, Res.string.taskx_freeze_confirm),
@@ -130,10 +127,7 @@ internal fun TaskSummary(task: Task, draft: TaskDraft, catalog: RewardCatalog, c
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         category?.let { MetaChip(it) }
         if (task.isFrozen == true) MetaChip(stringResource(Res.string.taskx_frozen))
-        MetaChip(getFrequencyText(draft.frequency))
-        draft.days.filter { it in 1..7 }.forEach { day ->
-            MetaChip(DayOfWeek.of(day).getDisplayName(TextStyle.SHORT, Locale.getDefault()))
-        }
+        MetaChip(getFrequencyText(draft.frequency, draft.days))
         task.countProgress?.let { MetaChip(stringResource(Res.string.task_count_progress) + "  ${it.currentCount}/${it.targetCount}") }
     }
     val reward = task.rewards()

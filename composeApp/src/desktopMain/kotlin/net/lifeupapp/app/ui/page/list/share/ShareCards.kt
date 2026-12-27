@@ -153,7 +153,6 @@ internal class ShareCards(
     private val accent = Color(palette.accentInk.toArgb())
     private val soft = Color(palette.accentSoft.toArgb())
     private val rule = Color(palette.border.toArgb())
-    private val success = Color(palette.success.toArgb())
 
     fun draw(index: Int): BufferedImage {
         val lines = pages[index]
@@ -179,7 +178,7 @@ internal class ShareCards(
                     val side = if (line.kind == Kind.TASK) 34 else 27
                     val cx = line.x - side - 18
                     val cy = line.y + (line.height - side) / 2
-                    g.color = if (done) success else muted
+                    g.color = if (done) accent else muted
                     g.stroke = BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
                     if (done) {
                         g.fillRoundRect(cx, cy, side, side, 10, 10)

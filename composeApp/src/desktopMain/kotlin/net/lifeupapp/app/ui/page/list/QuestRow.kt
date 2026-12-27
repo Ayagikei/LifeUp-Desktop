@@ -105,7 +105,7 @@ internal fun QuestRow(
                 Row(Modifier.fillMaxWidth().padding(start = 50.dp, top = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Glyph(if (sub.status == 1) Mark.Check else Mark.Next, modifier = Modifier.size(14.dp),
-                        tint = if (sub.status == 1) theme.success else theme.muted)
+                        tint = if (sub.status == 1) theme.accentInk else theme.muted)
                     val child = sub.rewards(task)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(sub.todo, color = theme.muted, style = MaterialTheme.typography.body2,
@@ -140,13 +140,12 @@ private fun TaskCheck(item: TodoItem, busy: Boolean, complete: () -> Unit) {
             .toggleable(item.isDone, source, null, enabled = canEdit, role = Role.Checkbox) { complete() }
             .background(if (hover || focus) theme.accentSoft else Color.Transparent), contentAlignment = Alignment.Center) {
             val edge = when {
-                item.isDone -> theme.success
-                hover || focus -> theme.accentInk
+                item.isDone || hover || focus -> theme.accentInk
                 !canEdit -> theme.secondaryLine
                 else -> lerp(theme.muted, theme.page, .23f)
             }
             Box(Modifier.size(21.dp).clip(CircleShape).border(1.7.dp, edge, CircleShape)
-                .background(if (item.isDone) theme.success else Color.Transparent), contentAlignment = Alignment.Center) {
+                .background(if (item.isDone) theme.accentInk else Color.Transparent), contentAlignment = Alignment.Center) {
                 if (item.isDone || hover && canEdit) Glyph(Mark.Check, modifier = Modifier.size(15.dp),
                     tint = if (item.isDone) theme.page else theme.accentInk, weight = 2.4f)
             }
@@ -181,7 +180,10 @@ private fun TaskTiming(task: Task, now: Long, modifier: Modifier = Modifier) {
         } else if (repeat == 0) {
             Text(stringResource(Res.string.desk_ui_nodue), style = MaterialTheme.typography.caption, color = theme.muted)
         }
-        if (repeat != 0) Detail(Mark.Repeat, getFrequencyText(repeat), theme.muted)
+        if (repeat != 0) {
+            val days = remember(task.weekdays) { task.weekdays.split(",").mapNotNull { it.toIntOrNull() }.toSet() }
+            Detail(Mark.Repeat, getFrequencyText(repeat, days), theme.muted)
+        }
     }
 }
 

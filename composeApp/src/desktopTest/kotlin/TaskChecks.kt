@@ -53,6 +53,7 @@ fun taskChecks() {
     check(values["no_deadline"] == "true" && values["coin_var"] == "3")
     val clear = draft.copy(skills = emptySet(), rewards = emptyList(), days = emptySet()).params(draft).toMap()
     check(clear == mapOf("skills" to "", "items" to "[]", "weekdays" to "none"))
+    scheduleChecks(draft)
     check(draft.copy(target = "0").issue(draft) != null)
     check(draft.copy(coins = "2147483648").issue(draft) != null)
     check(draft.copy(max = "9").issue(draft) != null)
@@ -101,4 +102,21 @@ fun taskChecks() {
     }
     check(HistoryCommand.UNDO.available(1) && !HistoryCommand.UNDO.available(2))
     check(HistoryCommand.COMPLETE.available(3) && !HistoryCommand.COMPLETE.available(1))
+}
+
+private fun scheduleChecks(weekly: TaskDraft) {
+    val daily = TaskDraft(name = "Read", frequency = 1)
+    check(daily.params().none { it.first == "start_time" || it.first == "weekdays" || it.first.startsWith("repeat_") })
+    val allDays = (1..7).toSet()
+    check("weekdays" !in daily.copy(days = allDays).params().toMap())
+    check(weekly.copy(days = allDays).params(weekly) == listOf("weekdays" to "none"))
+    check(weekly.copy(frequency = 7, days = emptySet()).params(weekly) == listOf("frequency" to "7"))
+    val started = daily.copy(start = 1_800_000_000_000L)
+    check(started.copy(days = setOf(7, 2)).params(started) == listOf("weekdays" to "2,7"))
+    val dated = weekly.copy(cycles = "", end = 1_801_000_000_000L)
+    check(dated.params(weekly).toMap() == mapOf("repeat_end_date" to "1801000000000", "repeat_end_behavior" to "1"))
+    check(weekly.params(dated).toMap() == mapOf("repeat_target_times" to "12", "repeat_end_behavior" to "1"))
+    check(dated.copy(freezeAtEnd = false).params(dated).toMap()["repeat_end_behavior"] == "0")
+    check(dated.copy(end = null, freezeAtEnd = false).params(dated).isEmpty())
+    check(weekly.copy(frequency = 0).params(weekly) == listOf("frequency" to "0"))
 }

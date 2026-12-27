@@ -1,0 +1,8 @@
+<resources>
+    <string name="schedule_weekdays">每周几</string>
+    <string name="schedule_starts">开始时间为 %1$s</string>
+    <string name="schedule_end">重复结束条件</string>
+    <string name="schedule_count">重复周期数</string>
+    <string name="schedule_never">永不结束</string>
+    <string name="schedule_clear_phone">如需取消结束条件，请在手机上编辑任务。</string>
+</resources>

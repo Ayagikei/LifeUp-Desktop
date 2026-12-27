@@ -2,12 +2,10 @@ package net.lifeupapp.app.ui.page.pomodoro
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.ui.component.*
@@ -48,12 +46,7 @@ internal fun DesktopHistory(
         }
         if (connected) item {
             AppCard {
-                Row(Modifier.fillMaxWidth().toggleable(store.autoTarget != null, role = Role.Checkbox,
-                    onValueChange = store::setAuto).padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(store.autoTarget != null, null)
-                    Text(stringResource(Res.string.desk_focus_automatic), style = MaterialTheme.typography.subtitle2)
-                }
+                DeskCheckbox(stringResource(Res.string.desk_focus_automatic), store.autoTarget != null, Modifier.fillMaxWidth(), change = store::setAuto)
                 Text(stringResource(Res.string.desk_focus_privacy), Modifier.padding(top = 5.dp),
                     style = MaterialTheme.typography.caption, color = palette.muted)
             }
@@ -74,6 +67,14 @@ private val shortTime = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 private fun stamp(time: Long) = shortTime.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
 
 @Composable
+internal fun LinkedTaskName(name: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Glyph(Mark.Tasks, stringResource(Res.string.tmx_task), Modifier.size(16.dp), tint = LocalAppPalette.current.muted)
+        Text(name, style = MaterialTheme.typography.body2, color = LocalAppPalette.current.muted)
+    }
+}
+
+@Composable
 private fun FocusEntryCard(store: DesktopFocusStore, entry: FocusEntry, connected: Boolean, tasks: List<PickerOption>) {
     val palette = LocalAppPalette.current
     val record = entry.record
@@ -86,6 +87,9 @@ private fun FocusEntryCard(store: DesktopFocusStore, entry: FocusEntry, connecte
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(durationText(record.duration), style = MaterialTheme.typography.h6)
                 if (record.label.isNotBlank()) Text(record.label, style = MaterialTheme.typography.subtitle1)
+                if (record.taskId != null && record.taskName.isNotBlank() && record.taskName != record.label) {
+                    LinkedTaskName(record.taskName)
+                }
                 Text(stamp(record.startTime) + " → " + stamp(record.endTime),
                     style = MaterialTheme.typography.caption, color = palette.muted)
             }
@@ -156,13 +160,7 @@ internal fun LocalRecordForm(store: DesktopFocusStore, tasks: List<PickerOption>
             AppCard(contentPadding = PaddingValues(20.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     TaskDate(Res.string.desk_focus_end, end, clear = false) { if (it != null) end = it }
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        DeskField(minutes, { minutes = it }, Modifier.weight(1f), singleLine = true,
-                            label = { Text(stringResource(Res.string.pomodoro_minutes)) }, isError = duration == null)
-                        DeskField(seconds, { seconds = it }, Modifier.weight(1f), singleLine = true,
-                            label = { Text(stringResource(Res.string.tmx_seconds)) },
-                            isError = seconds.toLongOrNull() !in 0L..59L)
-                    }
+                    DurationFields(minutes, seconds, { minutes = it }, { seconds = it })
                     if (duration == null) Text(stringResource(Res.string.desk_focus_positive), color = MaterialTheme.colors.error)
                     else {
                         Text(stringResource(Res.string.desk_focus_start, stamp(end - duration)),
@@ -179,8 +177,8 @@ internal fun LocalRecordForm(store: DesktopFocusStore, tasks: List<PickerOption>
                     NamePicker(tasks, task, { task = it })
                 }
             }
-            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                DeskTextButton(close) { Text(stringResource(Res.string.cancel)) }
+            TimerActionRow {
+                DeskTextButton(close, Modifier.weight(1f)) { Text(stringResource(Res.string.cancel)) }
                 DeskButton({
                     if (duration != null) {
                         val taskName = tasks.firstOrNull { it.id == task }?.name.orEmpty()
@@ -188,7 +186,7 @@ internal fun LocalRecordForm(store: DesktopFocusStore, tasks: List<PickerOption>
                             name.trim().ifBlank { taskName }, taskName))
                         close()
                     }
-                }, enabled = duration != null) { Text(stringResource(Res.string.desk_focus_local_save)) }
+                }, Modifier.weight(1f), enabled = duration != null) { Text(stringResource(Res.string.desk_focus_local_save)) }
             }
         }
     }

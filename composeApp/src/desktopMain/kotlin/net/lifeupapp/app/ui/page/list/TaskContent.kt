@@ -14,9 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.data.TaskCategory
@@ -247,7 +244,13 @@ private fun TaskList(
 }
 
 @Composable
-internal fun getFrequencyText(frequency: Int): String {
+internal fun getFrequencyText(frequency: Int, days: Set<Int> = emptySet()): String {
+    if (frequency == 1 && days.size in 1..6 && days.all { it in 1..7 }) {
+        val locale = java.util.Locale.getDefault()
+        return days.sorted().joinToString(if (locale.language == "zh") "、" else ", ") { day ->
+            java.time.DayOfWeek.of(day).getDisplayName(java.time.format.TextStyle.SHORT, locale)
+        }
+    }
     return when (frequency) {
         0 -> stringResource(Res.string.task_details_frequency_none)
         1 -> stringResource(Res.string.task_details_frequency_daily)

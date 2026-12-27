@@ -1,7 +1,8 @@
 <resources>
     <string name="desk_ui_local">人升桌面版（本機建置）</string>
     <string name="desk_ui_desktop_version">人升桌面版 %1$s</string>
-    <string name="desk_ui_find_template">搜尋範本、任務名稱或備註</string>
+    <string name="desk_ui_find_template">搜尋範本、任務、備註或獎勵</string>
+    <string name="desk_find_history_rewards">搜尋已載入的歷史、屬性或物品</string>
     <string name="desk_ui_find_skill">搜尋屬性名稱或描述</string>
     <string name="desk_ui_new_template">建立範本後，可以重複使用同一組任務名稱和備註。</string>
     <string name="desk_ui_dismiss">關閉提示</string>

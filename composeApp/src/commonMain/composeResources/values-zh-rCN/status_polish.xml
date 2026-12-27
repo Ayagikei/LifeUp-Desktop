@@ -1,0 +1,12 @@
+<resources>
+    <string name="status_no_items">暂无可选物品。</string>
+    <string name="status_reason">原因（必填）</string>
+    <string name="status_quantity">请输入 1 至 %1$s 之间的整数。</string>
+    <string name="status_add_description">添加描述</string>
+    <string name="status_bad_exp">总经验值须为 0 至 2,147,483,647 之间的整数。</string>
+    <string name="status_bad_color">请输入六位十六进制颜色值，例如 #2563EB。</string>
+    <string name="status_missing_group">无法读取当前分组。若不重新选择，将保留原分组。</string>
+    <string name="status_bad_level">请输入可用等级范围内的整数。</string>
+    <string name="status_level_preview">总经验值将变为 %1$d，级内进度将归零。</string>
+    <string name="status_remove_range">移除第 %1$d 个等级区间</string>
+</resources>

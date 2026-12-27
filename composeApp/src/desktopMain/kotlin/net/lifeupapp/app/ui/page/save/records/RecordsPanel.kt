@@ -5,6 +5,9 @@ import net.lifeupapp.app.ui.component.DeskOutline
 import net.lifeupapp.app.ui.component.DeskTextButton
 import net.lifeupapp.app.ui.component.DeskIconButton
 import net.lifeupapp.app.ui.component.DeskField
+import net.lifeupapp.app.ui.component.CalendarDayDialog
+import androidx.compose.ui.platform.LocalDensity
+import java.time.format.DateTimeParseException
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.DateRange
@@ -83,7 +86,7 @@ internal fun RecordsPanel() {
             Spacer(Modifier.height(12.dp))
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val periods = Period.values().toList()
-                if (maxWidth < 590.dp || exporting) {
+                if (maxWidth < 590.dp * LocalDensity.current.fontScale || exporting) {
                     Choice(periods, period, { it.label }, !exporting, Modifier.fillMaxWidth()) { period = it }
                 } else {
                     SegmentedChoice(periods.map { stringResource(it.label) }, period.ordinal, { period = periods[it] })
@@ -92,9 +95,16 @@ internal fun RecordsPanel() {
         }
         if (period == Period.Custom && kind != RecordKind.Levels) {
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
-                DateField(Res.string.recx_from, start, !exporting, Modifier.weight(1f)) { start = it }
-                DateField(Res.string.recx_to, end, !exporting, Modifier.weight(1f)) { end = it }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth < 392.dp * LocalDensity.current.fontScale) {
+                    Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+                        DateField(Res.string.recx_from, start, !exporting, Modifier.fillMaxWidth()) { start = it }
+                        DateField(Res.string.recx_to, end, !exporting, Modifier.fillMaxWidth()) { end = it }
+                    }
+                } else Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+                    DateField(Res.string.recx_from, start, !exporting, Modifier.weight(1f)) { start = it }
+                    DateField(Res.string.recx_to, end, !exporting, Modifier.weight(1f)) { end = it }
+                }
             }
             if (range == null) {
                 Text(stringResource(Res.string.recx_bad_dates), color = MaterialTheme.colors.error)
@@ -132,10 +142,22 @@ private fun <T> Choice(
 private fun DateField(
     label: StringResource, text: String, enabled: Boolean, modifier: Modifier, change: (String) -> Unit,
 ) {
+    var picking by remember { mutableStateOf(false) }
     DeskField(
         text, change, modifier, enabled = enabled, singleLine = true,
-        label = { Text(stringResource(label)) }, placeholder = { Text("YYYY-MM-DD") }
+        label = { Text(stringResource(label)) }, placeholder = { Text("YYYY-MM-DD") },
+        trailingIcon = {
+            DeskIconButton({ picking = true }, enabled = enabled) {
+                Icon(Icons.Default.DateRange, stringResource(label), Modifier.size(18.dp))
+            }
+        }
     )
+    if (picking) {
+        val initial = remember(text) {
+            try { LocalDate.parse(text.trim()) } catch (_: DateTimeParseException) { null }
+        }
+        CalendarDayDialog(initial, { picking = false }) { change(it.toString()) }
+    }
 }
 
 @Composable

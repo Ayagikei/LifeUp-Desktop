@@ -7,6 +7,8 @@ import java.io.IOException
 import java.nio.file.Files
 import net.lifeupapp.app.ui.page.save.writeBackup
 import java.time.ZoneId
+import net.lifeupapp.app.ui.component.pickerDay
+import net.lifeupapp.app.ui.component.pickerMillis
 
 fun recordChecks() {
     val dir = Files.createTempDirectory("backup-transfer-check")
@@ -28,6 +30,10 @@ fun recordChecks() {
     val zone = ZoneId.of("America/New_York")
     val spring = checkNotNull(RecordRange.parse("2026-03-08", "2026-03-08", zone))
     val autumn = checkNotNull(RecordRange.parse("2026-11-01", "2026-11-01", zone))
+    for (range in listOf(spring, autumn)) {
+        val day = pickerDay(range.first.pickerMillis())
+        check(RecordRange.parse(day.toString(), day.toString(), zone) == range)
+    }
     check(spring.end - spring.start + 1 == 23 * 3600000L)
     check(autumn.end - autumn.start + 1 == 25 * 3600000L)
     check(RecordRange.parse("2026-02-30", "2026-03-03", zone) == null)

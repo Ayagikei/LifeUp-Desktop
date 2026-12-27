@@ -1,0 +1,182 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
+package net.lifeupapp.app.ui.page.achievement
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.datasource.data.*
+import net.lifeupapp.app.ui.component.*
+import net.lifeupapp.app.ui.page.item.MarketSection
+import net.lifeupapp.app.ui.page.status.*
+import net.lifeupapp.app.ui.theme.LocalAppPalette
+import org.jetbrains.compose.resources.stringResource
+
+private enum class AchTab { BASIC, CONDITIONS, REWARDS }
+
+@Composable
+internal fun AchievementEditorContent(
+    item: Achievement?, data: AchievementStore.State, original: List<ConditionRow>?,
+    options: Map<Relation, List<PickerOption>>, catalog: RewardCatalog, actions: GrowthActions,
+    cancel: () -> Unit, close: () -> Unit
+) {
+    var tab by remember { mutableStateOf(AchTab.BASIC) }
+    val titles = listOf(Res.string.shopx_basic, Res.string.growthx_conditions, Res.string.task_details_rewards)
+    var name by remember { mutableStateOf(item?.name.orEmpty()) }
+    var desc by remember { mutableStateOf(item?.desc.orEmpty()) }
+    var icon by remember { mutableStateOf<String?>(null) }
+    var category by remember { mutableStateOf(item?.categoryId ?: data.current?.id) }
+    var rows by remember(original) { mutableStateOf(original.orEmpty()) }
+    var exp by remember { mutableStateOf((item?.exp ?: 0).toString()) }
+    var coin by remember { mutableStateOf((item?.coin ?: 0).toString()) }
+    var variable by remember { mutableStateOf((item?.coinVariable ?: 0).toString()) }
+    var skills by remember { mutableStateOf<Set<Long>?>(if (item == null || item.exp == 0) emptySet() else null) }
+    val skillParams = exp.toIntOrNull()?.let { achievementSkillParams(it, skills) }
+    val originalRewards = remember(item) { item?.rewardLines().orEmpty() }
+    var rewards by remember { mutableStateOf(originalRewards) }
+    val replacing = !original.isNullOrEmpty() && rows != original
+    var confirming by remember { mutableStateOf(false) }
+    val problem = when {
+        name.isBlank() -> AchTab.BASIC to Res.string.desk_ach_need_name
+        name != item?.name && name.trim().length > 500 -> AchTab.BASIC to Res.string.desk_ach_name_long
+        desc != item?.desc && desc.length > 200_000 -> AchTab.BASIC to Res.string.desk_ach_desc_long
+        category == null -> AchTab.BASIC to Res.string.desk_ach_need_list
+        original != null && rows != original && rows.any { !it.valid } -> AchTab.CONDITIONS to Res.string.desk_ach_invalid
+        exp.toIntOrNull() == null || coin.toLongOrNull() == null || variable.toLongOrNull() == null ||
+            rewards != originalRewards && !rewards.validLines() -> AchTab.REWARDS to Res.string.desk_ach_invalid
+        skillParams == null -> AchTab.REWARDS to Res.string.ach_need_skill
+        else -> null
+    }
+    fun save() {
+        val params = buildList {
+            item?.id?.let { add("edit_id" to it.toString()) }
+            if (name != item?.name) add("name" to name.trim())
+            if (desc != item?.desc) add("desc" to desc)
+            icon?.let { add("icon_uri" to it) }
+            if (category != item?.categoryId) add("category_id" to category.toString())
+            if (exp.toInt() != item?.exp) add("exp" to exp)
+            if (coin.toLong() != item?.coin) add("coin" to coin)
+            if (variable.toLong() != item?.coinVariable) add("coin_var" to variable)
+            addAll(requireNotNull(skillParams))
+            if (rewards != originalRewards) add("items" to rewards.toItemJson())
+            if (original != null && rows != original) add("conditions_json" to rows.conditionJson())
+        }
+        actions.send("achievement", params, close)
+    }
+    if (confirming) ConfirmDialog(
+        stringResource(Res.string.growthx_conditions), stringResource(Res.string.desk_conditions_reset),
+        onDismiss = { confirming = false }, onConfirm = { confirming = false; save() }
+    )
+    EditorPane(page = tab.ordinal, header = {
+        SegmentedChoice(titles.map { stringResource(it) }, tab.ordinal, { tab = AchTab.entries[it] })
+    }, footer = {
+        Feedback(actions)
+        if (problem != null && tab != problem.first) DeskTextButton({ tab = problem.first }) {
+            Text(stringResource(problem.second), Modifier.weight(1f, fill = false), color = MaterialTheme.colors.error)
+            Text(stringResource(titles[problem.first.ordinal]))
+            Glyph(Mark.Next)
+        } else if (problem != null && name.isNotBlank()) Text(stringResource(problem.second),
+            color = MaterialTheme.colors.error, style = MaterialTheme.typography.body2)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+            DeskTextButton(cancel, enabled = !actions.busy) { Text(stringResource(Res.string.cancel)) }
+            DeskButton({ if (replacing) confirming = true else save() }, enabled = problem == null && !actions.busy) {
+                Text(stringResource(if (item == null) Res.string.achievement_add else Res.string.achievement_save))
+            }
+        }
+    }) {
+        when (tab) {
+            AchTab.BASIC -> {
+                MarketSection(stringResource(if (item == null) Res.string.achievement_add else Res.string.desk_ach_edit), Mark.Trophy) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        if (icon == null) AchievementIcon(item, Modifier.size(60.dp))
+                        else Text(icon.orEmpty(), fontSize = 40.sp, fontFamily = FontFamily.Default)
+                        Field(name, Res.string.achievement_name, Modifier.weight(1f)) { name = it }
+                    }
+                    Field(desc, Res.string.achievement_desc, multiline = true) { desc = it }
+                    FormLabel(Res.string.desk_ach_list)
+                    NamePicker(data.categories.filter { it.type == AchievementCategory.AchievementType.USER.type }
+                        .mapNotNull { cat -> cat.id?.let { PickerOption(it, cat.name) } },
+                        category, { category = it }, allowClear = false)
+                }
+                IconChoices(icon, item != null) { icon = it }
+            }
+            AchTab.CONDITIONS -> MarketSection(stringResource(Res.string.growthx_conditions), Mark.Check) {
+                when {
+                    original == null -> Text(stringResource(Res.string.growthx_load))
+                    original.any { it.type !in conditionLabels } -> Text(stringResource(Res.string.growthx_condition_unknown))
+                    else -> {
+                        Text(stringResource(if (rows.isEmpty()) Res.string.desk_ach_manual_help else Res.string.desk_ach_rule_help),
+                            color = LocalAppPalette.current.muted, style = MaterialTheme.typography.body2)
+                        ConditionEditor(rows, options, catalog) { rows = it }
+                        if (replacing) Text(stringResource(Res.string.growthx_replace),
+                            style = MaterialTheme.typography.body2, color = MaterialTheme.colors.error)
+                    }
+                }
+            }
+            AchTab.REWARDS -> {
+                MarketSection(stringResource(Res.string.editor_amounts), Mark.Gift) {
+                    val preview = Rewards((exp.toIntOrNull() ?: 0).coerceAtLeast(0), skills?.toList().orEmpty(),
+                        coin.toLongOrNull() ?: 0L, variable.toLongOrNull() ?: 0L,
+                        rewards.mapNotNull { row -> row.id?.let { id ->
+                            row.count.toIntOrNull()?.takeIf { it > 0 }?.let { RewardItem(id, it) }
+                        } })
+                    if (!preview.empty && problem?.first != AchTab.REWARDS) RewardStrip(preview, catalog)
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        FlowRow(maxItemsInEachRow = if (maxWidth >= 465.dp) 3 else 1,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Field(exp, Res.string.growthx_xp, Modifier.weight(1f), exp.toIntOrNull() != null) { exp = it }
+                            Field(coin, Res.string.achievement_coin, Modifier.weight(1f), coin.toLongOrNull() != null) { coin = it }
+                            Field(variable, Res.string.growthx_variable, Modifier.weight(1f), variable.toLongOrNull() != null) { variable = it }
+                        }
+                    }
+                    if ((exp.toIntOrNull() ?: 0) < 0) Text(stringResource(Res.string.ach_negative_exp))
+                    else if ((exp.toIntOrNull() ?: 0) > 0) RewardSkills(catalog, skills, item != null) { skills = it }
+                    else Text(stringResource(Res.string.desk_ach_enter_exp), style = MaterialTheme.typography.body2,
+                        color = LocalAppPalette.current.muted)
+                }
+                MarketSection(stringResource(Res.string.growthx_rewards), Mark.Gift) {
+                    ItemLines(rewards, catalog.items.values.toList()) { rewards = it }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RewardSkills(catalog: RewardCatalog, selected: Set<Long>?, editing: Boolean, change: (Set<Long>?) -> Unit) {
+    FormLabel(Res.string.growthx_skill_reward)
+    if (selected == null) {
+        Text(stringResource(Res.string.ach_keep_skills), style = MaterialTheme.typography.body2)
+        DeskOutline({ change(emptySet()) }) { Text(stringResource(Res.string.ach_replace_skills)) }
+    } else {
+        if (editing) {
+            Text(stringResource(Res.string.ach_replace_hint), style = MaterialTheme.typography.body2)
+            DeskTextButton({ change(null) }) { Text(stringResource(Res.string.growthx_unchanged)) }
+        }
+        SkillSelector(catalog.skills.values.filter { (it.id ?: 0) > 0 }, selected, onChange = change)
+        if (selected.size > 1) Text(stringResource(Res.string.desk_reward_hint),
+            style = MaterialTheme.typography.caption, color = LocalAppPalette.current.muted)
+    }
+}
+
+@Composable
+private fun IconChoices(icon: String?, editing: Boolean, select: (String?) -> Unit) {
+    MarketSection(stringResource(Res.string.desk_ach_picture), Mark.Picture) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (symbol in listOf("🏆", "🎯", "📚", "🎨", "💪", "🏅", "🌱", "🔥", "🚀", "💎", "🌟", "🎁")) {
+                val label = @Composable { Text(symbol, fontFamily = FontFamily.Default, fontSize = 20.sp) }
+                if (icon == symbol) DeskButton({ select(null) }) { label() }
+                else DeskOutline({ select(symbol) }) { label() }
+            }
+        }
+        if (icon != null) DeskTextButton({ select(null) }) {
+            Text(stringResource(if (editing) Res.string.growthx_unchanged else Res.string.desk_ach_default_icon))
+        }
+    }
+}

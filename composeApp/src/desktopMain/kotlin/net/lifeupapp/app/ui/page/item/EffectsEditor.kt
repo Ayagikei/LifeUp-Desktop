@@ -15,11 +15,18 @@ import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.CancellationException
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.ui.component.AppCard
+import net.lifeupapp.app.ui.component.DeskField
 import net.lifeupapp.app.ui.component.NamePicker
 import net.lifeupapp.app.ui.component.PickerOption
+import net.lifeupapp.app.ui.component.SkillSelector
 import net.lifeupapp.app.ui.theme.AppDimens
 import net.lifeupapp.app.ui.theme.accentSoft
 import net.lifeupapp.app.ui.theme.unimportantText
@@ -52,7 +59,8 @@ private fun <T> List<T>.replace(index: Int, new: T?) = toMutableList().apply {
 
 @Composable
 internal fun EffectsEditor(
-    draft: ItemDraft, store: ShopStore, items: List<PickerOption>, update: (List<Effect>) -> Unit,
+    draft: ItemDraft, store: ShopStore, items: List<PickerOption>, originals: List<Effect>,
+    remove: (Int) -> Unit, update: (List<Effect>) -> Unit,
 ) {
     val effects = draft.effects
     if (effects == null) {
@@ -76,9 +84,9 @@ internal fun EffectsEditor(
                     Spacer(Modifier.width(AppDimens.space12))
                     Text(stringResource(effectName(e.type)), Modifier.weight(1f), style = MaterialTheme.typography.subtitle1)
                     if (e.type == 1) {
-                        DeskOutline({ update(effects.replace(index, null)) }) { Text(stringResource(Res.string.item_enable_use)) }
+                        DeskOutline({ remove(index) }) { Text(stringResource(Res.string.item_enable_use)) }
                     } else {
-                        DeskIconButton({ update(effects.replace(index, null)) }) {
+                        DeskIconButton({ remove(index) }) {
                             Glyph(Mark.Close, stringResource(Res.string.shopx_remove))
                         }
                     }
@@ -86,7 +94,9 @@ internal fun EffectsEditor(
                 if (e.type != 1 && e.type != 10) {
                     Spacer(Modifier.height(AppDimens.space16))
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        EffectFields(e, store, items) { update(effects.replace(index, it)) }
+                        EffectFields(e, store, items, originals.getOrNull(index)?.skills.orEmpty()) {
+                            update(effects.replace(index, it))
+                        }
                     }
                 }
             }
@@ -148,19 +158,21 @@ internal fun EffectSymbol(type: Int) {
 }
 
 @Composable
-private fun EffectFields(e: Effect, store: ShopStore, items: List<PickerOption>, change: (Effect) -> Unit) {
-    if (e.experience) SkillPicker(e, store, change)
+private fun EffectFields(
+    e: Effect, store: ShopStore, items: List<PickerOption>, originalSkills: List<Long>, change: (Effect) -> Unit,
+) {
+    if (e.experience) SkillPicker(e, store, originalSkills, change)
     if (e.stock || e.type == 6) {
         Text(stringResource(if (e.stock) Res.string.shopx_target else Res.string.shopx_output))
-        NamePicker(items, e.target, { change(e.copy(target = it)) }, allowClear = false)
+        EffectItemPicker(store, items, e.target) { change(e.copy(target = it)) }
     }
     when (e.type) {
-        6, 8 -> Field(
+        6, 8 -> EffectNumber(
             if (e.type == 6) Res.string.shopx_required else Res.string.shopx_seconds,
             e.min, invalid = (e.min.toIntOrNull() ?: 0) <= 0
         ) { change(e.copy(min = it)) }
         7 -> {
-            LootFields(e.rewards, items) { change(e.copy(rewards = it)) }
+            LootFields(e.rewards, items, store) { change(e.copy(rewards = it)) }
             if (!e.validWeights) Text(stringResource(Res.string.shopx_weights), color = MaterialTheme.colors.error)
         }
         9 -> {
@@ -187,7 +199,7 @@ private fun EffectFields(e: Effect, store: ShopStore, items: List<PickerOption>,
         else -> {
             if (e.signed) Text(stringResource(Res.string.shopx_signed),
                 style = MaterialTheme.typography.body2, color = MaterialTheme.colors.unimportantText)
-            Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
                 Field(Res.string.shopx_min, e.min, Modifier.weight(1f), !e.validRange) { change(e.copy(min = it)) }
                 Field(Res.string.shopx_max, e.max, Modifier.weight(1f), !e.validRange) { change(e.copy(max = it)) }
             }
@@ -197,64 +209,109 @@ private fun EffectFields(e: Effect, store: ShopStore, items: List<PickerOption>,
     }
 }
 
+// Toggling a skill off and on must restore the phone's order, including repeated IDs.
+internal fun Effect.withSelectedSkills(selected: Set<Long>, original: List<Long> = skills) =
+    copy(skills = original.filter { it in selected } + (selected - original.toSet()))
+
 @Composable
-private fun SkillPicker(effect: Effect, store: ShopStore, change: (Effect) -> Unit) {
+private fun SkillPicker(effect: Effect, store: ShopStore, original: List<Long>, change: (Effect) -> Unit) {
+    val directory = store.skillDirectory
     var attempt by remember { mutableStateOf(0) }
-    var loading by remember { mutableStateOf(false) }
-    LaunchedEffect(attempt) {
-        if (store.skills == null) {
-            loading = true
-            store.fetchSkills()
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(directory, attempt) {
+        loading = true
+        try {
+            directory.request(refresh = attempt > 0).join()
+        } finally {
             loading = false
         }
     }
-    val skills = store.skills.orEmpty()
+    val skills = directory.byId.values.filter { (it.id ?: 0) > 0 }
     Text(stringResource(Res.string.shopx_skills))
-    effect.skills.forEachIndexed { index, id ->
-        DeskTextButton({ change(effect.copy(skills = effect.skills.replace(index, null))) }) {
-            Text(skills.find { it.id == id }?.name ?: stringResource(Res.string.shopx_unknown))
-            Spacer(Modifier.width(AppDimens.space8))
-            Text(stringResource(Res.string.shopx_remove))
-        }
-    }
-    if (loading) LinearProgressIndicator()
-    else if (skills.isEmpty()) {
+    SkillSelector(skills, effect.skills.toSet(), original.toSet()) { change(effect.withSelectedSkills(it, original)) }
+    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else if (directory.failed || skills.isEmpty()) {
         DeskTextButton({ attempt++ }) { Text(stringResource(Res.string.shopx_reload_skills)) }
-    } else {
-        NamePicker(skills.filterNot { it.id in effect.skills }, null, { id ->
-            if (id != null) change(effect.copy(skills = effect.skills + id))
-        }, allowClear = false)
     }
 }
 
 @Composable
-private fun LootFields(rewards: List<Reward>, items: List<PickerOption>, update: (List<Reward>) -> Unit) {
+internal fun effectItemName(store: ShopStore, id: Long?): String {
+    if (id == null) return stringResource(Res.string.shopx_unknown)
+    return store.itemsById[id]?.name?.takeIf { it.isNotBlank() }
+        ?: stringResource(Res.string.desk_picker_unknown_item, id.toString())
+}
+
+@Composable
+internal fun EffectItemArt(store: ShopStore, id: Long?) {
+    val item = store.itemsById[id]
+    MerchandiseArt(item?.name.orEmpty(), item?.icon.orEmpty(), 26.dp, Modifier.size(26.dp).clearAndSetSemantics {})
+}
+
+@Composable
+private fun EffectItemPicker(
+    store: ShopStore, items: List<PickerOption>, selected: Long?, modifier: Modifier = Modifier, change: (Long?) -> Unit,
+) {
+    val options = if (selected != null && selected !in store.itemsById) {
+        items + PickerOption(selected, effectItemName(store, selected))
+    } else items
+    NamePicker(options, selected, change, modifier, allowClear = false, leading = { EffectItemArt(store, it) })
+}
+
+@Composable
+private fun EffectNumber(label: StringResource, text: String, invalid: Boolean, change: (String) -> Unit) {
+    val title = stringResource(label)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+        Text(title, Modifier.weight(1f), color = if (invalid) MaterialTheme.colors.error else LocalAppPalette.current.ink)
+        DeskField(text, change, Modifier.width(116.dp).semantics { contentDescription = title },
+            textStyle = MaterialTheme.typography.body2.copy(textAlign = TextAlign.Center), isError = invalid, singleLine = true)
+    }
+}
+
+@Composable
+private fun LootFields(
+    rewards: List<Reward>, items: List<PickerOption>, store: ShopStore, update: (List<Reward>) -> Unit,
+) {
     val total = rewards.filterNot { it.fixed }.sumOf { (it.weight.toIntOrNull() ?: 0).toLong() }
     rewards.forEachIndexed { index, reward ->
         fun edit(value: Reward) = update(rewards.replace(index, value))
         Divider(Modifier.padding(vertical = AppDimens.space8))
-        NamePicker(items, reward.id, { edit(reward.copy(id = it)) }, allowClear = false)
-        Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
-            Field(Res.string.formula_amount, reward.amount, Modifier.weight(1f), (reward.amount.toIntOrNull() ?: 0) <= 0) {
-                edit(reward.copy(amount = it))
-            }
-            if (!reward.fixed) {
-                Field(Res.string.loot_probability, reward.weight, Modifier.weight(1f), (reward.weight.toIntOrNull() ?: -1) < 0) {
-                    edit(reward.copy(weight = it))
+        val name = effectItemName(store, reward.id)
+        val controls = @Composable {
+            val quantity = stringResource(Res.string.desk_picker_quantity, name)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("×", Modifier.clearAndSetSemantics {}, color = LocalAppPalette.current.muted)
+                DeskField(reward.amount, { edit(reward.copy(amount = it)) },
+                    Modifier.width(88.dp).semantics { contentDescription = quantity },
+                    textStyle = MaterialTheme.typography.body2.copy(textAlign = TextAlign.Center),
+                    isError = (reward.amount.toIntOrNull() ?: 0) <= 0, singleLine = true)
+                DeskIconButton({ update(rewards.replace(index, null)) }, Modifier.height(AppDimens.controlHeight)) {
+                    Glyph(Mark.Close, stringResource(Res.string.desk_reward_remove, name))
                 }
             }
         }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val narrow = maxWidth < 350.dp * LocalDensity.current.fontScale
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EffectItemPicker(store, items, reward.id, Modifier.weight(1f)) { edit(reward.copy(id = it)) }
+                    if (!narrow) controls()
+                }
+                if (narrow) controls()
+            }
+        }
         Toggle(Res.string.shopx_fixed, reward.fixed) { edit(reward.withFixed(it)) }
+        if (!reward.fixed) {
+            EffectNumber(Res.string.loot_probability, reward.weight, (reward.weight.toIntOrNull() ?: -1) < 0) {
+                edit(reward.copy(weight = it))
+            }
+        }
         if (!reward.fixed && total > 0 && reward.valid) {
             Text(stringResource(Res.string.shopx_weight, reward.weight, total.toString()))
         }
         if (reward.id != null && rewards.count { it.id == reward.id && it.amount.toIntOrNull() == reward.amount.toIntOrNull() } > 1) {
             Text(stringResource(Res.string.shopx_duplicate), color = MaterialTheme.colors.error)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            DeskTextButton({ update(rewards.replace(index, null)) }) {
-                Text(stringResource(Res.string.loot_remove), color = MaterialTheme.colors.error)
-            }
         }
     }
     DeskOutline({ update(rewards + Reward()) }) { Text(stringResource(Res.string.loot_add)) }
@@ -277,10 +334,14 @@ private fun ReadOnlyLoot(store: ShopStore, items: List<PickerOption>, id: Long) 
     if (!rewards.isNullOrEmpty()) AppCard {
         Text(stringResource(Res.string.loot_title))
         rewards.orEmpty().forEach { reward ->
-            val name = items.find { it.id == reward.id }?.name ?: stringResource(Res.string.shopx_unknown)
+            val name = items.find { it.id == reward.id }?.name
+                ?: effectItemName(store, reward.id)
             val kind = if (reward.fixed) stringResource(Res.string.shopx_fixed)
             else stringResource(Res.string.loot_probability) + " " + reward.weight
-            Text(stringResource(Res.string.shopx_reward, name, reward.amount, kind))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                EffectItemArt(store, reward.id)
+                Text(stringResource(Res.string.shopx_reward, name, reward.amount, kind))
+            }
         }
     }
 }

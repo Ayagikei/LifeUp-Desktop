@@ -1,9 +1,7 @@
 package net.lifeupapp.app.ui.page.status
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.*
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,10 +11,9 @@ import net.lifeupapp.app.ui.theme.LocalAppPalette
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.*
-import net.lifeupapp.app.ui.AppStore
 import net.lifeupapp.app.ui.component.*
 import net.lifeupapp.app.ui.page.list.Dialog
-import net.lifeupapp.app.ui.theme.AppDimens
+import net.lifeupapp.app.ui.page.list.add.ItemAmount
 import net.lifeupapp.app.ui.view.PageState
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CancellationException
@@ -165,38 +162,9 @@ internal fun List<ItemLine>.toItemJson(): String {
 }
 
 @Composable
-internal fun ItemLines(
-    label: StringResource,
-    rows: List<ItemLine>,
-    options: List<PickerOption>,
-    showDivider: Boolean = true,
-    change: (List<ItemLine>) -> Unit,
-) {
-    if (showDivider) Divider(color = LocalAppPalette.current.border)
-    Text(stringResource(label), style = MaterialTheme.typography.subtitle1)
-    if (options.isEmpty()) Text(stringResource(Res.string.growthx_none))
-    rows.forEachIndexed { i, row ->
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FormLabel(Res.string.growthx_item)
-                val others = rows.mapNotNull { it.id }.toSet() - row.id
-                NamePicker(options.filter { it.id !in others }, row.id, { id ->
-                    change(rows.toMutableList().apply { set(i, row.copy(id = id)) })
-                }, allowClear = false)
-                if (row.id != null && options.isNotEmpty() && options.none { it.id == row.id }) Text(stringResource(Res.string.growthx_missing))
-            }
-            Field(row.count, Res.string.formula_amount, Modifier.weight(0.45f), (row.count.toIntOrNull() ?: 0) > 0) {
-                change(rows.toMutableList().apply { set(i, row.copy(count = it)) })
-            }
-            DeskIconButton({ change(rows.toMutableList().apply { removeAt(i) }) }) {
-                Icon(Icons.Default.Close, stringResource(Res.string.growthx_remove))
-            }
-        }
-    }
-    DeskOutline({ change(rows + ItemLine()) }, enabled = options.isNotEmpty() && rows.validLines() && rows.size < options.size) {
-        Icon(Icons.Default.Add, null, Modifier.size(16.dp))
-        Text(stringResource(Res.string.growthx_add_item))
-    }
+internal fun ItemLines(rows: List<ItemLine>, options: List<ShopItem>, change: (List<ItemLine>) -> Unit) {
+    val selected = rows.mapNotNull { row -> row.id?.let { ItemAmount(it, row.count) } }
+    ItemRewardPicker(options, selected) { next -> change(next.map { ItemLine(it.id, it.amount) }) }
 }
 
 internal suspend fun shopOptions() = ApiServiceImpl.getAllItems().mapNotNull { item ->
