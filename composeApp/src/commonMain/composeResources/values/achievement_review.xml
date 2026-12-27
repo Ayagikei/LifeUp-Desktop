@@ -1,0 +1,10 @@
+<resources>
+    <string name="ach_keep_skills">The phone does not show the current selection here. Save to keep it, or choose a new set of skills.</string>
+    <string name="ach_replace_skills">Replace skills</string>
+    <string name="ach_replace_hint">Select one or more skills. Saving will replace all previous selections.</string>
+    <string name="ach_need_skill">Select at least one skill to receive the experience.</string>
+    <string name="ach_negative_exp">You can save a negative value. The phone will neither award nor deduct experience.</string>
+    <string name="ach_reset_warning">Reset this achievement? It will lock again and its progress and counters will reset. You will lose unclaimed rewards and keep rewards already received.</string>
+    <string name="ach_nonzero">The target for a repeating cumulative condition cannot be zero.</string>
+    <string name="ach_integer">Enter a whole number from −2147483648 to 2147483647.</string>
+</resources>

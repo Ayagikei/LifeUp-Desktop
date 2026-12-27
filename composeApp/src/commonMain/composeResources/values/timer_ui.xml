@@ -1,0 +1,7 @@
+<resources>
+    <string name="timerui_other_running">The other timer is running. Pause it before starting this one.</string>
+    <string name="timerui_back_down">Return to Pomodoro</string>
+    <string name="timerui_back_up">Return to count up</string>
+    <string name="timerui_elapsed">Elapsed time</string>
+    <string name="timerui_up_hint">Count up until you finish. Choose whether to receive tomatoes when you complete the session.</string>
+</resources>

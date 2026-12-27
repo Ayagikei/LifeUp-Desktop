@@ -1,0 +1,207 @@
+package net.lifeupapp.app.ui.page.pomodoro
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.datasource.data.*
+import net.lifeupapp.app.ui.AppStore
+import net.lifeupapp.app.ui.component.*
+import net.lifeupapp.app.ui.page.list.Dialog
+import net.lifeupapp.app.ui.theme.AppDimens
+import net.lifeupapp.app.ui.theme.LocalAppPalette
+import net.lifeupapp.app.ui.theme.cardBorder
+import net.lifeupapp.app.ui.theme.unimportantText
+import org.jetbrains.compose.resources.stringResource
+import java.time.DateTimeException
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
+import java.util.Locale
+
+private val clockFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT)
+    .withResolverStyle(ResolverStyle.STRICT)
+
+internal fun parseEnd(text: String, zone: ZoneId = ZoneId.systemDefault()): Long? = try {
+    val time = LocalDateTime.parse(text.trim(), clockFormat)
+    zone.rules.getValidOffsets(time).singleOrNull()?.let { time.toInstant(it).toEpochMilli() }
+} catch (_: DateTimeException) {
+    null
+} catch (_: ArithmeticException) {
+    null
+}
+
+private fun clockText(time: Long) = clockFormat.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
+
+private val timeOnly = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
+
+private fun PomodoroRecord.range(): String {
+    val zone = ZoneId.systemDefault()
+    val start = startTime?.let { Instant.ofEpochMilli(it).atZone(zone) }
+    val end = endTime?.let { Instant.ofEpochMilli(it).atZone(zone) }
+    val sameDay = start != null && end != null && start.toLocalDate() == end.toLocalDate() && start.offset == end.offset
+    return listOfNotNull(start?.format(clockFormat), end?.format(if (sameDay) timeOnly else clockFormat)).joinToString(" → ")
+}
+
+@Composable
+internal fun RecordCard(record: PomodoroRecord, store: PomodoroStore, edit: () -> Unit) {
+    var confirm by remember(record) { mutableStateOf(false) }
+    val id = record.id?.takeIf { it > 0 }
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.space4)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+                    Text(durationText(record.duration), style = MaterialTheme.typography.subtitle1)
+                    record.startTime?.let { start ->
+                        val day = Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault()).dayOfWeek
+                        Text(day.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()),
+                            style = MaterialTheme.typography.body2, color = MaterialTheme.colors.unimportantText)
+                    }
+                }
+                val range = record.range()
+                if (range.isNotEmpty()) Text(range, style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText)
+                if (record.reward > 0) {
+                    RewardPill(stringResource(Res.string.tmx_paid, record.reward.toString().removeSuffix(".0")),
+                        LocalAppPalette.current.accentInk)
+                }
+            }
+            if (id != null) {
+                net.lifeupapp.app.ui.component.EditActions(stringResource(Res.string.tmx_edit),
+                    stringResource(Res.string.pomodoro_delete), edit, { confirm = true }, !store.sending && !store.loading)
+
+            }
+        }
+    }
+    if (confirm && id != null) ConfirmDialog(
+        stringResource(Res.string.pomodoro_delete), record.range() + "\n" + stringResource(Res.string.tmx_delete),
+        onDismiss = { confirm = false }, onConfirm = {
+            confirm = false
+            store.send("edit_pomodoro", listOf("edit_item_id" to id.toString(), "delete" to "true"))
+        })
+}
+
+// A newly entered end time must be reproducible with the minute picker on retry.
+internal fun manualEndMinute(now: Long) = now - now % 60_000L
+
+@Composable
+internal fun RecordForm(record: PomodoroRecord?, store: PomodoroStore, close: () -> Unit) {
+    val title = stringResource(if (record == null) Res.string.tmx_manual else Res.string.tmx_edit)
+    val initial = record?.duration ?: 25L * 60_000
+    var minutes by remember { mutableStateOf((initial / 60000).toString()) }
+    var seconds by remember { mutableStateOf((initial / 1000 % 60).toString()) }
+    var end by remember { mutableStateOf(record?.endTime ?: manualEndMinute(System.currentTimeMillis())) }
+    var task by remember { mutableStateOf<Long?>(null) }
+    val paid = (record?.reward ?: 0.0) > 0
+    var reward by remember { mutableStateOf(paid) }
+    val duration = if (record != null && minutes == (initial / 60000).toString() &&
+        seconds == (initial / 1000 % 60).toString()) initial else durationMillis(minutes, seconds)
+    val args = recordArgs(record, duration, task, reward, end)
+    val prior = if (record == null && args != null) store.manualAdds.status(args) else null
+    val changed = record == null || duration != initial || task != null || reward != paid
+    Dialog(title, onCloseRequest = { if (!store.sending) close() }) {
+        AppCard(contentPadding = PaddingValues(AppDimens.space24)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
+                Text(title, style = MaterialTheme.typography.h6)
+                if (record != null) {
+                    Text(record.range())
+                } else {
+                    net.lifeupapp.app.ui.page.list.add.TaskDate(Res.string.desk_focus_end, end, clear = false) {
+                        if (it != null) end = it
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+                    DeskField(minutes, { minutes = it }, Modifier.weight(1f), singleLine = true,
+                        label = { Text(stringResource(Res.string.pomodoro_minutes)) }, isError = duration == null)
+                    DeskField(seconds, { seconds = it }, Modifier.weight(1f), singleLine = true,
+                        label = { Text(stringResource(Res.string.tmx_seconds)) }, isError = duration == null)
+                }
+                if (args == null) Text(stringResource(if (record == null) Res.string.tmx_invalid else Res.string.tmx_span),
+                    color = MaterialTheme.colors.error)
+                if (record == null && args != null) {
+                    Text(clockText(args.toMap().getValue("start_time").toLong()) + " → " + clockText(end))
+                }
+                Divider(color = MaterialTheme.colors.cardBorder)
+                Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+                    Text(stringResource(Res.string.tmx_task), style = MaterialTheme.typography.subtitle2)
+                    if (record != null && task == null) Text(stringResource(Res.string.tmx_keep),
+                        style = MaterialTheme.typography.body2, color = MaterialTheme.colors.unimportantText)
+                    NamePicker(store.tasks, task, { task = it })
+                    ReadFailure(store.taskError, store::loadTasks)
+                    if (task != null) Text(stringResource(Res.string.tmx_task_effect), style = MaterialTheme.typography.body2)
+                }
+                if (paid) Text(stringResource(Res.string.tmx_recalc))
+                else RewardOption(reward) { reward = it }
+                if (prior != null && !store.sending) {
+                    Text(stringResource(if (prior == FocusSync.Lookup.FOUND) Res.string.focus_manual_found
+                        else Res.string.focus_manual_unknown), style = MaterialTheme.typography.body2)
+                }
+                TimerFeedback(store)
+                Divider(color = MaterialTheme.colors.cardBorder)
+                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+                    DeskTextButton(close, enabled = !store.sending) { Text(stringResource(Res.string.cancel)) }
+                    DeskButton({
+                        if (args != null) store.send(if (record == null) "add_pomodoro" else "edit_pomodoro", args, close)
+                    }, enabled = args != null && changed && !store.sending) {
+                        Text(stringResource(if (prior == null) Res.string.tmx_save else Res.string.focus_retry))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TomatoPanel(store: PomodoroStore) {
+    var show by remember { mutableStateOf(false) }
+    val balance = store.balance
+    val title = stringResource(Res.string.tmx_adjust)
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(Res.string.tomatoes_title), style = MaterialTheme.typography.subtitle1)
+                if (balance != null) Text(stringResource(Res.string.tomatoes_count, balance.available, balance.total))
+            }
+            DeskOutline({ store.clearMessage(); show = true }, enabled = balance != null && !store.sending) { Text(title) }
+        }
+        ReadFailure(store.balanceError, store::loadBalance)
+    }
+    if (show && balance != null) {
+        var number by remember { mutableStateOf("1") }
+        var confirm by remember { mutableStateOf(false) }
+        val amount = number.toIntOrNull() ?: -1
+        fun change(action: String) {
+            store.send("tomato", listOf("action" to action, "number" to amount.toString())) { show = false }
+        }
+        Dialog(title, onCloseRequest = { if (!store.sending) show = false }) {
+            AppCard(contentPadding = PaddingValues(AppDimens.space24)) {
+                Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
+                    Text(stringResource(Res.string.tomatoes_count, balance.available, balance.total), style = MaterialTheme.typography.h6)
+                    Text(stringResource(Res.string.tmx_set_warning), style = MaterialTheme.typography.body2)
+                    DeskField(number, { number = it }, Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text(stringResource(Res.string.tmx_amount)) }, isError = amount < 0)
+                    Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+                        mapOf("increase" to Res.string.tmx_increase, "decrease" to Res.string.tmx_decrease).forEach { (action, label) ->
+                            DeskOutline({ change(action) },
+                                Modifier.weight(1f), enabled = balance.allows(action, amount) && !store.sending) {
+                                Text(stringResource(label))
+                            }
+                        }
+                    }
+                    Divider(color = MaterialTheme.colors.cardBorder)
+                    DeskOutline({ confirm = true }, Modifier.align(Alignment.End),
+                        enabled = balance.allows("set", amount) && !store.sending) {
+                        Text(stringResource(Res.string.tmx_set))
+                    }
+                    TimerFeedback(store)
+                }
+            }
+        }
+        if (confirm) ConfirmDialog(title, stringResource(Res.string.tmx_confirm_set, amount),
+            onDismiss = { confirm = false }, onConfirm = { confirm = false; change("set") })
+    }
+}

@@ -1,0 +1,14 @@
+<resources>
+    <string name="desk_pair_title">扫码配对</string>
+    <string name="desk_pair_help">请在手机上启动云人升 4.0.0 或更高版本的服务，用云人升的扫一扫扫描此码，确认发送连接信息。</string>
+    <string name="desk_pair_info">扫码只填写手机地址和端口。若启用了访问令牌，请在电脑上填写。</string>
+    <string name="desk_pair_none">未找到局域网地址，请连接 Wi-Fi 或有线网络，也可以手动填写手机地址。</string>
+    <string name="desk_pair_wait">等待手机确认，二维码还有 %1$d 秒过期。</string>
+    <string name="desk_pair_expired">二维码已过期。</string>
+    <string name="desk_pair_retry">重新生成</string>
+    <string name="desk_pair_error">暂时无法接收手机连接，请检查网络或手动填写地址。</string>
+    <string name="desk_pair_local">电脑地址</string>
+    <string name="desk_pair_found">已收到 %1$s，请核对地址后连接。</string>
+    <string name="desk_pair_search">正在局域网内查找手机…</string>
+    <string name="desk_pair_reopen">重新查找</string>
+</resources>

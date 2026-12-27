@@ -1,0 +1,8 @@
+<resources>
+    <string name="desk_focus_unsaved">专注记录尚未保存</string>
+    <string name="desk_focus_exit_explain">请检查磁盘空间和目录权限后重试。现在退出会丢失尚未保存的记录或计时进度。</string>
+    <string name="desk_focus_discard_exit">不保存并退出</string>
+    <string name="desk_focus_other_task">无法在当前手机上确认原任务。可以仅同步时间，不会影响手机上的任务。</string>
+    <string name="desk_focus_with_task">关联任务并同步</string>
+    <string name="desk_focus_time_only">仅同步时间</string>
+</resources>

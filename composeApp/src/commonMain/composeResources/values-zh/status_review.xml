@@ -1,0 +1,4 @@
+<resources>
+    <string name="desk_level_effective">依目前的經驗設定，手機最高可產生 %1$s 級。只會儲存截至該等級的規則。</string>
+    <string name="desk_level_max">已滿級</string>
+</resources>

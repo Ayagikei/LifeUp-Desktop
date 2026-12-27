@@ -1,0 +1,9 @@
+<resources>
+    <string name="empty_skills">尚無屬性。新增屬性後即可設定任務獎勵。</string>
+    <string name="empty_tasks">這個清單還沒有任務。</string>
+    <string name="state_error">無法載入，請重新整理後再試。\n%1$s</string>
+    <string name="empty_shop">目前沒有符合條件的物品。</string>
+    <string name="empty_achievements">這個清單還沒有成就。</string>
+    <string name="state_loading">載入中…</string>
+    <string name="empty_feelings">還沒有感想。可以從今天的第一篇開始。</string>
+</resources>

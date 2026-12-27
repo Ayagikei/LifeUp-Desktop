@@ -1,0 +1,14 @@
+<resources>
+    <string name="desk_pair_title">掃碼配對</string>
+    <string name="desk_pair_help">請在手機上啟動雲人升 4.0.0 或更新版本的服務，使用雲人升掃描此 QR Code，確認傳送連線資訊。</string>
+    <string name="desk_pair_info">掃碼僅填入手機位址及連接埠。若已啟用存取權杖，請在電腦上填寫。</string>
+    <string name="desk_pair_none">找不到區域網路位址，請連接 Wi-Fi 或有線網路，也可手動填寫手機位址。</string>
+    <string name="desk_pair_wait">等待手機確認，QR Code 將於 %1$d 秒後過期。</string>
+    <string name="desk_pair_expired">QR Code 已過期。</string>
+    <string name="desk_pair_retry">重新產生</string>
+    <string name="desk_pair_error">暫時無法接收手機連線，請檢查網路或手動填寫位址。</string>
+    <string name="desk_pair_local">電腦位址</string>
+    <string name="desk_pair_found">已收到 %1$s，請核對位址後連線。</string>
+    <string name="desk_pair_search">正在區域網路內尋找手機…</string>
+    <string name="desk_pair_reopen">重新尋找</string>
+</resources>

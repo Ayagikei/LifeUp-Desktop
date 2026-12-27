@@ -1,4 +1,4 @@
-package ui.view
+package net.lifeupapp.app.ui.view
 
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import org.xml.sax.InputSource
 import java.io.File
 import java.net.URL
+import net.lifeupapp.app.base.OkHttpClientHolder
 
 @Composable
 fun <T> AsyncImage(
@@ -39,10 +40,11 @@ fun <T> AsyncImage(
         value = withContext(Dispatchers.IO) {
             try {
                 load()
-            } catch (e: Exception) {
-                // instead of printing to console, you can also write this to log,
-                // or show some error placeholder
-                e.printStackTrace()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: java.io.IOException) {
+                null
+            } catch (_: IllegalArgumentException) {
                 null
             }
         }
@@ -74,8 +76,10 @@ fun loadXmlImageVector(file: File, density: Density): ImageVector =
 
 /* Loading from network with java.net API */
 
+private val icons = IconMemory()
+
 fun loadImageBitmap(url: String): ImageBitmap =
-    URL(url).openStream().buffered().use(::loadImageBitmap)
+    icons.get(OkHttpClientHolder.generation, url) { OkHttpClientHolder.readFile(url, ::loadImageBitmap) }
 
 fun loadSvgPainter(url: String, density: Density): Painter =
     URL(url).openStream().buffered().use { loadSvgPainter(it, density) }

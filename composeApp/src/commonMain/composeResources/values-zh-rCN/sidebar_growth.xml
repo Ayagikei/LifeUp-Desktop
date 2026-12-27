@@ -1,0 +1,5 @@
+<resources>
+    <string name="desk_sidebar_level">%1$d级</string>
+    <string name="desk_sidebar_attribute">%1$s，%2$d 级</string>
+    <string name="desk_sidebar_open">查看余额和属性</string>
+</resources>

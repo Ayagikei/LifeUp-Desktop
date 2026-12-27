@@ -1,0 +1,12 @@
+<resources>
+    <string name="shopui_empty_shop">此清单暂无在售商品。</string>
+    <string name="shopui_empty_inventory">你还没有这份清单里的物品。</string>
+    <string name="shopui_search_shop">找不到匹配的在售商品。</string>
+    <string name="shopui_search_inventory">仓库中找不到匹配的物品。</string>
+    <string name="shopui_category">%1$s / %2$s</string>
+    <string name="shopui_stock">售价与库存</string>
+    <string name="shopui_display">外观</string>
+    <string name="shopui_listing">商店显示设置</string>
+    <string name="shopui_recipe_list">配方清单</string>
+    <string name="shopui_cart">商品资料</string>
+</resources>

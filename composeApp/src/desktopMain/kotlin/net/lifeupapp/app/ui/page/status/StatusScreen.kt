@@ -1,30 +1,36 @@
-package ui.page.status
+package net.lifeupapp.app.ui.page.status
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import kotlinx.coroutines.Dispatchers
+import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.datasource.ApiServiceImpl
+import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.AppStore
-import net.lifeupapp.app.ui.page.status.StatusContent
-import net.lifeupapp.app.ui.page.status.StatusStore
+import net.lifeupapp.app.ui.component.*
+import net.lifeupapp.app.ui.page.list.Dialog
+import net.lifeupapp.app.ui.theme.AppDimens
+import net.lifeupapp.app.ui.view.PageState
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun StatusScreen(modifier: Modifier = Modifier) {
-    val coroutineScope = rememberCoroutineScope()
-    val globalStore = AppStore.current
-    val model = remember { StatusStore(coroutineScope, globalStore) }
-    val state = model.state.collectAsState(Dispatchers.Main).value
-
-
-    StatusContent(
+    val global = AppStore.current
+    val scope = rememberCoroutineScope()
+    val store = remember { StatusStore(scope, global) }
+    PageScaffold(
         modifier = modifier,
-        items = state.skills,
-        coin = state.coin,
-        onItemClicked = {
-            // TODO
+        title = { Text(stringResource(Res.string.module_status)) },
+        actions = {
+            DeskIconButton(store::reload) { Icon(Icons.Default.Refresh, stringResource(Res.string.growthx_refresh)) }
         },
-        onRefreshClick = model::onRefresh
-    )
+        pageState = store.state,
+    ) {
+        store.data?.let { StatusContent(it, store.actions, store::reloadAfterChange) }
+    }
 }

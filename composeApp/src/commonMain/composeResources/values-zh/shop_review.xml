@@ -1,0 +1,6 @@
+<resources>
+    <string name="shop_review_available">可合成 %1$d 次</string>
+    <string name="shop_review_cost">每次消耗 %1$d 件，本次共需 %2$s 件。</string>
+    <string name="shop_review_missing">還差 %1$s 件</string>
+    <string name="shop_review_changed">手機上的使用效果已變更，請核對更新後的效果再使用。</string>
+</resources>

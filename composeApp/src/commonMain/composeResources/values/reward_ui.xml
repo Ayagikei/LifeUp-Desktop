@@ -1,0 +1,13 @@
+<resources>
+    <string name="desk_reward_exp">%1$d EXP</string>
+    <string name="desk_reward_item">Item</string>
+    <string name="desk_reward_x">×%1$d</string>
+    <string name="desk_reward_unavailable">Attribute unavailable</string>
+    <string name="desk_reward_config">Show configured rewards</string>
+    <string name="desk_reward_hint">Each selected attribute gets the configured experience.</string>
+    <string name="desk_reward_preview">Reward preview</string>
+    <string name="desk_reward_item_unavailable">Some item names are unavailable.</string>
+    <string name="desk_reward_one">%1$s gains %2$d EXP</string>
+    <string name="desk_reward_each">%1$s each gain %2$d EXP</string>
+    <string name="desk_reward_separator">,</string>
+</resources>

@@ -1,240 +1,293 @@
-package ui.page.config
+package net.lifeupapp.app.ui.page.config
 
+import net.lifeupapp.app.ui.component.DeskButton
+import net.lifeupapp.app.ui.component.DeskOutline
+import net.lifeupapp.app.ui.component.DeskTextButton
+import net.lifeupapp.app.ui.component.DeskField
 import androidx.compose.desktop.ui.tooling.preview.Preview
-import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.filled.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import lifeupdesktop.composeapp.generated.resources.Res
-import lifeupdesktop.composeapp.generated.resources.api_token_label
+import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.ui.connectionUrl
+import net.lifeupapp.app.ui.theme.LocalAppPalette
+import net.lifeupapp.app.ui.theme.AccentPresets
+import net.lifeupapp.app.ui.theme.AppPalette
+import net.lifeupapp.app.ui.theme.ThemeStyle
+import net.lifeupapp.app.ui.theme.cardBorder
+import net.lifeupapp.app.ui.theme.success
+import net.lifeupapp.app.ui.theme.unimportantText
 import net.lifeupapp.app.base.Val
+import net.lifeupapp.app.service.MdnsServiceDiscovery
 import net.lifeupapp.app.ui.AppStore
 import net.lifeupapp.app.ui.ScaffoldState
 import net.lifeupapp.app.ui.Strings
-import net.lifeupapp.app.ui.page.config.ConfigStore
-import net.lifeupapp.app.ui.theme.unimportantText
+import net.lifeupapp.app.ui.page.list.Dialog
+import net.lifeupapp.app.ui.component.AppCard
+import net.lifeupapp.app.ui.component.AppList
+import net.lifeupapp.app.ui.component.PageScaffold
 import org.jetbrains.compose.resources.stringResource
-import net.lifeupapp.app.service.MdnsServiceDiscovery
-import ui.page.list.Dialog
-import java.awt.Desktop
-import java.net.URI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import net.lifeupapp.app.ui.view.openDesktopLink
 
 @Composable
-fun ConfigScreen(modifier: Modifier = Modifier) {
+fun ConfigScreen(modifier: Modifier = Modifier, startFocus: (() -> Unit)? = null) {
     val globalStore = AppStore.current
-    val scrollState = rememberScrollState()
-    val coroutineScope = rememberCoroutineScope()
-    val model = remember { ConfigStore(coroutineScope, globalStore) }
-    val state = model.state
-    Box {
-        Column(
-            modifier.padding(24.dp).verticalScroll(scrollState),
-        ) {
-            Subtitle(Strings.base_config)
-            Spacer16dpH()
-            Text(
-                text = Strings.base_config_desc,
-                color = MaterialTheme.colors.unimportantText,
-                style = MaterialTheme.typography.body2
-            )
-            Spacer16dpH()
-            TextField(
-                modifier = modifier.fillMaxWidth(),
-                value = globalStore.ip,
-                onValueChange = {
-                    globalStore.updateIpOrPort(ip = it)
-                },
-                label = { Text(Strings.ip_address) },
-                textStyle = MaterialTheme.typography.body2
-            )
-            Spacer16dpH()
-            TextField(
-                modifier = modifier.fillMaxWidth(),
-                value = globalStore.port,
-                onValueChange = {
-                    globalStore.updateIpOrPort(port = it)
-                },
-                label = { Text(Strings.server_port) },
-                textStyle = MaterialTheme.typography.body2
-            )
-            Spacer16dpH()
-            TextField(
-                modifier = modifier.fillMaxWidth(),
-                value = state.apiToken,
-                onValueChange = {
-                    model.updateApiToken(it)
-                },
-                label = { Text(stringResource(Res.string.api_token_label)) },
-                textStyle = MaterialTheme.typography.body2,
-            )
-            Spacer16dpH()
-            val coin = globalStore.coinValue
-            val lastError = globalStore.lastError
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                if (coin == null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colors.error
-                        )
-                        Column(modifier = Modifier.padding(start = 8.dp)) {
-                            Text(
-                                text = Strings.not_connected,
-                                style = MaterialTheme.typography.body2
-                            )
-                            if (lastError != null) {
-                                Text(
-                                    text = lastError,
-                                    style = MaterialTheme.typography.caption,
-                                    color = MaterialTheme.colors.error
-                                )
+    val model = remember { ConfigStore(globalStore) }
+    PageScaffold(modifier = modifier, title = { Text(stringResource(Res.string.module_settings)) }) {
+        AppList {
+            item {
+                AppCard(contentPadding = PaddingValues(0.dp)) {
+                    BoxWithConstraints {
+                        if (maxWidth >= 720.dp) {
+                            val tint = MaterialTheme.colors.primary.copy(alpha = .07f)
+                            Row(Modifier.drawBehind { drawRect(tint, size = Size(size.width * .4f, size.height)) },
+                                verticalAlignment = Alignment.CenterVertically) {
+                                PairingIntro(Modifier.weight(.4f), compact = false, startFocus = startFocus)
+                                ConnectionFields(model, Modifier.weight(.6f))
+                            }
+                        } else {
+                            Column {
+                                PairingIntro(Modifier.fillMaxWidth(), compact = true, startFocus = startFocus)
+                                ConnectionFields(model, Modifier.fillMaxWidth())
                             }
                         }
                     }
-                    OutlinedButton(onClick = {
-                        globalStore.fetchCoin()
-                    }, modifier = Modifier.padding(start = 8.dp)) {
-                        Text(Strings.test_connection, style = MaterialTheme.typography.body2)
-                    }
-                    Button(onClick = {
-                        // show dialog
-                        model.updateState {
-                            this.copy(isDialogShowing = true)
-                        }
-                    }, modifier = Modifier.padding(start = 8.dp)) {
-                        Text(Strings.auto_detect, style = MaterialTheme.typography.body2)
-                    }
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colors.secondary
-                        )
-                        Text(
-                            modifier = Modifier.padding(start = 8.dp),
-                            text = Strings.connected.format(coin),
-                            style = MaterialTheme.typography.body2
-                        )
-                    }
-                    TextButton(onClick = {
-                        globalStore.fetchCoin()
-                    }, modifier = Modifier.padding(start = 8.dp)) {
-                        Text(Strings.test_connection, style = MaterialTheme.typography.body2)
-                    }
-                    OutlinedButton(onClick = {
-                        // show dialog
-                        model.updateState {
-                            this.copy(isDialogShowing = true)
-                        }
-                    }, modifier = Modifier.padding(start = 8.dp)) {
-                        Text(Strings.auto_detect, style = MaterialTheme.typography.body2)
+                }
+            }
+            item { AppearancePanel() }
+            item {
+                AppCard {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        net.lifeupapp.app.ui.component.CoverPicker(columns = if (maxWidth >= 620.dp) 4 else 2)
                     }
                 }
             }
-            Spacer16dpH()
-            Divider()
-            Spacer16dpH()
-            Subtitle(Strings.base_version)
-            Spacer24dpH()
-            Text(
-                text = Strings.version_desc.format(
-                    Val.AppVersion.version,
-                    Val.targetLifeUpCloudVersion,
-                    Val.targetLifeUpAndroidVersion
-                ),
-                color = MaterialTheme.colors.unimportantText,
-                fontSize = 14.sp
-            )
-            Spacer24dpH()
-            val updateInfo = globalStore.updateInfo
-            if ((updateInfo?.versionCode ?: 0) > Val.versionCode) {
-                // Show a button to download the update
-                Button(
-                    onClick = {
-                        val uri = runCatching { URI(updateInfo?.downloadWebsite ?: "") }.getOrNull()
-                        if (Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                            Desktop.getDesktop().browse(uri)
-                        }
-                    }
-                ) {
-                    Text(Strings.about_update_button)
-                }
-            } else {
-                // Show a secondary button to check for updates
-                val scaffoldState = ScaffoldState.current
-
-                OutlinedButton(
-                    onClick = {
-                        coroutineScope.launch {
-                            val result = globalStore.checkUpdateAwait()
-                            if (result != null && result.versionCode <= Val.versionCode) {
-                                scaffoldState.snackbarHostState.showSnackbar(Strings.getAboutMessageNoUpdate())
-                                return@launch
-                            }
-                        }
-                    }
-                ) {
-                    Text(Strings.about_check_updates_button)
-                }
-            }
-            Spacer16dpH()
-            Divider()
-            Spacer16dpH()
-            Subtitle(Strings.license)
-            Spacer24dpH()
-            Text(
-                Strings.license_desc,
-                color = MaterialTheme.colors.unimportantText,
-                fontSize = 14.sp
-            )
+            item { AppCard { AboutPanel() } }
         }
-        VerticalScrollbar(
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-            adapter = rememberScrollbarAdapter(scrollState = scrollState)
-        )
     }
 
     // showing the select ip dialog
     if (model.state.isDialogShowing) {
+        val scope = rememberCoroutineScope()
+        DisposableEffect(globalStore) {
+            globalStore.mdnsServiceDiscovery.start(scope)
+            onDispose { globalStore.mdnsServiceDiscovery.stop() }
+        }
         val config = globalStore.listServerInfo()
         SelectIpDialog(config, onIpSelected = {
-            globalStore.updateIpOrPort(it.ip, it.port)
-            model.updateState {
-                this.copy(isDialogShowing = false)
-            }
+            model.updateState { select(it.ip, it.port) }
         }) {
             model.updateState {
                 this.copy(isDialogShowing = false)
             }
         }
     }
+}
+
+@Composable
+private fun PairingIntro(modifier: Modifier, compact: Boolean, startFocus: (() -> Unit)?) {
+    val store = AppStore.current
+    val colors = MaterialTheme.colors
+    val status = when {
+        store.connecting -> stringResource(Res.string.desk_connecting)
+        store.connectionIssue -> stringResource(Res.string.desk_connection_issue)
+        store.isReadyToCall -> stringResource(Res.string.desk_connected, store.ip, store.port)
+        else -> stringResource(Res.string.utilityui_offline)
+    }
+    val info: @Composable (Modifier) -> Unit = { container ->
+        Column(container, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(Res.string.desk_phone), style = MaterialTheme.typography.h6)
+            Text(stringResource(Res.string.desk_connect_help), style = MaterialTheme.typography.body2)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (store.isReadyToCall && !store.connectionIssue) Icon(Icons.Default.CheckCircle, null, Modifier.size(16.dp), tint = colors.success)
+                else Box(Modifier.size(8.dp).background(if (store.connecting) colors.primary else colors.unimportantText, CircleShape))
+                Text(status, style = MaterialTheme.typography.body2)
+            }
+            if (!store.isReadyToCall && startFocus != null) DeskOutline(startFocus) {
+                Text(stringResource(Res.string.desk_focus_without_phone))
+            }
+        }
+    }
+    val panel = (if (compact) modifier.background(colors.primary.copy(alpha = .07f)) else modifier).padding(20.dp)
+    if (compact) {
+        Row(panel, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            info(Modifier.weight(1f))
+            PairingArt(Modifier.width(134.dp).height(82.dp))
+        }
+    } else {
+        Column(panel, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+            PairingArt(Modifier.fillMaxWidth().height(112.dp))
+            info(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun ConnectionFields(model: ConfigStore, modifier: Modifier) {
+    val globalStore = AppStore.current
+    val state = model.state
+    val current = globalStore.isReadyToCall && state.endpoint == connectionUrl(globalStore.ip, globalStore.port)
+    val valid = state.endpoint != null && state.apiToken.trim().all { it.code in 32..126 }
+    var help by remember { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf(false) }
+    if (pairing) PairingDialog({ pairing = false }) { endpoint ->
+        model.updateState { select(endpoint.ip, endpoint.port, fromQr = true) }
+        pairing = false
+    }
+    Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Subtitle(stringResource(Res.string.utilityui_details), Modifier.weight(1f))
+            DeskTextButton({ pairing = true }) { Text(stringResource(Res.string.desk_pair_title)) }
+            Spacer(Modifier.width(6.dp))
+            DeskOutline(onClick = { model.updateState { copy(isDialogShowing = true) } }) {
+                Icon(Icons.Default.Search, null, Modifier.size(17.dp))
+                Text(Strings.auto_detect)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DeskField(state.address, {
+                model.updateState { copy(address = it, selected = false, apiToken = if (it != address) "" else apiToken) }
+            }, Modifier.weight(1.7f), singleLine = true, label = { Text(Strings.ip_address) })
+            DeskField(state.port, { model.updateState { copy(port = it, selected = false, apiToken = if (port != it) "" else apiToken) } },
+                Modifier.weight(1f), singleLine = true, label = { Text(Strings.server_port) })
+        }
+        if (state.selected && !current) {
+            val message = if (globalStore.isReadyToCall) Res.string.desk_endpoint_ready else Res.string.desk_pair_found
+            Text(stringResource(message, "${state.address}:${state.port}"), color = LocalAppPalette.current.accentInk,
+                style = MaterialTheme.typography.caption)
+        }
+        DeskField(state.apiToken, { model.updateState { copy(apiToken = it) } },
+            Modifier.fillMaxWidth(), singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            label = { Text(stringResource(Res.string.desk_password)) })
+        Text(stringResource(Res.string.utilityui_privacy), style = MaterialTheme.typography.caption,
+            color = MaterialTheme.colors.unimportantText)
+        val error = when {
+            state.address.isNotEmpty() && !valid -> stringResource(Res.string.desk_bad_address)
+            globalStore.isReadyToCall || state.endpoint != globalStore.lastAttempt -> null
+            else -> globalStore.lastError
+        }
+        if (error != null) Text(error, color = MaterialTheme.colors.error, style = MaterialTheme.typography.body2)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            DeskButton(onClick = model::connect, enabled = valid && !globalStore.connecting) {
+                Text(stringResource(when {
+                    globalStore.connecting -> Res.string.desk_connecting
+                    current && globalStore.connectionIssue -> Res.string.desk_connection_retry
+                    else -> Res.string.desk_connect
+                }))
+            }
+            DeskTextButton(onClick = { help = !help }) {
+                Text(stringResource(Res.string.troubleshooting))
+                Icon(if (help) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+            }
+        }
+        if (help) Text(stringResource(Res.string.troubleshooting_body), style = MaterialTheme.typography.body2)
+    }
+}
+
+@Composable
+private fun AppearancePanel() {
+    val store = AppStore.current
+    AppCard {
+        Subtitle(stringResource(Res.string.appearance))
+        Spacer8dpH()
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (style in listOf(ThemeStyle.MODERN, ThemeStyle.JOURNAL)) {
+                ThemeChoice(style, store.themeStyle == style, Modifier.weight(1f)) { store.updateThemeStyle(style) }
+            }
+        }
+        Spacer8dpH()
+        Text(stringResource(Res.string.utilityui_dark), style = MaterialTheme.typography.caption,
+            color = MaterialTheme.colors.unimportantText)
+        Spacer16dpH()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Subtitle(stringResource(Res.string.theme_accent), Modifier.weight(1f))
+            DeskTextButton(onClick = { store.updateAccent(0) }) { Text(stringResource(Res.string.desk_reset)) }
+        }
+        AccentRow(store.accentArgb, MaterialTheme.colors.primary, { store.updateAccent(it) },
+            stringResource(Res.string.theme_accent_custom))
+    }
+}
+
+@Composable
+private fun AboutPanel() {
+    val globalStore = AppStore.current
+    val coroutineScope = rememberCoroutineScope()
+    Subtitle(Strings.base_version)
+    Spacer8dpH()
+    Text(
+        text = if (Val.AppVersion.isUnknown()) stringResource(Res.string.desk_ui_local)
+            else stringResource(Res.string.desk_ui_desktop_version, Val.AppVersion.version),
+        color = MaterialTheme.colors.unimportantText,
+        style = MaterialTheme.typography.body2
+    )
+    globalStore.cloudInfo?.let { info ->
+        Spacer8dpH()
+        Text(
+            stringResource(Res.string.desk_versions, info.appVersionName, info.cloudVersionName ?: "—"),
+            color = MaterialTheme.colors.unimportantText,
+            style = MaterialTheme.typography.body2
+        )
+    }
+    Spacer8dpH()
+    val scaffoldState = ScaffoldState.current
+    val update = globalStore.updateInfo?.takeIf { it.versionCode > Val.versionCode }
+    val link = updateLink(update?.downloadWebsite)
+    if (link != null) {
+        val failure = stringResource(Res.string.desk_update_open_failed)
+        DeskButton(onClick = {
+            coroutineScope.launch {
+                val opened = withContext(Dispatchers.IO) { openDesktopLink(link) }
+                if (!opened) scaffoldState.snackbarHostState.showSnackbar(failure)
+            }
+        }) { Text(Strings.about_update_button) }
+    } else {
+        if (update != null) Text(stringResource(Res.string.desk_update_unavailable), color = MaterialTheme.colors.error)
+        val failure = stringResource(Res.string.desk_error)
+
+        DeskOutline(
+            onClick = {
+                coroutineScope.launch {
+                    val result = globalStore.checkUpdateAwait()
+                    if (result == null) scaffoldState.snackbarHostState.showSnackbar(failure)
+                    if (result != null && result.versionCode <= Val.versionCode) {
+                        scaffoldState.snackbarHostState.showSnackbar(Strings.getAboutMessageNoUpdate())
+                        return@launch
+                    }
+                }
+            }
+        ) {
+            Text(Strings.about_check_updates_button)
+        }
+    }
+    Spacer16dpH()
+    Subtitle(Strings.license)
+    Spacer8dpH()
+    Text(
+        Strings.license_desc,
+        color = MaterialTheme.colors.unimportantText,
+        style = MaterialTheme.typography.body2
+    )
 }
 
 /**
@@ -250,12 +303,14 @@ internal fun SelectIpDialog(
         title = Strings.auto_detect_dialog_title,
         onCloseRequest = onCloseClicked,
     ) {
-        Column {
-            if (ips.isEmpty()) {
-                Text(Strings.auto_detect_dialog_empty_desc)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Text(stringResource(Res.string.desk_pair_search))
             }
+            if (ips.isEmpty()) Text(Strings.auto_detect_dialog_empty_desc, color = LocalAppPalette.current.muted)
             ips.forEach {
-                TextButton(onClick = {
+                DeskTextButton(onClick = {
                     onIpSelected(it)
                 }) {
                     Text(it.toString())
@@ -267,13 +322,93 @@ internal fun SelectIpDialog(
 
 
 @Composable
+private fun AccentRow(
+    selected: Int,
+    fallback: androidx.compose.ui.graphics.Color,
+    onPick: (Int) -> Unit,
+    customLabel: String,
+) {
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val current = if (selected == 0) fallback.toArgb() else selected
+        AccentPresets.forEach { color ->
+            val argb = color.toArgb()
+            val on = current == argb
+            val label = stringResource(Res.string.utilityui_color, "#%08X".format(argb).removeRange(1, 3))
+            Box(
+                Modifier
+                    .padding(vertical = 4.dp)
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .semantics { contentDescription = label }
+                    .border(
+                        width = if (on) 2.dp else 1.dp,
+                        color = if (on) MaterialTheme.colors.onSurface else MaterialTheme.colors.unimportantText,
+                        shape = CircleShape
+                    )
+                    .selectable(on, role = Role.RadioButton) { onPick(argb) }
+                    .padding(4.dp).background(color, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (on) Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colors.onPrimary)
+            }
+        }
+        DeskOutline(
+            onClick = {
+                val start = java.awt.Color(current, true)
+                javax.swing.SwingUtilities.invokeLater {
+                    val picked = javax.swing.JColorChooser.showDialog(null, customLabel, start)
+                    if (picked != null) onPick(picked.rgb)
+                }
+            }
+        ) {
+            if (selected != 0 && AccentPresets.none { it.toArgb() == current }) {
+                Box(Modifier.size(18.dp).background(MaterialTheme.colors.primary, CircleShape)
+                    .border(1.dp, MaterialTheme.colors.unimportantText, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colors.onPrimary)
+                }
+            }
+            Text(customLabel)
+        }
+    }
+}
+
+@Composable
+private fun ThemeChoice(style: ThemeStyle, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colors
+    val palette = AppPalette.resolve(style, dark = !colors.isLight)
+    val shape = MaterialTheme.shapes.small
+    Row(
+        modifier.clip(shape).background(if (selected) colors.primary.copy(alpha = .05f) else colors.surface)
+            .border(if (selected) 2.dp else 1.dp, if (selected) LocalAppPalette.current.accentInk else colors.cardBorder, shape)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(Modifier.size(68.dp, 48.dp).clip(shape).background(palette.desk).border(1.dp, palette.border, shape)) {
+            Column(Modifier.width(21.dp).fillMaxHeight().background(palette.sidebar).padding(4.dp)) {
+                Box(Modifier.size(7.dp).background(palette.accent, CircleShape))
+                Spacer4dpH()
+                Box(Modifier.fillMaxWidth().height(6.dp).background(palette.accentSoft, shape))
+            }
+            Column(Modifier.padding(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(Modifier.width(22.dp).height(4.dp).background(palette.ink, shape))
+                repeat(2) {
+                    Row(Modifier.fillMaxWidth().height(12.dp).background(palette.page, shape).padding(3.dp)) {
+                        Box(Modifier.size(6.dp).background(palette.accent, CircleShape))
+                        Box(Modifier.padding(start = 4.dp).width(19.dp).height(4.dp).background(palette.border, shape))
+                    }
+                }
+            }
+        }
+        Text(stringResource(if (style == ThemeStyle.MODERN) Res.string.theme_modern else Res.string.theme_journal),
+            modifier = Modifier.weight(1f), style = MaterialTheme.typography.subtitle2)
+        if (selected) Icon(Icons.Default.CheckCircle, null, Modifier.size(18.dp), tint = LocalAppPalette.current.accentInk)
+    }
+}
+
+@Composable
 fun Subtitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.subtitle1.copy(color = MaterialTheme.colors.primary),
-        fontWeight = FontWeight.Bold,
-        modifier = modifier
-    )
+    Text(text, modifier, style = MaterialTheme.typography.subtitle1)
 }
 
 @Composable

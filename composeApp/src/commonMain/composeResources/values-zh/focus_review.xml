@@ -1,0 +1,8 @@
+<resources>
+    <string name="focus_existing">已有紀錄</string>
+    <string name="focus_link_unknown">手機上已有起訖時間和時長相同的紀錄，請在手機上確認是否已連結所選任務。</string>
+    <string name="focus_phone_active">手機正在計時。請先暫停或結束手機計時，再開始或繼續桌面計時。</string>
+    <string name="focus_manual_found">手機上已有起訖時間和時長相同的紀錄，這次沒有重複送出。請在手機上核對紀錄和獎勵。</string>
+    <string name="focus_manual_unknown">暫時無法確認是否儲存成功。重試時會先檢查手機紀錄，找不到相同紀錄才會再次送出。</string>
+    <string name="focus_retry">檢查並重試</string>
+</resources>

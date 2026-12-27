@@ -1,0 +1,9 @@
+<resources>
+    <string name="desk_background">任務背景</string>
+    <string name="desk_picture">圖片網址（HTTP 或 HTTPS）</string>
+    <string name="desk_photo_saved">目前背景儲存在手機上。如要更換，請輸入新圖片的網址。</string>
+    <string name="desk_bad_url">請輸入有效的圖片網址。如需移除原有背景，請在手機上操作。</string>
+    <string name="desk_opacity">不透明度 %1$d%%</string>
+    <string name="desk_outline">文字描邊</string>
+    <string name="desk_light">備註使用淺色文字</string>
+</resources>

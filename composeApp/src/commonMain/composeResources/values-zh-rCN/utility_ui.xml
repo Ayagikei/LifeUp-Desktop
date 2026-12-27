@@ -1,0 +1,11 @@
+<resources>
+    <string name="utilityui_offline">尚未连接</string>
+    <string name="utilityui_privacy">请使用可信的网络，HTTP 连接未加密。</string>
+    <string name="utilityui_dark">两种风格都会跟随系统切换深色模式。</string>
+    <string name="utilityui_related">关联对象</string>
+    <string name="utilityui_find">搜索标题和感想内容</string>
+    <string name="utilityui_fav">加入收藏</string>
+    <string name="utilityui_color">强调色 %1$s</string>
+    <string name="utilityui_backup">备份</string>
+    <string name="utilityui_details">连接信息</string>
+</resources>

@@ -2,7 +2,6 @@ package net.lifeupapp.app.datasource.data
 
 import kotlinx.serialization.Serializable
 
-
 @Serializable
 data class ShopItem(
     val id: Long?,
@@ -15,7 +14,12 @@ data class ShopItem(
     val price: Long,
     val order: Int,
     val disablePurchase: Boolean,
-    val maxPurchaseNumber: Int?
+    val maxPurchaseNumber: Int?,
+    val actionText: String? = null,
+    val titleColorString: String? = null,
+    val unlist: Boolean = false,
+    val disableUse: Boolean = false,
+    val effects: List<kotlinx.serialization.json.JsonObject>? = null
 ) {
     class Builder {
         private var id: Long? = null
@@ -41,7 +45,8 @@ data class ShopItem(
         fun setDisablePurchase(disablePurchase: Boolean) =
             apply { this.disablePurchase = disablePurchase }
 
-        fun setMaxPurchaseNumber(maxPurchaseNumber: Int?) = apply { this.maxPurchaseNumber = maxPurchaseNumber }
+        fun setMaxPurchaseNumber(maxPurchaseNumber: Int?) =
+            apply { this.maxPurchaseNumber = maxPurchaseNumber }
 
         fun build(): ShopItem {
             return ShopItem(

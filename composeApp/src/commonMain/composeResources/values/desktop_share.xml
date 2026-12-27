@@ -1,0 +1,15 @@
+<resources>
+    <string name="desktop_share_button">Share</string>
+    <string name="desktop_share_title">Share task list</string>
+    <string name="desktop_share_image">Image</string>
+    <string name="desktop_share_notes">Include notes</string>
+    <string name="desktop_share_copy">Copy</string>
+    <string name="desktop_share_page">Copy this page</string>
+    <string name="desktop_share_save">Save to folder</string>
+    <string name="desktop_share_saveall">Save all pages</string>
+    <string name="desktop_share_copied">Copied to clipboard</string>
+    <string name="desktop_share_failed">Could not copy. Check your clipboard and try again.</string>
+    <string name="desktop_share_writefail">Could not finish saving. Check the folder and free space.</string>
+    <string name="desktop_share_imagefail">Could not create the image. You can still share Markdown.</string>
+    <string name="desktop_share_count">Tasks shown: %1$d</string>
+</resources>

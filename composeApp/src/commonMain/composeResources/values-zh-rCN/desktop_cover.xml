@@ -1,0 +1,14 @@
+<resources>
+    <string name="desk_cover_title">任务封面与图标</string>
+    <string name="desk_cover_clean">简约</string>
+    <string name="desk_cover_hills">像素雪峰</string>
+    <string name="desk_cover_city">像素夜城</string>
+    <string name="desk_cover_custom">我的图片</string>
+    <string name="desk_cover_import">选择本地图片…</string>
+    <string name="desk_cover_replace">更换本地图片…</string>
+    <string name="desk_cover_copy">支持 PNG 和 JPEG，图片副本仅保存在这台电脑上。</string>
+    <string name="desk_cover_error">无法保存封面，请检查图片能否打开和电脑剩余空间。</string>
+    <string name="desk_cover_loading">正在保存封面…</string>
+    <string name="desk_cover_missing">无法读取封面，请重新选择图片。</string>
+    <string name="desk_cover_label">更换封面</string>
+</resources>

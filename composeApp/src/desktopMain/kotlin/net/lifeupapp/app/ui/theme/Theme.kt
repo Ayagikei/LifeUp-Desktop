@@ -1,11 +1,18 @@
 package net.lifeupapp.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.LocalScrollbarStyle
+import androidx.compose.foundation.defaultScrollbarStyle
 import androidx.compose.material.Colors
 import androidx.compose.material.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -15,138 +22,86 @@ import androidx.compose.ui.unit.TextUnitType
 import lifeupdesktop.composeapp.generated.resources.HONORSansCN_Regular
 import lifeupdesktop.composeapp.generated.resources.Res
 
+val LocalAppPalette = staticCompositionLocalOf {
+    AppPalette.resolve(ThemeStyle.MODERN, dark = false)
+}
 
-//private val LightColors = lightColorScheme(
-//    primary = md_theme_light_primary,
-//    onPrimary = md_theme_light_onPrimary,
-//    primaryContainer = md_theme_light_primaryContainer,
-//    onPrimaryContainer = md_theme_light_onPrimaryContainer,
-//    secondary = md_theme_light_secondary,
-//    onSecondary = md_theme_light_onSecondary,
-//    secondaryContainer = md_theme_light_secondaryContainer,
-//    onSecondaryContainer = md_theme_light_onSecondaryContainer,
-//    tertiary = md_theme_light_tertiary,
-//    onTertiary = md_theme_light_onTertiary,
-//    tertiaryContainer = md_theme_light_tertiaryContainer,
-//    onTertiaryContainer = md_theme_light_onTertiaryContainer,
-//    error = md_theme_light_error,
-//    errorContainer = md_theme_light_errorContainer,
-//    onError = md_theme_light_onError,
-//    onErrorContainer = md_theme_light_onErrorContainer,
-//    background = md_theme_light_background,
-//    onBackground = md_theme_light_onBackground,
-//    surface = md_theme_light_surface,
-//    onSurface = md_theme_light_onSurface,
-//    surfaceVariant = md_theme_light_surfaceVariant,
-//    onSurfaceVariant = md_theme_light_onSurfaceVariant,
-//    outline = md_theme_light_outline,
-//    inverseOnSurface = md_theme_light_inverseOnSurface,
-//    inverseSurface = md_theme_light_inverseSurface,
-//    inversePrimary = md_theme_light_inversePrimary,
-//    surfaceTint = md_theme_light_surfaceTint,
-//    outlineVariant = md_theme_light_outlineVariant,
-//    scrim = md_theme_light_scrim,
-//)
-//
-//
-//private val DarkColors = darkColorScheme(
-//    primary = md_theme_dark_primary,
-//    onPrimary = md_theme_dark_onPrimary,
-//    primaryContainer = md_theme_dark_primaryContainer,
-//    onPrimaryContainer = md_theme_dark_onPrimaryContainer,
-//    secondary = md_theme_dark_secondary,
-//    onSecondary = md_theme_dark_onSecondary,
-//    secondaryContainer = md_theme_dark_secondaryContainer,
-//    onSecondaryContainer = md_theme_dark_onSecondaryContainer,
-//    tertiary = md_theme_dark_tertiary,
-//    onTertiary = md_theme_dark_onTertiary,
-//    tertiaryContainer = md_theme_dark_tertiaryContainer,
-//    onTertiaryContainer = md_theme_dark_onTertiaryContainer,
-//    error = md_theme_dark_error,
-//    errorContainer = md_theme_dark_errorContainer,
-//    onError = md_theme_dark_onError,
-//    onErrorContainer = md_theme_dark_onErrorContainer,
-//    background = md_theme_dark_background,
-//    onBackground = md_theme_dark_onBackground,
-//    surface = md_theme_dark_surface,
-//    onSurface = md_theme_dark_onSurface,
-//    surfaceVariant = md_theme_dark_surfaceVariant,
-//    onSurfaceVariant = md_theme_dark_onSurfaceVariant,
-//    outline = md_theme_dark_outline,
-//    inverseOnSurface = md_theme_dark_inverseOnSurface,
-//    inverseSurface = md_theme_dark_inverseSurface,
-//    inversePrimary = md_theme_dark_inversePrimary,
-//    surfaceTint = md_theme_dark_surfaceTint,
-//    outlineVariant = md_theme_dark_outlineVariant,
-//    scrim = md_theme_dark_scrim,
-//)
-
-private val LightColors = Colors(
-    primary = md_theme_light_primary,
-    onPrimary = md_theme_light_onPrimary,
-    secondary = md_theme_light_secondary,
-    onSecondary = md_theme_light_onSecondary,
-    error = md_theme_light_error,
-    onError = md_theme_light_onError,
-    background = md_theme_light_background,
-    onBackground = md_theme_light_onBackground,
-    surface = md_theme_light_surface,
-    onSurface = md_theme_light_onSurface,
-    isLight = true,
-    primaryVariant = md_theme_light_tertiary,
-    secondaryVariant = md_theme_light_tertiary
-)
-
-private val Typography: androidx.compose.material.Typography
-    @Composable
-    get() = androidx.compose.material.Typography(
-        defaultFontFamily = FontFamily(
-            org.jetbrains.compose.resources.Font(
-                Res.font.HONORSansCN_Regular,
-                FontWeight.Normal,
-                FontStyle.Normal
-            )
-        )
+@Composable
+private fun desktopTypography(): androidx.compose.material.Typography {
+    val font = FontFamily(org.jetbrains.compose.resources.Font(Res.font.HONORSansCN_Regular))
+    fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
+        TextStyle(fontFamily = font, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = 0.sp)
+    return androidx.compose.material.Typography(
+        defaultFontFamily = font, h4 = type(34, 42, FontWeight.Bold), h5 = type(26, 34, FontWeight.Bold),
+        h6 = type(20, 28, FontWeight.SemiBold), subtitle1 = type(16, 23, FontWeight.Medium),
+        subtitle2 = type(14, 21, FontWeight.SemiBold), body1 = type(15, 22), body2 = type(14, 21),
+        caption = type(13, 18), button = type(14, 20, FontWeight.Medium)
     )
+}
 
 @OptIn(ExperimentalUnitApi::class)
 @get:Composable
 val androidx.compose.material.Typography.dialogTitle: TextStyle
-    get() = TextStyle(fontSize = TextUnit(18f, TextUnitType.Sp))
+    get() = TextStyle(fontSize = TextUnit(18f, TextUnitType.Sp), fontWeight = FontWeight.Medium)
 
 @OptIn(ExperimentalUnitApi::class)
 @get:Composable
 val androidx.compose.material.Typography.dialogMessage: TextStyle
     get() = TextStyle(fontSize = TextUnit(14f, TextUnitType.Sp))
 
-val androidx.compose.material.Colors.unimportantText: androidx.compose.ui.graphics.Color
-    get() = onSurface.copy(alpha = 0.6f)
+val Colors.unimportantText: Color
+    @Composable get() = LocalAppPalette.current.muted
 
 val Colors.important: Color
-    get() = Color(0xFF474747)
+    get() = onSurface
+
+val Colors.sidebar: Color
+    @Composable get() = LocalAppPalette.current.sidebar
+
+val Colors.cardBorder: Color
+    @Composable get() = LocalAppPalette.current.border
+
+val Colors.accentSoft: Color
+    @Composable get() = LocalAppPalette.current.accentSoft
+
+val Colors.coin: Color
+    @Composable get() = LocalAppPalette.current.coin
+
+val Colors.success: Color
+    @Composable get() = LocalAppPalette.current.success
 
 @OptIn(ExperimentalUnitApi::class)
 val androidx.compose.material.Typography.subTitle3: TextStyle
     @Composable
     get() = TextStyle(
         fontSize = TextUnit(16f, TextUnitType.Sp),
+        fontWeight = FontWeight.Medium,
         color = MaterialTheme.colors.important
     )
 
 @Composable
 fun AppTheme(
+    style: ThemeStyle = ThemeStyle.MODERN,
+    accentArgb: Int = 0,
     useDarkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable() () -> Unit
+    content: @Composable () -> Unit
 ) {
-//  val colors = if (!useDarkTheme) {
-//    LightColors
-//  } else {
-//    DarkColors
-//  }
-
-    MaterialTheme(
-        colors = LightColors,
-        content = content,
-        typography = Typography
+    val base = AppPalette.resolve(style, useDarkTheme)
+    val palette = if (accentArgb != 0) base.withAccent(Color(accentArgb)) else base
+    val scrollbar = defaultScrollbarStyle().copy(
+        thickness = 5.dp, shape = RoundedCornerShape(3.dp),
+        unhoverColor = palette.muted.copy(.29f), hoverColor = palette.muted.copy(.65f)
     )
+    CompositionLocalProvider(LocalAppPalette provides palette, LocalScrollbarStyle provides scrollbar) {
+        MaterialTheme(
+            colors = palette.toColors(),
+            content = content,
+            shapes = androidx.compose.material.Shapes(
+                small = RoundedCornerShape(AppDimens.radiusButton),
+                medium = RoundedCornerShape(AppDimens.radiusCard),
+                large = RoundedCornerShape(18.dp)
+            ),
+            typography = desktopTypography()
+        )
+    }
 }

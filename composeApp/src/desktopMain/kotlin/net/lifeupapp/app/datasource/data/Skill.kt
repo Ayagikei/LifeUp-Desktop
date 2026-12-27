@@ -1,7 +1,6 @@
-package datasource.data
+package net.lifeupapp.app.datasource.data
 
 import kotlinx.serialization.Serializable
-
 
 @Serializable
 data class Skill(
@@ -15,7 +14,9 @@ data class Skill(
     val level: Int,
     val untilNextLevelExp: Int,
     val currentLevelExp: Int,
-    val type: Int
+    val type: Int,
+    val groupId: Long? = null,
+    val status: Int? = null
 ) {
 
     enum class SkillType(val type: Int) {

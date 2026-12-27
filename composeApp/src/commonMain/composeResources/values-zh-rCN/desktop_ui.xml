@@ -1,0 +1,33 @@
+<resources>
+    <string name="desk_ui_expand">展开侧边栏</string>
+    <string name="desk_ui_collapse">收起侧边栏</string>
+    <string name="desk_ui_today">今天到期</string>
+    <string name="desk_ui_overdue">已逾期</string>
+    <string name="desk_ui_nodue">无期限</string>
+    <string name="desk_ui_more">清单操作</string>
+    <string name="desk_ui_search_tasks">搜索任务、标签、属性或物品</string>
+    <string name="desk_ui_all_tasks">全部</string>
+    <string name="desk_ui_clear">清空搜索</string>
+    <string name="desk_ui_now">今天</string>
+    <string name="desk_ui_late">已逾期</string>
+    <string name="desk_ui_tomorrow">明天</string>
+    <string name="desk_ui_done">完成任务 %1$s</string>
+    <string name="desk_ui_change">切换清单</string>
+    <string name="desk_ui_open">查看 %1$s</string>
+    <string name="desk_ui_back">清除筛选</string>
+    <string name="desk_ui_check">当前没有待办任务</string>
+    <string name="desk_ui_subtask">展开子任务</string>
+    <string name="desk_ui_hide_sub">收起子任务</string>
+    <string name="desk_ui_lookup">搜索</string>
+    <string name="desk_ui_count">%1$d 项任务</string>
+    <string name="desk_ui_no_phone">连接手机</string>
+    <string name="desk_ui_tags">标签</string>
+    <string name="desk_ui_edit_tag">编辑 %1$s</string>
+    <string name="desk_ui_list">清单</string>
+    <string name="desk_ui_history">搜索已加载的历史</string>
+    <string name="desk_ui_pick">选择</string>
+    <string name="desk_ui_options">选项</string>
+    <string name="desk_ui_due">截止日期</string>
+    <string name="desk_ui_reward">奖励</string>
+    <string name="desk_ui_untitled">新建任务</string>
+</resources>

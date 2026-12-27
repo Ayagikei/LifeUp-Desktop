@@ -1,107 +1,240 @@
 package net.lifeupapp.app.ui.page.item
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.material.Text
+import net.lifeupapp.app.ui.view.ClickableTextWithUrl
+
+import net.lifeupapp.app.ui.component.DeskButton
+import net.lifeupapp.app.ui.component.DeskTextButton
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import base.json
+import net.lifeupapp.app.ui.theme.unimportantText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.serialization.encodeToString
 import lifeupdesktop.composeapp.generated.resources.*
-import net.lifeupapp.app.base.launchSafely
-import net.lifeupapp.app.datasource.constants.ItemPurchaseResult
+import net.lifeupapp.app.datasource.data.ShopCategory
 import net.lifeupapp.app.datasource.data.ShopItem
 import net.lifeupapp.app.ui.AppStore
 import net.lifeupapp.app.ui.ScaffoldState
-import net.lifeupapp.app.ui.text.StringText
+import net.lifeupapp.app.ui.component.AppCard
+import net.lifeupapp.app.ui.component.NamePicker
+import net.lifeupapp.app.ui.component.PickerOption
+import net.lifeupapp.app.ui.page.list.Dialog
+import net.lifeupapp.app.ui.theme.AppDimens
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
-import ui.page.config.Spacer8dpH
-import ui.page.item.ListItem
-import ui.page.item.ShopContent
-import ui.page.list.Dialog
+import java.math.BigInteger
+
+internal sealed interface ShopDialog {
+    data class Edit(val item: ShopItem?, val category: Long) : ShopDialog
+    data class Trade(val item: ShopItem, val buy: Boolean) : ShopDialog
+    data object Lists : ShopDialog
+}
 
 @Composable
 fun ShopScreen(modifier: Modifier = Modifier) {
-    val coroutineScope = rememberCoroutineScope()
-    val globalStore = AppStore.current
-    val model = remember { ShopStore(coroutineScope, globalStore) }
-    val state by model.state.collectAsState()
-    val coin = state.coin
-    val scaffoldState = ScaffoldState.current
-
-    // 获取不同的购买结果文本
-    val purchaseResultTexts = mapOf(
-        ItemPurchaseResult.PurchaseSuccess to stringResource(Res.string.purchase_success),
-        ItemPurchaseResult.DatabaseError to stringResource(Res.string.purchase_database_error),
-        ItemPurchaseResult.NotEnoughCoin to stringResource(Res.string.purchase_not_enough_coin),
-        ItemPurchaseResult.ItemNotFound to stringResource(Res.string.purchase_item_not_found),
-        ItemPurchaseResult.PurchaseAndUseSuccess to stringResource(Res.string.purchase_and_use_success),
-        ItemPurchaseResult.PurchaseSuccessAndUseFailure to stringResource(Res.string.purchase_success_use_failure)
-    )
-
-    // 监听购买结果
-    coroutineScope.launchSafely {
-        model.purchaseResultEventFlow.collect { result ->
-            val text = purchaseResultTexts[result] ?: return@collect
-            scaffoldState.snackbarHostState.showSnackbar(text)
-        }
+    val scope = rememberCoroutineScope()
+    val global = AppStore.current
+    val host = ScaffoldState.current.snackbarHostState
+    val store = remember(global) { ShopStore(scope, global) }
+    var dialog by remember { mutableStateOf<ShopDialog?>(null) }
+    LaunchedEffect(store) { store.refresh() }
+    ShopContent(modifier, store, onOpen = { dialog = it })
+    val current = dialog ?: return
+    val title = when (current) {
+        ShopDialog.Lists -> Res.string.shopx_lists
+        is ShopDialog.Trade -> if (current.buy) Res.string.btn_purchase else Res.string.btn_use
+        is ShopDialog.Edit -> if (current.item == null) Res.string.item_add else Res.string.shopx_edit
     }
-
-    val listItem = mutableListOf<ListItem>().apply {
-        coin?.let {
-            add(ListItem.Coin(it))
-        }
-        state.shopItems.map {
-            add(ListItem.Item(it))
-        }
-    }
-
-    ShopContent(
-        modifier = modifier,
-        coin = coin,
-        categoryExpanded = state.categoryExpanded,
-        selectedCategory = state.categories.find { it.id == state.currentCategoryId && it.id != null },
-        categories = state.categories,
-        items = listItem,
-        onItemClicked = model::onItemClicked,
-        onCategoryClicked = model::onCategoryClicked,
-        onCategoryExpended = model::onCategoryExpended,
-        onCategoryDismissed = model::onCategoryDismissed,
-        onRefreshClick = model::onRefresh,
-        onPurchased = {
-            coroutineScope.launch {
-                model.onPurchased(it, StringText.getPurchaseDesc(it.name))
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<StringResource?>(null) }
+    fun close() { if (!busy) dialog = null }
+    fun submit(block: suspend () -> StringResource) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                val message = block()
+                dialog = null
+                store.refresh()
+                scope.launch { host.showSnackbar(getString(message)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ReviewUse) {
+                dialog = ShopDialog.Trade(e.latest, buy = false)
+                error = e.reason
+                store.refresh()
+            } catch (_: StaleShopItem) {
+                error = Res.string.shopx_stale
+                store.refresh()
+            } catch (_: Exception) {
+                error = Res.string.shopx_failure
+                store.refresh()
+            } finally {
+                busy = false
             }
-        },
-    )
-
-    state.editingItem?.also { item ->
-        DetailDialog(
-            item = item,
-            onCloseClicked = model::onExitItemDetails,
-        )
+        }
+    }
+    Dialog(stringResource(title), ::close, scrollContent = current !is ShopDialog.Edit) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            error?.let { Text(stringResource(it), Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colors.error) }
+            when (current) {
+                ShopDialog.Lists -> ListEditor(store.categories, busy) { list, name, hidden, inventory ->
+                    submit {
+                        store.category(list, name, hidden, inventory)
+                        Res.string.shopx_saved
+                    }
+                }
+                is ShopDialog.Edit -> ItemEditor(current, store, busy, ::close) { old, new ->
+                    submit { store.save(old, new) }
+                }
+                is ShopDialog.Trade -> TradeEditor(current, busy, store) { count ->
+                    submit { store.transact(current.item, current.buy, count) }
+                }
+            }
+            if (current !is ShopDialog.Edit) {
+                DeskTextButton(onClick = ::close, enabled = !busy) { Text(stringResource(Res.string.cancel)) }
+            }
+        }
     }
 }
 
 @Composable
-internal fun DetailDialog(
-    item: ShopItem,
-    onCloseClicked: () -> Unit
-) {
-    Dialog(
-        title = StringText.module_achievements,
-        onCloseRequest = onCloseClicked,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(StringText.oops_wip)
-            Spacer8dpH()
-            Text(json.encodeToString(item))
-            Spacer(modifier = Modifier.height(8.dp))
-
+private fun TradeEditor(trade: ShopDialog.Trade, busy: Boolean, store: ShopStore, submit: (Int) -> Unit) {
+    val item = trade.item
+    var quantity by remember { mutableStateOf("1") }
+    val count = quantity.toIntOrNull() ?: 0
+    val preview = if (!trade.buy) remember(item) { item.usePreview() } else null
+    val limit = preview?.limit ?: item.maxPurchaseNumber ?: Int.MAX_VALUE
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+            MerchandiseArt(item.name, item.icon, 60.dp, Modifier.size(76.dp))
+            Column(Modifier.weight(1f)) {
+                ClickableTextWithUrl(item.name, style = MaterialTheme.typography.subtitle1)
+                Text(stringResource(Res.string.shopx_owned, item.ownNumber), color = MaterialTheme.colors.unimportantText)
+            }
+        }
+        if (item.desc.isNotBlank()) ClickableTextWithUrl(item.desc, modifier = Modifier.padding(top = AppDimens.space8))
+        Spacer(Modifier.height(AppDimens.space12))
+        Field(if (trade.buy) Res.string.formula_amount else Res.string.shopx_times, quantity) { quantity = it }
+        if (preview != null) {
+            UseDetails(preview, count, store)
+        } else if (count !in 1..limit) {
+            Text(stringResource(Res.string.shopx_range, limit), color = MaterialTheme.colors.error)
+        } else {
+            val total = BigInteger.valueOf(item.price) * BigInteger.valueOf(count.toLong())
+            Text(stringResource(Res.string.shopx_total, total.toString()), Modifier.padding(top = AppDimens.space12),
+                style = MaterialTheme.typography.subtitle1)
         }
     }
+    DeskButton({ submit(count) }, enabled = !busy && count in 1..limit) {
+        Text(stringResource(if (trade.buy) Res.string.btn_purchase else Res.string.btn_use))
+    }
+}
+
+@Composable
+private fun UseDetails(preview: UsePreview, count: Int, store: ShopStore) {
+    if (preview.craftCost != null) {
+        Text(stringResource(Res.string.shop_review_available, preview.limit))
+        if (count > 0) Text(stringResource(
+            Res.string.shop_review_cost, preview.craftCost, preview.total(count).toString()
+        ), style = MaterialTheme.typography.subtitle1)
+    }
+    val warning = when {
+        count > 0 && preview.missing(count) > 0 ->
+            stringResource(Res.string.shop_review_missing, preview.missing(count).toString())
+        preview.limit > 0 && count !in 1..preview.limit -> stringResource(Res.string.shopx_range, preview.limit)
+        else -> null
+    }
+    if (warning != null) Text(warning, color = MaterialTheme.colors.error)
+    if (preview.effects == null) Text(stringResource(Res.string.desk_unknown_effect))
+    preview.effects?.forEach { EffectPreview(it, store) }
+}
+
+@Composable
+private fun EffectPreview(effect: Effect, store: ShopStore) {
+    fun itemName(id: Long?) = store.items.firstOrNull { it.id == id }?.name
+    val title = stringResource(effectName(effect.type))
+    val quantity = if (effect.max.isBlank()) effect.min else "${effect.min} – ${effect.max}"
+    val detail = when {
+        effect.coins -> quantity
+        effect.experience -> {
+            LaunchedEffect(store) { if (store.skills == null) store.fetchSkills() }
+            val names = store.skills.orEmpty().filter { it.id in effect.skills }.joinToString(", ") { it.name }
+            "$names  $quantity"
+        }
+        effect.stock -> "${itemName(effect.target).orEmpty()}  $quantity"
+        effect.type == 6 -> itemName(effect.target).orEmpty()
+        effect.type == 8 -> stringResource(Res.string.desk_seconds, effect.min)
+        effect.type == 9 -> effect.text
+        effect.type == 16 -> effect.soundName ?: effect.text
+        else -> ""
+    }
+    Row(
+        Modifier.padding(top = AppDimens.space8),
+        horizontalArrangement = Arrangement.spacedBy(AppDimens.space8),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        EffectSymbol(effect.type)
+        if (effect.type == 9) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.subtitle2)
+                ClickableTextWithUrl(detail, style = MaterialTheme.typography.body2)
+            }
+        } else Text("$title  $detail")
+    }
+    if (effect.type == 7) {
+        val sum = effect.rewards.filterNot { it.fixed }.sumOf { it.weight.toLong() }
+        for (reward in effect.rewards) {
+            val chance = if (reward.fixed) "100%" else if (sum <= 0) "—"
+                else java.text.NumberFormat.getPercentInstance().apply { maximumFractionDigits = 2 }
+                    .format(reward.weight.toDouble() / sum)
+            Text("${itemName(reward.id) ?: stringResource(Res.string.growthx_missing)} × ${reward.amount}   $chance")
+        }
+    }
+}
+
+@Composable
+private fun ListEditor(
+    lists: List<ShopCategory>,
+    busy: Boolean,
+    onSave: (ShopCategory?, String, Boolean, Boolean) -> Unit,
+) {
+    var selected by remember { mutableStateOf<ShopCategory?>(null) }
+    val list = selected
+    val hiddenLabel = stringResource(Res.string.shopx_hidden)
+    val inventoryLabel = stringResource(Res.string.shopx_inventory_hidden)
+    AppCard {
+        Text(stringResource(Res.string.shopx_manage))
+        NamePicker(lists.mapNotNull { c ->
+            c.id?.let {
+                PickerOption(it, listOfNotNull(c.name, hiddenLabel.takeIf { c.hidden },
+                    inventoryLabel.takeIf { c.inventoryHidden }).joinToString(" / "))
+            }
+        }, list?.id, { id -> selected = lists.firstOrNull { it.id == id } }, allowClear = false)
+        if (list != null) {
+            DeskTextButton({ selected = null }) { Text(stringResource(Res.string.category_add)) }
+        }
+    }
+    var name by remember(list) { mutableStateOf(list?.name.orEmpty()) }
+    var hidden by remember(list) { mutableStateOf(list?.hidden ?: false) }
+    var inventory by remember(list) { mutableStateOf(list?.inventoryHidden ?: false) }
+    AppCard {
+        Text(list?.name ?: stringResource(Res.string.category_add), style = MaterialTheme.typography.subtitle1)
+        Field(Res.string.category_name, name) { name = it }
+        if (list != null && list.id != -1L) {
+            Toggle(Res.string.shopx_hidden, hidden) { hidden = it }
+            Toggle(Res.string.shopx_inventory_hidden, inventory) { inventory = it }
+        }
+    }
+    DeskButton(
+        { onSave(list, name, hidden, inventory) },
+        enabled = !busy && name.isNotBlank() &&
+            (list == null || name != list.name || hidden != list.hidden || inventory != list.inventoryHidden)
+    ) { Text(stringResource(if (list == null) Res.string.category_add else Res.string.shopx_save)) }
 }

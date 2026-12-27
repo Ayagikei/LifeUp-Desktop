@@ -1,0 +1,10 @@
+<resources>
+    <string name="desktop_link_open">Open</string>
+    <string name="desktop_link_copy">Copy link</string>
+    <string name="desktop_link_failed">Couldn’t open the link</string>
+    <string name="desktop_link_unsupported">This link can only be copied</string>
+    <string name="desktop_link_browser">Open this address in your browser?</string>
+    <string name="desktop_link_app">Open the %1$s link in an external app?</string>
+    <string name="desktop_link_handler">Check that an app is installed to handle this link, or copy it to open elsewhere.</string>
+    <string name="desktop_link_copy_failed">Clipboard unavailable. Select the address below and copy it manually.</string>
+</resources>

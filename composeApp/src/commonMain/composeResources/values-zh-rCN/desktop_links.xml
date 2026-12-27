@@ -1,0 +1,10 @@
+<resources>
+    <string name="desktop_link_open">打开</string>
+    <string name="desktop_link_copy">复制链接</string>
+    <string name="desktop_link_failed">无法打开链接</string>
+    <string name="desktop_link_unsupported">此链接仅支持复制</string>
+    <string name="desktop_link_browser">要在浏览器中打开这个网址吗？</string>
+    <string name="desktop_link_app">要使用外部应用打开 %1$s 链接吗？</string>
+    <string name="desktop_link_handler">请检查是否安装了能打开此链接的应用，或复制链接到其他地方打开。</string>
+    <string name="desktop_link_copy_failed">剪贴板不可用，请选中下方地址并手动复制。</string>
+</resources>

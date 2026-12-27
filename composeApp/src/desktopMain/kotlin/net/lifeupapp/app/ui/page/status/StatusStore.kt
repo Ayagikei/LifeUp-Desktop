@@ -1,80 +1,69 @@
 package net.lifeupapp.app.ui.page.status
 
-import datasource.ApiServiceImpl
-import datasource.data.Skill
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import logger
-import net.lifeupapp.app.base.launchSafely
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.*
+import net.lifeupapp.app.datasource.ApiServiceImpl
+import net.lifeupapp.app.datasource.data.Skill
+import net.lifeupapp.app.datasource.data.SkillGroup
 import net.lifeupapp.app.ui.AppStoreImpl
-import java.util.logging.Level
 
-internal class StatusStore(
-    private val coroutineScope: CoroutineScope,
-    private val globalStore: AppStoreImpl
-) {
-
-    private val apiService = ApiServiceImpl
-
-    val state =
-        MutableStateFlow(StatusState(0, skills = emptyList(), coin = globalStore.coinValue ?: 0))
-
-    data class StatusState(
-        val state: Int,
-        val skills: List<Skill> = emptyList(),
-        val coin: Long
-    )
-
-    init {
-        fetchSkills()
-    }
-
-    fun onRefresh() {
-        fetchSkills()
-    }
-
-    private inline fun setState(update: StatusState.() -> StatusState) {
-        state.value = state.value.update()
-    }
-
-    data class RequestResult(
+internal class StatusStore(scope: CoroutineScope, global: AppStoreImpl) :
+    GrowthStore<StatusStore.State>(scope, global, reloadsWallet = true) {
+    data class State(
         val skills: List<Skill>,
-        val coin: Long
-    )
+        val coin: Long?,
+        val settings: Map<String, String>,
+        val groups: List<SkillGroup>,
+        val error: String?,
+    ) {
+        val savings get() = settings["atm_balance"]?.toLongOrNull()
+    }
 
-    private fun fetchSkills() {
-        coroutineScope.launchSafely(Dispatchers.IO) {
-            while (globalStore.isReadyToCall.not()) {
-                delay(1000L)
-            }
-            runCatching {
-                val skills = async {
-                    apiService.getSkills()
-                }
-                val coin = async {
-                    apiService.getCoin()
-                }
-                RequestResult(skills.await(), coin.await().getOrThrow())
-            }.onSuccess { it ->
-                val skills = it.skills
-                val coin = it.coin
-                setState {
-                    copy(skills = skills.map {
-                        it.copy(
-                            icon = if (it.icon.isBlank()) "" else {
-                                apiService.getIconUrl(it.icon)
-                            }
-                        )
-                    }, coin = coin)
-                }
-            }.onFailure {
-                logger.log(Level.SEVERE, it.stackTraceToString())
-                delay(2000L)
-                fetchSkills()
+    init { reload() }
+
+    override suspend fun load(): State = coroutineScope {
+        val wallet = global.refreshWallet()
+        val groups = async { request { ApiServiceImpl.getSkillGroups() } }
+        val settings = async {
+            request {
+                ApiServiceImpl.callApiWithResult("shop_settings", listOf("query" to "true")).rawData
+                    .mapNotNull { (key, value) -> (value as? JsonPrimitive)?.contentOrNull?.let { key to it } }.toMap()
             }
         }
+        val skills = global.skillDirectory.request(refresh = true).await().getOrThrow()
+        State(skills, wallet.await().getOrNull(), settings.await().getOrNull().orEmpty(),
+            groups.await().getOrNull().orEmpty().sortedBy { it.order },
+            listOf(wallet.await(), settings.await(), groups.await()).firstNotNullOfOrNull { it.exceptionOrNull()?.message })
     }
+}
+
+internal fun validSetting(key: String, value: String) = when (key) {
+    "line_of_credit" -> value.toLongOrNull()?.let { it in 0L..999999L } == true
+    "atm_balance" -> value.toLongOrNull()?.let { it >= 0 } == true
+    "atm_interest", "credit_interest", "discount_rate_for_returning" ->
+        value.toFloatOrNull()?.let { it.isFinite() && it >= 0 } == true
+    else -> false
+}
+
+internal fun adjustmentParams(type: String, number: String, reason: String, target: Long?): List<Pair<String, String>>? {
+    val quantity = number.toLongOrNull() ?: return null
+    if (quantity <= 0 || reason.isBlank()) return null
+    if (type !in setOf("coin", "item", "exp")) return null
+    if (type != "coin" && ((target ?: 0) <= 0 || quantity > Int.MAX_VALUE)) return null
+    return buildList {
+        add("type" to type)
+        add("number" to quantity.toString())
+        add("content" to reason.trim())
+        add("silent" to "true")
+        if (type == "exp") add("skills" to target.toString())
+        if (type == "item") add("item_id" to target.toString())
+    }
+}
+
+internal fun levelProgress(current: Int, remaining: Int): Float {
+    val earned = current.coerceAtLeast(0).toFloat()
+    if (remaining <= 0) return 1f
+    return earned / (earned + remaining)
 }

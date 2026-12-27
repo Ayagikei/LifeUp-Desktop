@@ -1,19 +1,10 @@
-package ui.view
+package net.lifeupapp.app.ui.view
 
 import androidx.compose.desktop.ui.tooling.preview.Preview
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
@@ -41,14 +32,14 @@ fun previewFakeDialog() {
 fun fakeDialog(dialogStatus: DialogStatus) {
     val interactionSource = remember { MutableInteractionSource() }
     Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colors.onSurface.copy(alpha = 0.24f))
             .clickable(interactionSource = interactionSource, indication = null) {
 
             }, contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier.fillMaxWidth(0.55f).wrapContentSize()
-                .background(Color.White, shape = RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colors.surface, shape = RoundedCornerShape(16.dp))
         ) {
             Column(
                 Modifier.wrapContentSize().padding(16.dp),

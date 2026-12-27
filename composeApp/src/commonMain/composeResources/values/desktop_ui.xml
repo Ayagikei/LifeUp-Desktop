@@ -1,0 +1,33 @@
+<resources>
+    <string name="desk_ui_expand">Expand sidebar</string>
+    <string name="desk_ui_collapse">Collapse sidebar</string>
+    <string name="desk_ui_today">Due today</string>
+    <string name="desk_ui_overdue">Overdue</string>
+    <string name="desk_ui_nodue">No deadline</string>
+    <string name="desk_ui_more">List actions</string>
+    <string name="desk_ui_search_tasks">Tasks, tags, attributes or items</string>
+    <string name="desk_ui_all_tasks">All</string>
+    <string name="desk_ui_clear">Clear search</string>
+    <string name="desk_ui_now">Today</string>
+    <string name="desk_ui_late">Overdue</string>
+    <string name="desk_ui_tomorrow">Tomorrow</string>
+    <string name="desk_ui_done">Mark %1$s complete</string>
+    <string name="desk_ui_change">Select list</string>
+    <string name="desk_ui_open">Open %1$s</string>
+    <string name="desk_ui_back">Clear filters</string>
+    <string name="desk_ui_check">All caught up</string>
+    <string name="desk_ui_subtask">Show subtasks</string>
+    <string name="desk_ui_hide_sub">Hide subtasks</string>
+    <string name="desk_ui_lookup">Search</string>
+    <string name="desk_ui_count">%1$d tasks</string>
+    <string name="desk_ui_no_phone">Connect phone</string>
+    <string name="desk_ui_tags">Tags</string>
+    <string name="desk_ui_edit_tag">Edit %1$s</string>
+    <string name="desk_ui_list">List</string>
+    <string name="desk_ui_history">Search loaded history</string>
+    <string name="desk_ui_pick">Choose</string>
+    <string name="desk_ui_options">Options</string>
+    <string name="desk_ui_due">Deadline</string>
+    <string name="desk_ui_reward">Rewards</string>
+    <string name="desk_ui_untitled">New task</string>
+</resources>

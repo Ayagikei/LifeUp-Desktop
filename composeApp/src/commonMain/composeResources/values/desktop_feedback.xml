@@ -1,0 +1,8 @@
+<resources>
+    <string name="desk_ui_local">LifeUp Desktop (local build)</string>
+    <string name="desk_ui_desktop_version">LifeUp Desktop %1$s</string>
+    <string name="desk_ui_find_template">Search template names, tasks or notes</string>
+    <string name="desk_ui_find_skill">Search skills or descriptions</string>
+    <string name="desk_ui_new_template">Create a template to reuse the same task and notes.</string>
+    <string name="desk_ui_dismiss">Dismiss message</string>
+</resources>

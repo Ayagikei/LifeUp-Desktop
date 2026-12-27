@@ -1,144 +1,180 @@
 package net.lifeupapp.app.ui.page.list.add
 
-import datasource.ApiService
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
-import logger
-import net.lifeupapp.app.ui.AppStoreImpl
-import net.lifeupapp.app.ui.Strings
-import java.util.logging.Level
+import net.lifeupapp.app.ui.component.rewardItems
+import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.datasource.data.Task
+import org.jetbrains.compose.resources.StringResource
+import java.time.Instant
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 
-internal class AddTasksStore(
-    private val coroutineScope: CoroutineScope,
-    private val globalStore: AppStoreImpl,
-    defaultCategoryId: Long
+internal fun Long.realDate() = takeIf { it > 0 && it != Long.MAX_VALUE }
+
+internal fun localDateTime(value: Long, zone: ZoneId = ZoneId.systemDefault()) =
+    Instant.ofEpochMilli(value).atZone(zone).toLocalDateTime()
+
+internal fun pickerDate(value: Long, zone: ZoneId = ZoneId.systemDefault()) =
+    localDateTime(value, zone).toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+internal fun selectedTime(utcDay: Long, time: LocalTime, zone: ZoneId = ZoneId.systemDefault()): Long? {
+    val local = localDateTime(utcDay, ZoneOffset.UTC).toLocalDate().atTime(time)
+    val instant = local.atZone(zone)
+    return instant.takeIf { it.toLocalDateTime() == local }?.toInstant()?.toEpochMilli()
+}
+
+internal fun formatTime(value: Long) =
+    localDateTime(value).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+
+internal data class ItemAmount(val id: Long, val amount: String = "1")
+
+internal data class TaskDraft(
+    val category: Long? = null,
+    val name: String = "",
+    val notes: String = "",
+    val words: String = "",
+    val frequency: Int = 0,
+    val days: Set<Int> = emptySet(),
+    val deadline: Long? = null,
+    val start: Long? = null,
+    val reminder: Long? = null,
+    val skills: Set<Long> = emptySet(),
+    val exp: String = "0",
+    val coins: String = "0",
+    val max: String = "",
+    val rewards: List<ItemAmount> = emptyList(),
+    val importance: Int? = null,
+    val difficulty: Int? = null,
+    val type: Int = 0,
+    val target: String = "",
+    val scaleItems: Boolean = false,
+    val proportional: Boolean = false,
+    val templateAutoCoins: Boolean = false,
+    val cycles: String = "",
+    val end: Long? = null,
+    val freezeAtEnd: Boolean = false,
+    val picture: String = "",
+    val localPicture: Boolean = false,
+    val opacity: Float = 1f,
+    val outline: Boolean = false,
+    val lightNotes: Boolean = false,
 ) {
+    val canEnd get() = frequency !in listOf(0, -1, -3)
+    val hasEnd get() = canEnd && (end != null || cycles.isNotEmpty())
 
-    init {
-        logger.log(Level.INFO, "default category id: $defaultCategoryId")
+    fun rewardIssue(old: TaskDraft?): StringResource? {
+        val min = coins.toIntOrNull()
+        val upper = if (max.isEmpty()) min else max.toIntOrNull()
+        return when {
+            (coins != old?.coins || max != old.max) &&
+                (min == null || upper == null || min < 0 || upper < min) -> Res.string.taskx_coin_error
+            exp != old?.exp && (exp.toIntOrNull() ?: -1) < 0 -> Res.string.taskx_exp_error
+            rewards != old?.rewards && rewards.any { (it.amount.toIntOrNull() ?: 0) !in 1..999999999 } ->
+                Res.string.taskx_item_error
+            else -> null
+        }
     }
 
-    var state = MutableStateFlow(AddTaskState(defaultCategoryId, ""))
-        private set
+    fun issue(old: TaskDraft?): StringResource? {
+        val invalidReward = rewardIssue(old)
+        return when {
+            (picture.isEmpty() && !old?.picture.isNullOrEmpty()) ||
+                (picture.isNotEmpty() && (picture.any { it.isWhitespace() || it.isISOControl() } ||
+                    picture.toHttpUrlOrNull() == null)) -> Res.string.desk_bad_url
+            name.isBlank() -> Res.string.taskx_need_name
+            invalidReward != null -> invalidReward
+            (start != old?.start || deadline != old?.deadline) &&
+                deadline != null && start != null && deadline < start -> Res.string.taskx_date_error
+            type in listOf(1, 4) && (target.toIntOrNull() ?: 0) <= 0 -> Res.string.taskx_target_error
+            canEnd && cycles.isNotEmpty() && (cycles.toIntOrNull() ?: 0) <= 0 -> Res.string.taskx_cycles_error
+            else -> null
+        }
+    }
 
-    private val apiService = ApiService.instance
-
-    private val addSuccessEvent = Channel<Unit>()
-    val addSuccessEventFlow = addSuccessEvent.receiveAsFlow()
-
-    private val addFailedEvent = Channel<String>()
-    val addFailedEventFlow = addFailedEvent.receiveAsFlow()
-
-    @Serializable
-    data class AddTaskState(
-        val categoryId: Long,
-        val todo: String,
-        val notes: String = "",
-        val exp: Int = 0,
-        val coinMin: Long = 0L,
-        val coinMax: Long = 0L,
-        val skills: List<Long> = emptyList(),
-        val frequency: Int = 0,
-        val itemId: Long = 0L,
-        val itemAmount: Int = 0,
-        val remoteBackgroundURL: String = ""
-        // deadline: Long, we need to impl a date time picker first
-    )
-
-    fun onSkillSelected(id: Long, selected: Boolean) {
-        updateState {
-            if (selected) {
-                if (skills.size < 3) {
-                    copy(skills = skills + id)
-                } else {
-                    this
-                }
-            } else {
-                copy(skills = skills - id)
+    // Omitted fields retain the Android value, including settings absent in older Cloud responses.
+    fun params(old: TaskDraft? = null): List<Pair<String, String>> = buildList {
+        fun field(key: String, value: Any?, previous: Any?) {
+            if (value != null && value != previous) add(key to value.toString())
+        }
+        field("todo", name, old?.name)
+        field("notes", notes, old?.notes)
+        field("words", words, old?.words)
+        if (picture.isNotEmpty() || localPicture) {
+            if (picture.isNotEmpty()) field("background_url", picture, old?.picture)
+            field("background_alpha", opacity, old?.opacity)
+            field("enable_outline", outline, old?.outline)
+            field("use_light_remark_text_color", lightNotes, old?.lightNotes)
+        }
+        field("category", category, old?.category)
+        field("importance", importance, old?.importance)
+        field("difficulty", difficulty, old?.difficulty)
+        field("frequency", frequency, old?.frequency)
+        if (frequency == 1 && days != old?.days.orEmpty()) {
+            add("weekdays" to days.sorted().joinToString(",").ifEmpty { "none" })
+        }
+        if (old == null || deadline != old.deadline) {
+            if (deadline == null) add("no_deadline" to "true") else add("deadline" to deadline.toString())
+        }
+        field("start_time", start, old?.start)
+        field("remind_time", reminder, old?.reminder)
+        field("exp", exp, old?.exp)
+        if (coins != old?.coins || max != old.max) {
+            add("coin" to coins)
+            add("coin_var" to (max.ifEmpty { coins }.toInt() - coins.toInt()).toString())
+        }
+        if (skills != old?.skills.orEmpty()) {
+            if (skills.isEmpty()) add("skills" to "")
+            skills.forEach { add("skills" to it.toString()) }
+        }
+        if (rewards != old?.rewards.orEmpty()) {
+            add("items" to rewards.joinToString(",", "[", "]") {
+                """{"item_id":${it.id},"amount":${it.amount.toInt()}}"""
+            })
+        }
+        if (type != old?.type && type != 0) add("task_type" to type.toString())
+        if (type == 1) {
+            field("target_times", target, old?.target)
+            if (old == null) {
+                if (scaleItems) add("is_affect_shop_reward" to "true")
+                if (proportional) add("enable_proportional_settlement" to "true")
             }
         }
-    }
-
-    fun onInputCoin(coin: String) {
-        updateState {
-            copy(coinMin = coin.toLongOrNull() ?: 0L)
-        }
-    }
-
-    fun onInputCoinVar(max: String) {
-        updateState {
-            copy(coinMax = max.toLongOrNull() ?: 0L)
-        }
-    }
-
-    fun onFrequencyChanged(frequency: Int) {
-        updateState {
-            copy(frequency = frequency)
-        }
-    }
-
-    fun onRemoteBackgroundUrlChanged(url: String) {
-        updateState {
-            copy(remoteBackgroundURL = url)
-        }
-    }
-
-    fun updateState(block: AddTaskState.() -> AddTaskState) {
-        state.value = state.value.block()
-    }
-
-    fun onItemSelected(id: Long?) {
-        updateState {
-            copy(itemId = id ?: 0L)
-        }
-    }
-
-    fun onItemAmountChanged(amount: Int) {
-        updateState {
-            copy(itemAmount = amount)
-        }
-    }
-
-    fun onCategorySelected(id: Long) {
-        updateState {
-            copy(categoryId = id)
-        }
-    }
-
-    fun onSkillExpChanged(exp: Int) {
-        updateState {
-            copy(exp = exp)
-        }
-    }
-
-    fun onSubmitClicked() {
-        coroutineScope.launch {
-            val state = state.value
-            val todo = state.todo
-            val notes = state.notes
-            val coin = state.coinMin
-            val coinVar = (state.coinMax - state.coinMin).takeIf { it > 0 } ?: 0
-            val exp = state.exp
-            val skills = state.skills.joinToString("&skills=")
-            val categoryId = state.categoryId
-            val itemAmount = state.itemAmount
-            val itemId = state.itemId
-            val remoteBackgroundURL = state.remoteBackgroundURL
-
-            val apiText =
-                "lifeup://api/add_task?todo=$todo&notes=$notes&coin=$coin&coin_var=$coinVar&exp=$exp&skills=$skills&category=$categoryId&item_amount=$itemAmount&item_id=$itemId&remote_background_url=$remoteBackgroundURL&frequency=${state.frequency}"
-
-            try {
-                apiService.rawCall(apiText)
-                addSuccessEvent.send(Unit)
-            } catch (e: Exception) {
-                e.printStackTrace()
-                addFailedEvent.send(Strings.getAddTasksFailed())
-            }
+        if (type == 4) field("expected_focus_minutes", target, old?.target)
+        if (canEnd && (cycles != old?.cycles.orEmpty() || end != old?.end || freezeAtEnd != (old?.freezeAtEnd == true))) {
+            if (end != null) add("repeat_end_date" to end.toString())
+            else add("repeat_target_times" to cycles.ifEmpty { "0" })
+            if (hasEnd) add("repeat_end_behavior" to if (freezeAtEnd) "1" else "0")
         }
     }
 }
+
+internal fun Task.draft() = TaskDraft(
+    name = name,
+    picture = background?.url?.takeIf { it.toHttpUrlOrNull() != null }.orEmpty(),
+    localPicture = background != null && background.url.toHttpUrlOrNull() == null,
+    opacity = background?.alpha ?: 1f,
+    outline = background?.enableOutline ?: false,
+    lightNotes = background?.useLightRemarkTextColor ?: false,
+    notes = notes,
+    words = words,
+    frequency = schemeFrequency ?: frequency,
+    category = categoryId.takeIf { it >= 0 },
+    days = weekdays.split(",").mapNotNull { it.toIntOrNull() }.toSet(),
+    deadline = deadline.realDate(),
+    reminder = remindTime.realDate(),
+    start = startTime.realDate(),
+    skills = skillIds.toSet(),
+    coins = coin.toString(),
+    max = if (coinVariable == 0L) "" else (coin + coinVariable).toString(),
+    exp = exp.toString(),
+    rewards = rewardItems().map { ItemAmount(it.itemId, it.itemCount.toString()) },
+    importance = importance,
+    difficulty = difficulty,
+    type = if (countProgress == null) 0 else 1,
+    target = countProgress?.targetCount?.toString().orEmpty(),
+    cycles = repeatEndCondition?.targetCycleCount?.toString().orEmpty(),
+    end = repeatEndCondition?.endDateMillis?.realDate(),
+    freezeAtEnd = repeatEndCondition?.behavior.equals("freeze", ignoreCase = true),
+)

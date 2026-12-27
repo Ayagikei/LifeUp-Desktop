@@ -16,4 +16,8 @@ sealed class Screen(val route: String) {
     data object Empty : Screen("empty")
 
     data object Save : Screen("save")
+    data object History : Screen("history")
+    data object Synthesis : Screen("synthesis")
+    data object Pomodoro : Screen("pomodoro")
+    data object Templates : Screen("templates")
 }

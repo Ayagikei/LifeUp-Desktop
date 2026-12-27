@@ -1,211 +1,188 @@
 package net.lifeupapp.app.ui.page.list
 
-import datasource.ApiServiceImpl
-import datasource.data.TaskCategory
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import net.lifeupapp.app.ui.component.*
+import net.lifeupapp.app.ui.theme.LocalAppPalette
+import androidx.compose.material.Text
+import androidx.compose.runtime.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import logger
-import net.lifeupapp.app.base.launchSafely
+import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.datasource.ApiServiceImpl
+import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.AppStoreImpl
-import java.util.logging.Level
-import java.util.logging.Logger
+import net.lifeupapp.app.ui.view.PageState
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 
-internal class TaskStore(
-    private val coroutineScope: CoroutineScope,
-    private val globalStore: AppStoreImpl
-) {
+internal suspend fun taskRequest(api: String, params: List<Pair<String, String>>) =
+    ApiServiceImpl.callApiWithResult(api, params)
 
-    init {
-        fetchCategories()
+internal suspend fun <T> taskResult(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
+}
+
+internal class TaskAction(private val scope: CoroutineScope, private val refreshWallet: () -> Unit = {}) {
+    var busy by mutableStateOf(false)
+        private set
+    var success by mutableStateOf<StringResource?>(null)
+        private set
+    var failure by mutableStateOf<String?>(null)
+        private set
+
+    fun clear() {
+        success = null
+        failure = null
     }
 
-    private val completeSuccessEvent = Channel<Unit>()
-    val completeSuccessEventFlow = completeSuccessEvent.receiveAsFlow()
-
-    private fun fetchCategories() {
-        coroutineScope.launchSafely(Dispatchers.IO) {
-            while (globalStore.isReadyToCall.not()) {
-                delay(1000L)
-            }
-            runCatching {
-                ApiServiceImpl.getTaskCategories()
-            }.onSuccess {
-                it.onSuccess {
-                    if (state.value.currentCategoryId == null || state.value.currentCategoryId !in (it?.map { it.id }
-                            ?: emptyList())) {
-                        setState {
-                            copy(categories = it?.filter {
-                                it.isNormalList() && it.isNotArchived()
-                            }?.sortedBy { it.order } ?: emptyList(),
-                                currentCategoryId = it?.firstOrNull()?.id)
-                        }
+    fun submit(api: String, params: List<Pair<String, String>>, message: StringResource, done: () -> Unit) {
+        if (busy) return
+        clear()
+        busy = true
+        scope.launch {
+            try {
+                taskResult { taskRequest(api, params) }
+                    .onFailure { failure = it.message.orEmpty() }
+                    .onSuccess {
+                        success = if (api == "complete" && (it.rawData["operation"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "give_up")
+                            Res.string.desk_gave_up else message
+                        if (api in setOf("complete", "give_up", "subtask_operation", "history_operation")) refreshWallet()
+                        done()
                     }
-                    fetchTasks()
-                }
-            }.onFailure {
-                logger.log(Level.SEVERE, it.stackTraceToString())
-                delay(2000L)
+            } finally {
+                busy = false
             }
         }
     }
+}
 
-    private fun fetchTasks() {
-        coroutineScope.launch {
-            withContext(Dispatchers.IO) {
-                val currentCategoryId = state.value.currentCategoryId ?: return@withContext
-                runCatching {
-                    ApiServiceImpl.getTasks(currentCategoryId)
-                }.onSuccess {
-                    it.onSuccess {
-                        val tasks = it?.filterNot {
-                            // drop the not started tasks
-                            it.startTime >= System.currentTimeMillis()
-                        }?.map { TodoItem(it.id ?: 0L, it.nameExtended, it, false, it) }
-                            ?: emptyList()
-                        setState {
-                            copy(items = tasks)
-                        }
-                    }
-                }.onFailure {
-                    logger.log(Level.SEVERE, it.stackTraceToString())
-                    delay(2000L)
-                }
+@Composable
+internal fun TaskNotice(action: TaskAction) {
+    val colors = LocalAppPalette.current
+    val failure = action.failure
+    val label = when {
+        action.busy -> stringResource(Res.string.taskx_saving)
+        failure != null -> stringResource(Res.string.taskx_failed, failure)
+        else -> action.success?.let { stringResource(it) } ?: return
+    }
+    val color = when {
+        action.busy -> colors.accentInk
+        failure != null -> colors.error
+        else -> colors.success
+    }
+    Surface(Modifier.fillMaxWidth(), color = color.copy(.08f), contentColor = color) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (action.busy) CircularProgressIndicator(Modifier.size(16.dp), color = color, strokeWidth = 2.dp)
+            else Glyph(if (failure != null) Mark.Info else Mark.Check)
+            Text(label, Modifier.weight(1f).padding(vertical = 5.dp), style = MaterialTheme.typography.body2, maxLines = 4)
+            if (!action.busy) DeskIconButton(action::clear) {
+                Glyph(Mark.Close, stringResource(Res.string.desk_ui_dismiss))
             }
         }
     }
+}
 
-    val state = MutableStateFlow<TaskState>(initialState())
+internal fun Task.matchesQuery(query: String): Boolean =
+    name.contains(query, true) || nameExtended.contains(query, true) ||
+        notes.contains(query, true) || subTasks.any { it.todo.contains(query, true) }
 
-    fun onItemClicked(id: Long) {
-        setState { copy(editingItemId = id) }
-    }
+// Android uses zero for its editable default list and negative IDs for aggregate views.
+internal fun TaskCategory.canHoldTasks() = id != null && id >= 0 && type == 0
 
-    fun onItemDoneChanged(id: Long, isDone: Boolean) {
-        setState {
-            updateItem(id = id) {
-                it.copy(isDone = isDone)
-            }
-        }
-        if (isDone) {
-            coroutineScope.launch {
-                runCatching {
-                    ApiServiceImpl.completeTask(id)
-                }.onSuccess {
-                    completeSuccessEvent.send(Unit)
-                    delay(500)
-                    fetchTasks()
-                }.onFailure {
-                    Logger.getLogger("ApiServiceImpl").log(Level.SEVERE, it.stackTraceToString())
-                    onItemDoneChanged(id, false)
-                }
-            }
-        }
-    }
+internal enum class TaskView(val key: Long, val label: StringResource, val path: String?) {
+    ALL(-1, Res.string.taskx_all, null),
+    DAY(-2, Res.string.taskx_day, "daily"),
+    WEEK(-3, Res.string.taskx_week, "weekly"),
+    MONTH(-4, Res.string.taskx_month, "monthly");
 
-    fun onItemDeleteClicked(id: Long) {
-        setState { copy(items = items.filterNot { it.id == id }) }
-    }
+    suspend fun load(): List<Task> = if (path == null) ApiServiceImpl.getAllTasks()
+        else ApiServiceImpl.read("/smart_lists/$path/tasks?withSubTasks=true")
+}
 
-    fun onAddItemClicked() {
-//        setState {
-//            val newItem =
-//                TodoItem(
-//                    id = items.maxOfOrNull(TodoItem::id)?.plus(1L) ?: 1L,
-//                    text = inputText,
-//                )
-//
-//            copy(items = items + newItem, inputText = "")
-//        }
-    }
-
-    fun onInputTextChanged(text: String) {
-        setState { copy(inputText = text) }
-    }
-
-    fun onEditorCloseClicked() {
-        setState { copy(editingItemId = null) }
-    }
-
-    fun onEditorTextChanged(text: String) {
-        setState {
-            updateItem(id = requireNotNull(editingItemId)) { it.copy(text = text) }
-        }
-    }
-
-    fun onEditorDoneChanged(isDone: Boolean) {
-        setState {
-            updateItem(id = requireNotNull(editingItemId)) { it.copy(isDone = isDone) }
-        }
-    }
-
-    private fun TaskState.updateItem(id: Long, transformer: (TodoItem) -> TodoItem): TaskState =
-        copy(items = items.updateItem(id = id, transformer = transformer))
-
-    private fun List<TodoItem>.updateItem(
-        id: Long,
-        transformer: (TodoItem) -> TodoItem
-    ): List<TodoItem> =
-        map { item -> if (item.id == id) transformer(item) else item }
-
-    private fun initialState(): TaskState =
-        TaskState(
-            items = emptyList()
-        )
-
-    private inline fun setState(update: TaskState.() -> TaskState) {
-        state.value = state.value.update()
-    }
-
-    fun onCategoryClicked(id: Long) {
-        setState {
-            copy(categoryExpanded = false, currentCategoryId = id, items = emptyList())
-        }
-        fetchTasks()
-    }
-
-    fun onCategoryExpended() {
-        setState {
-            copy(categoryExpanded = true)
-        }
-    }
-
-    fun onCategoryDismissed() {
-        setState {
-            copy(categoryExpanded = false)
-        }
-    }
-
-    fun onRefresh() {
-        fetchCategories()
-    }
-
-    fun showAddWindow() {
-        setState {
-            copy(showAddWindow = true)
-        }
-    }
-
-    fun hideAddWindow() {
-        setState {
-            copy(showAddWindow = false)
-        }
-    }
-
-
+internal class TaskStore(private val scope: CoroutineScope, private val globalStore: AppStoreImpl) {
     data class TaskState(
         val categories: List<TaskCategory> = emptyList(),
+        val archivedCategories: List<TaskCategory> = emptyList(),
         val currentCategoryId: Long? = null,
-        val categoryExpanded: Boolean = false,
         val items: List<TodoItem> = emptyList(),
-        val inputText: String = "",
-        val editingItemId: Long? = null,
-        val snackbarText: String? = null,
-        val showAddWindow: Boolean = false,
+        val editing: TodoItem? = null,
+        val pageState: PageState = PageState.Loading,
+        val loading: Boolean = false,
     )
+
+    val state = MutableStateFlow(TaskState())
+    val action = TaskAction(scope, globalStore::refreshRewards)
+    private var refresh: Job? = null
+
+    init { onRefresh() }
+
+    fun onRefresh(category: Long? = state.value.currentCategoryId, reloadLists: Boolean = true) {
+        refresh?.cancel()
+        val previous = state.value
+        state.value = previous.copy(loading = true, currentCategoryId = category,
+            pageState = if (category != previous.currentCategoryId) PageState.Loading else previous.pageState)
+        refresh = scope.launch {
+            while (!globalStore.isReadyToCall) delay(500)
+            taskResult {
+                val all = if (reloadLists) {
+                    ApiServiceImpl.getTaskCategories().dataOrThrow().filter { it.canHoldTasks() }.sortedBy { it.order }
+                } else previous.categories + previous.archivedCategories
+                val (visible, archived) = all.partition { it.isNotArchived() }
+                val view = TaskView.entries.find { it.key == (category ?: TaskView.ALL.key) }
+                val id = view?.key ?: category?.takeIf { id -> visible.any { it.id == id } } ?: visible.firstOrNull()?.id
+                val records = view?.load() ?: id?.let { ApiServiceImpl.getTasks(it).dataOrThrow() }.orEmpty()
+                val tasks = records.mapNotNull { task ->
+                    task.id?.let { TodoItem(it, task.nameExtended.ifBlank { task.name }, task, task.status == 1, task) }
+                }
+                ensureActive()
+                state.value.copy(
+                    categories = visible,
+                    archivedCategories = archived,
+                    currentCategoryId = id,
+                    items = tasks,
+                    editing = state.value.editing?.let { active -> tasks.find { it.id == active.id } },
+                    loading = false,
+                    pageState = if (tasks.isEmpty()) PageState.Empty else PageState.Content
+                )
+            }.onSuccess { state.value = it }
+                .onFailure { state.value = state.value.copy(loading = false, pageState = PageState.Error(it.message.orEmpty())) }
+        }
+    }
+
+    fun open(item: TodoItem?) {
+        action.clear()
+        state.value = state.value.copy(editing = item)
+    }
+
+    fun complete(item: TodoItem) {
+        val progress = item.task.countProgress
+        val params = mutableListOf("id" to item.id.toString(), "ui" to "false")
+        if (progress != null) {
+            params += "count" to "1"
+            params += "count_set_type" to "relative"
+        }
+        action.submit("complete", params, Res.string.taskx_recorded) { onRefresh(reloadLists = false) }
+    }
+
+    fun category(name: String?, id: Long?, hidden: Boolean?, done: () -> Unit) {
+        val params = buildList {
+            add("type" to "tasks")
+            id?.let { add("edit_id" to it.toString()) }
+            name?.let { add("name" to it) }
+            hidden?.let { add("hidden" to it.toString()) }
+        }
+        action.submit("category", params, Res.string.taskx_saved) {
+            done()
+            onRefresh(if (hidden == false) id else state.value.currentCategoryId)
+        }
+    }
 }

@@ -1,48 +1,62 @@
-package ui.page.achievement
+package net.lifeupapp.app.ui.page.achievement
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.VerticalScrollbar
-import androidx.compose.foundation.clickable
+import net.lifeupapp.app.ui.theme.LocalAppPalette
+import net.lifeupapp.app.ui.component.DeskButton
+import net.lifeupapp.app.ui.component.DeskTextButton
+import net.lifeupapp.app.ui.component.DeskIconButton
+import androidx.compose.foundation.background
+import net.lifeupapp.app.ui.component.Glyph
+import net.lifeupapp.app.ui.component.Mark
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.Icon
+import androidx.compose.material.LinearProgressIndicator
+import androidx.compose.material.MaterialTheme
+import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import datasource.data.Achievement
-import datasource.data.AchievementCategory
-import lifeupdesktop.composeapp.generated.resources.Res
-import lifeupdesktop.composeapp.generated.resources.ic_badge_v2_circle
-import logger
-import net.lifeupapp.app.ui.text.Localization.dateTimeFormatterWithNewLine
+import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.datasource.data.Achievement
+import net.lifeupapp.app.datasource.data.AchievementCategory
+import net.lifeupapp.app.ui.component.AppCard
+import net.lifeupapp.app.ui.component.AppList
+import net.lifeupapp.app.ui.component.CategoryMenuTitle
+import net.lifeupapp.app.ui.component.CategoryOption
+import net.lifeupapp.app.ui.component.PageSearch
+import net.lifeupapp.app.ui.component.MetaChip
+import net.lifeupapp.app.ui.component.RewardStrip
+import net.lifeupapp.app.ui.component.RewardCatalog
+import net.lifeupapp.app.ui.component.rewards
+import net.lifeupapp.app.ui.component.PageScaffold
+import net.lifeupapp.app.ui.text.Localization.dateTimeFormatter
 import net.lifeupapp.app.ui.text.StringText
-import net.lifeupapp.app.ui.theme.subTitle3
+import net.lifeupapp.app.ui.theme.AppDimens
+import net.lifeupapp.app.ui.theme.cardBorder
+import net.lifeupapp.app.ui.theme.success
 import net.lifeupapp.app.ui.theme.unimportantText
-import ui.page.config.Spacer4dpH
-import ui.page.list.MARGIN_SCROLLBAR
-import ui.page.list.rememberScrollbarAdapter
-import ui.view.AsyncImage
-import ui.view.loadImageBitmap
-import utils.getColorBetween
-import java.util.logging.Level
+import net.lifeupapp.app.ui.view.AsyncImage
+import net.lifeupapp.app.ui.view.PageState
+import net.lifeupapp.app.ui.view.loadImageBitmap
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun AchievementContent(
+    catalog: RewardCatalog,
     modifier: Modifier = Modifier,
     categoryExpanded: Boolean,
     items: List<Achievement>,
@@ -52,216 +66,133 @@ internal fun AchievementContent(
     onCategoryClicked: (Long) -> Unit,
     onCategoryExpended: () -> Unit,
     onCategoryDismissed: () -> Unit,
-    onRefreshClick: () -> Unit
+    onRefreshClick: () -> Unit,
+    onAddClicked: () -> Unit,
+    onAddCategoryClicked: () -> Unit,
+    pageState: PageState
 ) {
-
-    Column(modifier) {
-        TopAppBar(title = {
-            Row(
-                modifier = Modifier.clickable(
-                    onClick =
-                        onCategoryExpended
-                )
-            ) {
-                if (selectedCategory == null) {
-                    Text(text = StringText.module_achievements)
-                    Icon(Icons.Default.ArrowDropDown, "")
-                } else {
-                    Text(text = selectedCategory.name)
-                    Icon(Icons.Default.ArrowDropDown, "")
-                }
-            }
-            DropdownMenu(
+    var searchQuery by remember { mutableStateOf("") }
+    val visible = remember(items, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) items else items.filter { it.name.contains(q, ignoreCase = true) || it.desc.contains(q, ignoreCase = true) }
+    }
+    PageScaffold(
+        modifier = modifier,
+        title = {
+            CategoryMenuTitle(
+                selectedId = selectedCategory?.id,
+                label = selectedCategory?.name ?: StringText.module_achievements,
                 expanded = categoryExpanded,
-                onDismissRequest = onCategoryDismissed,
-                modifier = Modifier.wrapContentSize()
-            ) {
-                categories.forEachIndexed { index, s ->
-                    DropdownMenuItem(onClick = {
-                        onCategoryClicked(s.id ?: return@DropdownMenuItem)
-                    }) {
-                        Text(text = s.name)
+                options = categories.mapNotNull { c -> c.id?.let { CategoryOption(it, c.name) } },
+                onExpand = onCategoryExpended,
+                onDismiss = onCategoryDismissed,
+                onSelect = onCategoryClicked
+            )
+        },
+        actions = {
+            DeskButton(onAddClicked, enabled = selectedCategory?.type == AchievementCategory.AchievementType.USER.type) {
+                Icon(Icons.Default.Add, null, Modifier.size(AppDimens.iconSm))
+                Spacer(Modifier.width(AppDimens.space4))
+                Text(stringResource(Res.string.achievement_add))
+            }
+            DeskTextButton(onAddCategoryClicked) { Text(stringResource(Res.string.growthx_lists)) }
+            DeskIconButton(onRefreshClick) { Icon(Icons.Default.Refresh, stringResource(Res.string.growthx_refresh)) }
+        },
+        pageState = pageState,
+        emptyText = stringResource(Res.string.empty_achievements)
+    ) {
+        Column {
+            PageSearch(searchQuery, { searchQuery = it })
+            AppList {
+                if (items.any { it.isNormalAchievement() }) item { AchievementSummary(items) }
+                if (visible.isEmpty()) item { Text(stringResource(if (items.isEmpty()) Res.string.empty_achievements else Res.string.growthx_no_match)) }
+                items(visible) { item ->
+                    if (item.isNormalAchievement()) {
+                        AppCard(onClick = { item.id?.takeIf { it > 0 }?.let(onItemClicked) }) {
+                            AchievementRow(item, catalog)
+                        }
+                    } else {
+                        Text(item.name, style = MaterialTheme.typography.subtitle1, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
-        }, backgroundColor = MaterialTheme.colors.primarySurface, elevation = 0.dp, actions = {
-            IconButton(onRefreshClick) {
-                Icon(Icons.Default.Refresh, "Refresh")
-            }
-        })
-
-
-        Box(Modifier.weight(1F)) {
-            ListContent(
-                items = items,
-                onItemClicked = onItemClicked
-            )
         }
     }
 }
 
-
 @Composable
-private fun ListContent(
-    items: List<Achievement>,
-    onItemClicked: (id: Long) -> Unit
-) {
-    Box {
-        val listState = rememberLazyListState()
-
-        LazyColumn(state = listState) {
-            items(items) { item ->
-                if (item.isNormalAchievement()) {
-                    Item(
-                        item = item,
-                        onClicked = { onItemClicked(item.id ?: 0L) },
-                    )
-                } else {
-                    Subcategory(item = item)
+private fun AchievementSummary(items: List<Achievement>) {
+    val achievements = remember(items) { items.filter { it.isNormalAchievement() } }
+    val unlocked = achievements.count { it.status == 1 || it.status == 2 }
+    val pending = achievements.count { it.status == 1 }
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+                    Text(stringResource(Res.string.focusui_unlocked), Modifier.weight(1f), style = MaterialTheme.typography.subtitle2)
+                    Text("$unlocked / ${achievements.size}", style = MaterialTheme.typography.h6)
                 }
-
-                Divider()
+                LinearProgressIndicator(unlocked.toFloat() / achievements.size,
+                    Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                    backgroundColor = MaterialTheme.colors.cardBorder)
             }
+            if (pending > 0) MetaChip(stringResource(Res.string.focusui_pending, pending))
         }
-
-        VerticalScrollbar(
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-            adapter = rememberScrollbarAdapter(scrollState = listState)
-        )
     }
 }
 
 @Composable
-private fun Item(
-    item: Achievement,
-    onClicked: () -> Unit
-) {
-    Row(
-        modifier = Modifier.clickable(onClick = onClicked).requiredSizeIn(minHeight = 56.dp)
-            .padding(vertical = 8.dp, horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Spacer(modifier = Modifier.width(8.dp))
-
-
-        logger.log(Level.INFO, "item.icon: ${item.iconUri}")
-        AsyncImage(
-            condition = item.iconUri.isNotBlank(),
-            load = {
-                loadImageBitmap(item.iconUri)
-            },
-            painterFor = {
-                remember { BitmapPainter(it) }
-            },
-            contentDescription = "skill icon",
-            modifier = Modifier.size(40.dp),
-            onError = {
-                Image(
-                    painter = org.jetbrains.compose.resources.painterResource(Res.drawable.ic_badge_v2_circle),
-                    contentDescription = "skill icon",
-                    modifier = Modifier.size(40.dp)
-                )
-            }
-        )
-
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        Column(Modifier.weight(1F).align(Alignment.CenterVertically)) {
-            Text(
-                text = AnnotatedString(item.name),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.subTitle3
+private fun AchievementRow(item: Achievement, catalog: RewardCatalog) {
+    val tone = when (item.status) {
+        1 -> LocalAppPalette.current.accentInk
+        2 -> MaterialTheme.colors.success
+        else -> MaterialTheme.colors.unimportantText
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
+        key(item.iconUri) {
+            AsyncImage(
+                condition = item.iconUri.isNotBlank(),
+                load = { loadImageBitmap(item.iconUri) },
+                painterFor = { remember { BitmapPainter(it) } },
+                contentDescription = item.name,
+                modifier = Modifier.size(48.dp),
+                onError = {
+                    val palette = LocalAppPalette.current
+                    val symbol = if (item.status == 1) Mark.Gift else Mark.Trophy
+                    val color = if (item.status == 2) palette.coin else tone
+                    Box(Modifier.size(48.dp).background(color.copy(alpha = .11f), CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        Glyph(symbol, modifier = Modifier.size(25.dp), tint = color)
+                    }
+                }
             )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.space4)) {
+            Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.subtitle1, fontWeight = FontWeight.SemiBold)
             if (item.desc.isNotBlank()) {
-                Spacer4dpH()
-                Text(
-                    text = AnnotatedString(item.desc),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.caption,
-                    color = MaterialTheme.colors.unimportantText
-                )
+                Text(item.desc, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.body2, color = MaterialTheme.colors.unimportantText)
+            }
+            RewardStrip(item.rewards(), catalog, Modifier.padding(vertical = 3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+                Text(stringResource(when (item.status) {
+                    1 -> Res.string.desk_earned
+                    2 -> Res.string.desk_claimed
+                    else -> Res.string.growthx_locked
+                }), style = MaterialTheme.typography.caption, color = tone)
+                if (item.unlockedTime != null && item.unlockedTime != 0L) {
+                    Text(dateTimeFormatter.format(item.unlockedTime),
+                        style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText)
+                }
             }
         }
-
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                "${item.progress}%",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(
-                    getColorBetween(
-                        (item.progress / 100.0).toFloat(),
-                        MaterialTheme.colors.unimportantText.toArgb(),
-                        MaterialTheme.colors.primary.toArgb()
-                    )
-                )
-            )
-            if (item.unlockedTime != null && item.unlockedTime != 0L) {
-                Spacer4dpH()
-                Text(
-                    dateTimeFormatterWithNewLine.format(item.unlockedTime),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colors.unimportantText,
-                    textAlign = TextAlign.End
-                )
-            }
+        Column(Modifier.width(92.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+            Text("${item.progress}%", style = MaterialTheme.typography.subtitle1, fontWeight = FontWeight.SemiBold, color = tone)
+            LinearProgressIndicator((item.progress / 100f).coerceIn(0f, 1f),
+                Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                color = if (item.status == 2) MaterialTheme.colors.success else LocalAppPalette.current.accentInk,
+                backgroundColor = MaterialTheme.colors.cardBorder)
         }
-
-
-
-        Spacer(modifier = Modifier.width(MARGIN_SCROLLBAR))
-    }
-}
-
-
-@Composable
-private fun Subcategory(
-    item: Achievement,
-) {
-    Row(
-        modifier = Modifier.requiredSizeIn(minHeight = 56.dp)
-            .padding(vertical = 8.dp, horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Spacer(modifier = Modifier.width(8.dp))
-
-//        logger.log(Level.INFO, "item.icon: ${item.iconUri}")
-//        AsyncImage(
-//            condition = item.iconUri.isNotBlank(),
-//            load = {
-//                loadImageBitmap(item.iconUri)
-//            },
-//            painterFor = {
-//                remember { BitmapPainter(it) }
-//            },
-//            contentDescription = "skill icon",
-//            modifier = Modifier.size(40.dp),
-//            onError = {
-//                Image(
-//                    painter = painterResource("icons/xml/ic_pic_loading_cir.xml"),
-//                    contentDescription = "skill icon",
-//                    modifier = Modifier.size(40.dp)
-//                )
-//            }
-//        )
-//
-
-        Column(Modifier.weight(1F).align(Alignment.CenterVertically)) {
-            Text(
-                text = AnnotatedString(item.name),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.h6
-            )
-        }
-
-        Spacer(modifier = Modifier.width(MARGIN_SCROLLBAR))
     }
 }

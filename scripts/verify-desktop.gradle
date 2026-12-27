@@ -1,0 +1,12 @@
+// Run with ./gradlew -I scripts/verify-desktop.gradle :composeApp:verifyDesktop
+// Uses the existing test compilation and the app's classpath. No phone is required.
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':composeApp')
+    def tests = app.kotlin.targets.desktop.compilations.test
+    app.tasks.register('verifyDesktop', JavaExec) {
+        group = 'verification'
+        dependsOn tests.compileTaskProvider, app.tasks.named('desktopProcessResources')
+        mainClass.set('net.lifeupapp.app.DesktopChecksKt')
+        classpath = tests.output.allOutputs + tests.runtimeDependencyFiles
+    }
+}

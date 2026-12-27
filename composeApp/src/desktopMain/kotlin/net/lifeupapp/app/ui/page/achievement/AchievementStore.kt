@@ -1,133 +1,80 @@
-package ui.page.achievement
+package net.lifeupapp.app.ui.page.achievement
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import datasource.ApiServiceImpl
-import datasource.data.Achievement
-import datasource.data.AchievementCategory
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import logger
-import net.lifeupapp.app.base.launchSafely
+import kotlinx.serialization.json.*
+import net.lifeupapp.app.datasource.ApiServiceImpl
+import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.AppStoreImpl
-import java.util.logging.Level
+import net.lifeupapp.app.ui.page.status.GrowthStore
+import net.lifeupapp.app.ui.page.status.ItemLine
 
-internal class AchievementStore(
-    private val coroutineScope: CoroutineScope,
-    private val globalStore: AppStoreImpl
-) {
-
-    private val apiService = ApiServiceImpl
-    var state: AchievementState by mutableStateOf(
-        AchievementState(
-            0,
-            achievements = emptyList(),
-            categories = emptyList()
-        )
-    )
-        private set
-
-    data class AchievementState(
-        val state: Int,
+internal class AchievementStore(scope: CoroutineScope, global: AppStoreImpl) :
+    GrowthStore<AchievementStore.State>(scope, global) {
+    data class State(
         val categories: List<AchievementCategory>,
-        val achievements: List<Achievement> = emptyList(),
-        val currentCategoryId: Long? = null,
-        val categoryExpanded: Boolean = false,
-        val editingItem: Achievement? = null
+        val current: AchievementCategory?,
+        val achievements: List<Achievement>,
     )
 
-    init {
-        fetchCategories()
+    private var category: Long? = null
+
+    init { reload() }
+
+    fun select(id: Long) {
+        category = id
+        reload()
     }
 
-    fun onRefresh() {
-        fetchCategories()
-    }
-
-    fun onItemClicked(id: Long) {
-        setState {
-            copy(editingItem = achievements.find { it.id == id })
-        }
-    }
-
-    fun onExitItemDetails() {
-        setState {
-            copy(editingItem = null)
-        }
-    }
-
-    fun onCategoryClicked(id: Long) {
-        setState {
-            copy(categoryExpanded = false, currentCategoryId = id, achievements = emptyList())
-        }
-        fetchAchievement(id)
-    }
-
-    fun onCategoryExpended() {
-        setState {
-            copy(categoryExpanded = true)
-        }
-    }
-
-    fun onCategoryDismissed() {
-        setState {
-            copy(categoryExpanded = false)
-        }
-    }
-
-    private inline fun setState(update: AchievementState.() -> AchievementState) {
-        state = state.update()
-    }
-
-
-    private fun fetchCategories() {
-        coroutineScope.launchSafely(Dispatchers.IO) {
-            while (globalStore.isReadyToCall.not()) {
-                delay(1000L)
-            }
-            runCatching {
-                apiService.getAchievementCategories()
-            }.onSuccess { it ->
-                val categories =
-                    it.filter { it.type != AchievementCategory.AchievementType.SYSTEM.type }
-                if (state.currentCategoryId == null || state.currentCategoryId !in it.map { it.id }) {
-                    setState {
-                        copy(
-                            categories = categories,
-                            currentCategoryId = categories
-                                .firstOrNull()?.id
-                        )
-                    }
-                }
-                fetchAchievement(state.currentCategoryId ?: return@launchSafely)
-            }.onFailure {
-                logger.log(Level.SEVERE, it.stackTraceToString())
-                delay(2000L)
-                fetchCategories()
-            }
-        }
-    }
-
-    // FIXME: hare may be exist a concurrent problem
-    private fun fetchAchievement(categoryId: Long) {
-        coroutineScope.launchSafely(Dispatchers.IO) {
-            runCatching {
-                apiService.getAchievement(categoryId)
-            }.onSuccess { it ->
-                setState {
-                    copy(achievements = it.map {
-                        it.copy(
-                            iconUri = apiService.getIconUrl(it.iconUri)
-                        )
-                    })
-                }
-            }.onFailure {
-                logger.log(Level.SEVERE, it.stackTraceToString())
-                delay(2000L)
-                fetchCategories()
-            }
-        }
+    override suspend fun load(): State {
+        val categories = ApiServiceImpl.getAchievementCategories()
+            .filter { it.id != null }
+            .sortedBy { it.type }
+        val current = categories.find { it.id == category } ?: categories.firstOrNull()
+        val items = current?.id?.let { ApiServiceImpl.getAchievement(it) }.orEmpty()
+        return State(categories, current, items.map {
+            if (it.iconUri.isBlank()) it else it.copy(iconUri = ApiServiceImpl.getIconUrl(it.iconUri))
+        })
     }
 }
+
+internal enum class Relation { TASK, ITEM, SKILL, NONE }
+
+internal data class ConditionRow(val type: Int = 0, val related: Long? = null, val target: String = "1") {
+    val relation get() = when (type) {
+        0, 1, 9, 18, 500, 509, 510, 517, 523 -> Relation.TASK
+        10, 11, 12, 15, 16, 17, in 504..508, 521, 522 -> Relation.ITEM
+        13, 501 -> Relation.SKILL
+        else -> Relation.NONE
+    }
+    // Android divides by the target for repeat conditions using ACCUMULATE.
+    val zeroAccumulateTarget get() = type in 500..515 && target.toIntOrNull() == 0
+    val validTarget get() = target.toIntOrNull() != null && !zeroAccumulateTarget
+    val valid get() = type in conditionLabels && validTarget &&
+        (relation == Relation.NONE || (related ?: 0) > 0)
+}
+
+// null preserves the phone's existing selection, which the list API does not expose.
+internal fun achievementSkillParams(exp: Int, selection: Set<Long>?): List<Pair<String, String>>? {
+    if (exp <= 0 || selection == null) return emptyList()
+    if (selection.isEmpty()) return null
+    return selection.map { "skills" to it.toString() }
+}
+
+internal fun AchievementCondition.toRow() = ConditionRow(type, relatedId.takeIf { it > 0 }, target.toString())
+
+internal fun List<ConditionRow>.conditionJson() = buildJsonArray {
+    for (row in this@conditionJson) {
+        require(row.valid)
+        addJsonObject {
+            put("type", row.type)
+            put("target", row.target.toInt())
+            if (row.relation != Relation.NONE) put("related_id", requireNotNull(row.related))
+        }
+    }
+}.toString()
+
+internal fun Achievement.rewardLines(): List<ItemLine> =
+    items?.takeIf { it.isNotEmpty() }?.map { ItemLine(it.itemId, it.itemCount.toString()) }
+        ?: itemId?.takeIf { it > 0 }?.let {
+            listOf(ItemLine(it, (itemAmount ?: 1).toString()))
+        }.orEmpty()

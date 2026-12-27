@@ -1,0 +1,4 @@
+<resources>
+    <string name="marketui_shortage">Owned %1$d, need %2$d more</string>
+    <string name="marketui_disabled">Unavailable</string>
+</resources>

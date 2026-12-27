@@ -1,0 +1,6 @@
+<resources>
+    <string name="shop_review_available">Maximum crafts: %1$d</string>
+    <string name="shop_review_cost">Each craft consumes %1$d. Total needed: %2$s.</string>
+    <string name="shop_review_missing">You need %1$s more.</string>
+    <string name="shop_review_changed">The effects changed on your phone. Review the updated effects before using this item.</string>
+</resources>

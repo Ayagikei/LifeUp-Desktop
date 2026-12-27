@@ -1,0 +1,14 @@
+<resources>
+    <string name="desk_pair_title">Pair by QR code</string>
+    <string name="desk_pair_help">Start LifeUp Cloud 4.0.0 or later on your phone. Scan this code in Cloud and allow the phone to share its connection details.</string>
+    <string name="desk_pair_info">Only the phone address and port are filled in. If a token is enabled, enter it on this computer.</string>
+    <string name="desk_pair_none">No local IPv4 address found. Connect to Wi-Fi or Ethernet, or enter the phone address manually.</string>
+    <string name="desk_pair_wait">Waiting for approval on your phone. Expires in %1$d s.</string>
+    <string name="desk_pair_expired">This code has expired.</string>
+    <string name="desk_pair_retry">Generate new code</string>
+    <string name="desk_pair_error">Could not receive the phone connection. Check your network or enter the phone address manually.</string>
+    <string name="desk_pair_local">Computer address</string>
+    <string name="desk_pair_found">Received %1$s. Review the address and connect.</string>
+    <string name="desk_pair_search">Looking for phones on this network…</string>
+    <string name="desk_pair_reopen">Search again</string>
+</resources>

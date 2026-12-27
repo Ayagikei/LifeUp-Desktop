@@ -2,6 +2,9 @@ package net.lifeupapp.app.ui.page.feelings.add
 
 import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,12 +32,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.rememberDialogState
-import kotlinx.coroutines.launch
 import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.ui.page.list.rememberScrollbarAdapter
+import net.lifeupapp.app.ui.component.*
+import net.lifeupapp.app.datasource.ApiServiceImpl
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import net.lifeupapp.app.ui.view.AsyncImage
+import net.lifeupapp.app.ui.view.loadImageBitmap
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import ui.page.list.rememberScrollbarAdapter
-import ui.view.AsyncImage
-import ui.view.loadImageBitmap
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -44,24 +52,35 @@ import java.util.*
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FeelingsInputDialog(
     onCloseRequest: () -> Unit,
-    onSubmit: (content: String, timestamp: Long, attachments: List<String>) -> Unit
+    onSubmit: (String, Long, List<String>, List<File>, Int?, Long?) -> Unit,
+    initialContent: String = "",
+    initialTimeMillis: Long? = null,
+    initialAttachments: List<String> = emptyList(),
+    saving: Boolean,
+    failed: Boolean
 ) {
-    val dialogState = rememberDialogState(width = 800.dp, height = 700.dp)
-    var content by remember { mutableStateOf("") }
+    val dialogState = rememberDialogState(width = 680.dp, height = 720.dp)
+    var link by remember { mutableStateOf<Int?>(if (initialTimeMillis == null) 2 else null) }
+    var target by remember { mutableStateOf<Long?>(null) }
+    var existing by remember { mutableStateOf(initialAttachments) }
+    var content by remember { mutableStateOf(initialContent) }
     var selectedImagePaths by remember { mutableStateOf(listOf<String>()) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
-    val coroutineScope = rememberCoroutineScope()
+    val imageChooserTitle = stringResource(Res.string.feelings_input_select_images)
     val scrollState = rememberScrollState()
-    val maxImages = 9
+    val title = stringResource(if (initialTimeMillis == null) Res.string.feelings_input_dialog_title else Res.string.desk_editing)
 
-    val currentDate = remember { Calendar.getInstance() }
+    val currentDate = remember {
+        Calendar.getInstance().apply { initialTimeMillis?.let { timeInMillis = it } }
+    }
     val datePickerState =
-        rememberDatePickerState(initialSelectedDateMillis = currentDate.timeInMillis)
+        rememberDatePickerState(initialSelectedDateMillis = currentDate.toInstant().atZone(ZoneId.systemDefault())
+            .toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
     val timePickerState = rememberTimePickerState(
         initialHour = currentDate.get(Calendar.HOUR_OF_DAY),
         initialMinute = currentDate.get(Calendar.MINUTE),
@@ -70,15 +89,16 @@ fun FeelingsInputDialog(
 
     DialogWindow(
         onCloseRequest = onCloseRequest,
+        enabled = !saving,
+        onPreviewKeyEvent = { saving },
         state = dialogState,
-        title = stringResource(Res.string.feelings_input_dialog_title),
+        title = title,
         resizable = true
     ) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
-                    .padding(16.dp)
-                    .verticalScroll(scrollState)
+                    .padding(24.dp)
             ) {
                 // Title bar with submit button
                 Row(
@@ -86,179 +106,173 @@ fun FeelingsInputDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(stringResource(Res.string.feelings_input_dialog_title), style = MaterialTheme.typography.h6)
-                    Button(
+                    Text(title, style = MaterialTheme.typography.h6)
+                    DeskButton(
+                        enabled = !saving && (content.isNotBlank() || existing.isNotEmpty() || selectedImagePaths.isNotEmpty()) &&
+                            (link == null || link == 2 || target != null),
                         onClick = {
-                            if (content.isNotBlank()) {
-                                coroutineScope.launch {
-                                    val timestamp =
-                                        combineDateTime(datePickerState, timePickerState)
-                                    onSubmit(content, timestamp, selectedImagePaths)
-                                    onCloseRequest()
+                            val time = combineDateTime(datePickerState, timePickerState)
+                            val timestamp = initialTimeMillis?.takeIf { it / 60000 == time / 60000 } ?: time
+                            onSubmit(content, timestamp, existing, selectedImagePaths.map(::File), link, target)
+                        }
+                    ) {
+                        Text(stringResource(if (saving) Res.string.desk_writing else Res.string.desk_apply))
+                    }
+                }
+                if (failed) Text(stringResource(Res.string.desk_error), color = MaterialTheme.colors.error)
+                Spacer(Modifier.height(12.dp))
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState)) {
+                    // Content input
+                    DeskField(
+                        value = content,
+                        enabled = !saving,
+                        onValueChange = { content = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = MaterialTheme.typography.body1,
+                        minLines = 6, maxLines = 12,
+                        label = { Text(stringResource(Res.string.feelings_input_content_label)) },
+                        placeholder = { Text(stringResource(Res.string.feelings_input_content_placeholder)) }
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    TagEditor(content, { content = it })
+                    Spacer(Modifier.height(12.dp))
+                    Text(stringResource(Res.string.utilityui_related), style = MaterialTheme.typography.subtitle2)
+                    Spacer(Modifier.height(6.dp))
+                    FeelingLink(initialTimeMillis != null, link, target, { link = it; target = null }, { target = it })
+                    Spacer(Modifier.height(12.dp))
+                    // Date and Time selection
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DeskOutline(enabled = !saving, onClick = { showDatePicker = true }) {
+                            Icon(
+                                Icons.Default.DateRange,
+                                contentDescription = stringResource(Res.string.feelings_input_select_date)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                stringResource(
+                                    Res.string.feelings_input_date_format,
+                                    getSelectedDateString(datePickerState)
+                                )
+                            )
+                        }
+                        DeskOutline(enabled = !saving, onClick = { showTimePicker = true }) {
+                            Text(
+                                stringResource(
+                                    Res.string.feelings_input_time_format,
+                                    getSelectedTimeString(timePickerState)
+                                )
+                            )
+                        }
+                    }
+
+                    if (showDatePicker) {
+                        DatePickerDialog(
+                            onDismissRequest = { showDatePicker = false },
+                            confirmButton = {
+                                DeskTextButton(onClick = { showDatePicker = false }) {
+                                    Text(stringResource(Res.string.feelings_input_ok))
+                                }
+                            }
+                        ) {
+                            DatePicker(state = datePickerState)
+                        }
+                    }
+
+                    if (showTimePicker) {
+                        TimePickerDialog(
+                            onDismiss = { showTimePicker = false },
+                            onConfirm = { showTimePicker = false }
+                        ) {
+                            TimePicker(state = timePickerState)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    DeskOutline(enabled = !saving, onClick = {
+                        val paths = showImageFileChooser(imageChooserTitle)
+                        selectedImagePaths = (selectedImagePaths + paths).distinct()
+                    }) {
+                        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                        Text(stringResource(Res.string.desk_photos))
+                    }
+                    if (existing.isNotEmpty()) {
+                        LazyRow {
+                            itemsIndexed(existing) { index, uri ->
+                                key(uri) {
+                                    Box(Modifier.padding(4.dp)) {
+                                        AsyncImage(true, { loadImageBitmap(ApiServiceImpl.getIconUrl(uri)) },
+                                            { BitmapPainter(it) }, stringResource(Res.string.feelings_input_attachment_desc, index + 1),
+                                            Modifier.size(108.dp).clip(MaterialTheme.shapes.small), contentScale = ContentScale.Crop,
+                                            onError = { Spacer(Modifier.size(108.dp)) })
+                                        DeskIconButton(enabled = !saving, onClick = { existing = existing.filterIndexed { i, _ -> i != index } },
+                                            modifier = Modifier.align(Alignment.TopEnd).background(MaterialTheme.colors.surface, CircleShape)) {
+                                            Icon(Icons.Default.Delete, stringResource(Res.string.feelings_input_delete_image))
+                                        }
+                                    }
                                 }
                             }
                         }
-                    ) {
-                        Text(stringResource(Res.string.feelings_input_dialog_submit))
                     }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Content input
-                TextField(
-                    value = content,
-                    onValueChange = { content = it },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 200.dp),
-                    label = { Text(stringResource(Res.string.feelings_input_content_label)) },
-                    placeholder = { Text(stringResource(Res.string.feelings_input_content_placeholder)) }
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Date and Time selection
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    OutlinedButton(onClick = { showDatePicker = true }) {
-                        Icon(
-                            Icons.Default.DateRange,
-                            contentDescription = stringResource(Res.string.feelings_input_select_date)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                    // Image preview
+                    if (selectedImagePaths.isNotEmpty()) {
                         Text(
-                            stringResource(
-                                Res.string.feelings_input_date_format,
-                                getSelectedDateString(datePickerState)
-                            )
+                            stringResource(Res.string.feelings_input_selected_images),
+                            style = MaterialTheme.typography.subtitle1
                         )
-                    }
-                    OutlinedButton(onClick = { showTimePicker = true }) {
-                        Icon(
-                            Icons.Default.DateRange,
-                            contentDescription = stringResource(Res.string.feelings_input_select_time)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            stringResource(
-                                Res.string.feelings_input_time_format,
-                                getSelectedTimeString(timePickerState)
-                            )
-                        )
-                    }
-                }
-
-                if (showDatePicker) {
-                    DatePickerDialog(
-                        onDismissRequest = { showDatePicker = false },
-                        confirmButton = {
-                            TextButton(onClick = { showDatePicker = false }) {
-                                Text(stringResource(Res.string.feelings_input_ok))
-                            }
-                        }
-                    ) {
-                        DatePicker(state = datePickerState)
-                    }
-                }
-
-                if (showTimePicker) {
-                    TimePickerDialog(
-                        onDismiss = { showTimePicker = false },
-                        onConfirm = { showTimePicker = false }
-                    ) {
-                        TimePicker(state = timePickerState)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Image attachment button
-                if (selectedImagePaths.size < maxImages) {
-                    OutlinedButton(
-                        onClick = {
-                            coroutineScope.launch {
-                                val paths =
-                                    showImageFileChooser(org.jetbrains.compose.resources.getString(Res.string.feelings_input_select_images))
-                                if (paths.isNotEmpty()) {
-                                    val newPaths = (selectedImagePaths + paths).take(maxImages)
-                                    selectedImagePaths = newPaths
-                                }
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = stringResource(Res.string.feelings_input_add_image)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(Res.string.feelings_input_add_image, selectedImagePaths.size, maxImages))
-                    }
-                } else {
-                    Text(
-                        stringResource(Res.string.feelings_input_max_images, maxImages),
-                        style = MaterialTheme.typography.caption,
-                        modifier = Modifier.align(Alignment.End)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Image preview
-                if (selectedImagePaths.isNotEmpty()) {
-                    Text(
-                        stringResource(Res.string.feelings_input_selected_images),
-                        style = MaterialTheme.typography.subtitle1
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    val listState = rememberLazyListState()
-                    LazyRow(state = listState) {
-                        itemsIndexed(selectedImagePaths, key = { index, path ->
-                            path
-                        }) { index, path ->
-                            Box(modifier = Modifier.padding(end = 8.dp)) {
-                                AsyncImage(
-                                    condition = File(path).exists(),
-                                    load = { loadImageBitmap(File(path)) },
-                                    painterFor = {
-                                        remember(path) { BitmapPainter(it) }
-                                    },
-                                    contentDescription = stringResource(
-                                        Res.string.feelings_input_attachment_desc,
-                                        index
-                                    ),
-                                    modifier = Modifier.size(156.dp),
-                                    contentScale = ContentScale.Crop,
-                                    onError = {
-                                        Image(
-                                            painter = org.jetbrains.compose.resources.painterResource(
-                                                Res.drawable.ic_pic_loading_cir
-                                            ),
-                                            contentDescription = "skill icon",
-                                            modifier = Modifier.size(40.dp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val listState = rememberLazyListState()
+                        LazyRow(state = listState) {
+                            itemsIndexed(selectedImagePaths, key = { index, path ->
+                                path
+                            }) { index, path ->
+                                Box(modifier = Modifier.padding(end = 8.dp)) {
+                                    AsyncImage(
+                                        condition = true,
+                                        load = { loadImageBitmap(File(path)) },
+                                        painterFor = {
+                                            remember(path) { BitmapPainter(it) }
+                                        },
+                                        contentDescription = stringResource(
+                                            Res.string.feelings_input_attachment_desc,
+                                            index + 1
+                                        ),
+                                        modifier = Modifier.size(156.dp).clip(MaterialTheme.shapes.small),
+                                        contentScale = ContentScale.Crop,
+                                        onError = {
+                                            Image(
+                                                painter = painterResource(
+                                                    Res.drawable.ic_pic_loading_cir
+                                                ),
+                                                contentDescription = stringResource(Res.string.feelings_input_attachment_desc, index + 1),
+                                                modifier = Modifier.size(40.dp)
+                                            )
+                                        }
+                                    )
+                                    DeskIconButton(
+                                        enabled = !saving,
+                                        onClick = {
+                                            selectedImagePaths = selectedImagePaths - path
+                                        },
+                                        modifier = Modifier.align(Alignment.TopEnd).background(MaterialTheme.colors.surface, CircleShape)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = stringResource(Res.string.feelings_input_delete_image),
+                                            tint = MaterialTheme.colors.error
                                         )
                                     }
-                                )
-                                IconButton(
-                                    onClick = {
-                                        selectedImagePaths = selectedImagePaths - path
-                                    },
-                                    modifier = Modifier.align(Alignment.TopEnd)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = stringResource(Res.string.feelings_input_delete_image),
-                                        tint = androidx.compose.ui.graphics.Color.Red
-                                    )
                                 }
                             }
                         }
+                        HorizontalScrollbar(
+                            modifier = Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(),
+                            adapter = rememberScrollbarAdapter(scrollState = listState)
+                        )
                     }
-                    HorizontalScrollbar(
-                        modifier = Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(),
-                        adapter = rememberScrollbarAdapter(scrollState = listState)
-                    )
                 }
             }
         }
@@ -292,12 +306,12 @@ fun TimePickerDialog(
         title = { Text(stringResource(Res.string.feelings_input_select_time)) },
         text = { content() },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            DeskTextButton(onClick = onConfirm) {
                 Text(stringResource(Res.string.feelings_input_ok))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            DeskTextButton(onClick = onDismiss) {
                 Text(stringResource(Res.string.feelings_input_cancel))
             }
         }
@@ -307,8 +321,8 @@ fun TimePickerDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 fun getSelectedDateString(state: DatePickerState): String {
     return state.selectedDateMillis?.let { millis ->
-        val date = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
-        "${date.month.name.lowercase().capitalize()} ${date.dayOfMonth}, ${date.year}"
+        val date = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+        date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
     } ?: "Not set"
 }
 
@@ -320,8 +334,52 @@ fun getSelectedTimeString(state: TimePickerState): String {
 @OptIn(ExperimentalMaterial3Api::class)
 fun combineDateTime(dateState: DatePickerState, timeState: TimePickerState): Long {
     val date = dateState.selectedDateMillis?.let {
-        Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+        Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
     } ?: LocalDate.now()
     val time = LocalTime.of(timeState.hour, timeState.minute)
     return date.atTime(time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+}
+
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FeelingLink(
+    editing: Boolean, link: Int?, target: Long?, changeLink: (Int?) -> Unit, select: (Long?) -> Unit
+) {
+    val choices = buildList {
+        if (editing) add(null to Res.string.desk_keep)
+        add(2 to Res.string.feelings_relate_none)
+        add(0 to Res.string.feelings_relate_task)
+        add(1 to Res.string.feelings_relate_achievement)
+        add(3 to Res.string.feelings_relate_item)
+    }
+    SegmentedChoice(choices.map { stringResource(it.second) }, choices.indexOfFirst { it.first == link }, { index ->
+        val next = choices[index].first
+        if (next != link) changeLink(next)
+    })
+    if (link == null || link == 2) return
+    Spacer(Modifier.height(8.dp))
+    var options by remember(link) { mutableStateOf<List<PickerOption>?>(null) }
+    var error by remember(link) { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(link, attempt) {
+        error = false
+        try {
+            options = when (link) {
+                0 -> ApiServiceImpl.getAllTasks().mapNotNull { t -> t.id?.let { PickerOption(it, t.name) } }
+                1 -> ApiServiceImpl.getAllAchievements().filter { it.isNormalAchievement() }
+                    .mapNotNull { a -> a.id?.let { PickerOption(it, a.name) } }
+                else -> ApiServiceImpl.getAllItems().mapNotNull { i -> i.id?.let { PickerOption(it, i.name) } }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            error = true
+        }
+    }
+    when {
+        error -> DeskTextButton(onClick = { attempt++ }) { Text(stringResource(Res.string.desk_retry)) }
+        options == null -> LinearProgressIndicator()
+        else -> NamePicker(options.orEmpty(), target, select)
+    }
 }

@@ -1,10 +1,8 @@
-package datasource
+package net.lifeupapp.app.datasource
 
-import datasource.data.*
 import kotlinx.serialization.json.JsonElement
 import net.lifeupapp.app.datasource.constants.ItemPurchaseResult
-import net.lifeupapp.app.datasource.data.Feelings
-import net.lifeupapp.app.datasource.data.ShopItem
+import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.datasource.net.HttpResponse
 import java.io.File
 
@@ -15,15 +13,13 @@ interface ApiService {
             get() = ApiServiceImpl
     }
 
-    suspend fun getAppInfo(): List<Task>
-
     // TODO: throw http error
     suspend fun getTasks(categoryId: Long): HttpResponse<List<Task>>
 
     // TODO: throw http error
     suspend fun getTaskCategories(): HttpResponse<List<TaskCategory>>
 
-    suspend fun completeTask(id: Long)
+    suspend fun completeTask(id: Long, count: Int? = null, countSetType: String? = null)
 
     suspend fun getCoin(): Result<Long>
 
@@ -35,7 +31,7 @@ interface ApiService {
 
     suspend fun getAchievement(categoryId: Long): List<Achievement>
 
-    suspend fun getShopItemCategories(): List<ShopCategory>
+    suspend fun getShopItemCategories(includeHidden: Boolean = false): List<ShopCategory>
 
     suspend fun getShopItems(categoryId: Long): List<ShopItem>
 
@@ -64,4 +60,11 @@ interface ApiService {
     suspend fun exportDataToDir(withMedia: Boolean): String
 
     suspend fun importData(file: File)
+
+    suspend fun getHistory(offset: Int = 0, limit: Int = 50): List<Task>
+    suspend fun getSynthesis(): List<Synthesis>
+    suspend fun getSynthesisCategories(includeHidden: Boolean = false): List<SynthesisCategory>
+    suspend fun getPomodoroRecords(offset: Int = 0, limit: Int = 50): List<PomodoroRecord>
+    suspend fun getSkillGroups(): List<SkillGroup>
+    suspend fun getAchievementConditions(achievementId: Long): List<AchievementCondition>
 }

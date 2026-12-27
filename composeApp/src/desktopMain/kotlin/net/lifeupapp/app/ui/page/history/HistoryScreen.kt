@@ -1,0 +1,164 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
+package net.lifeupapp.app.ui.page.history
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.datasource.data.*
+import net.lifeupapp.app.ui.component.*
+import net.lifeupapp.app.ui.page.list.*
+import net.lifeupapp.app.ui.page.list.Dialog
+import net.lifeupapp.app.ui.page.list.add.*
+import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalDensity
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import net.lifeupapp.app.ui.theme.LocalAppPalette
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import net.lifeupapp.app.ui.AppStore
+
+@Composable
+fun HistoryScreen(modifier: Modifier = Modifier) {
+    val globalStore = AppStore.current
+    val scope = rememberCoroutineScope()
+    val store = remember { HistoryStore(scope, globalStore) }
+    val state by store.state.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var showRewards by remember { mutableStateOf(false) }
+    val catalog = rememberRewardCatalog(
+        needSkills = showRewards && state.items.any { it.exp != 0 && it.skillIds.isNotEmpty() },
+        needItems = showRewards && state.items.any { it.items.isNotEmpty() || it.itemId > 0 }
+    )
+    var pending by remember { mutableStateOf<Pair<Task, HistoryCommand>?>(null) }
+    val visible = remember(state.items, query) { state.items.filter { it.matchesQuery(query.trim()) } }
+    val busy = store.action.busy || state.loading
+    Column(modifier) {
+        TaskNotice(store.action)
+        PageScaffold(
+            modifier = Modifier.weight(1f),
+            title = { Text(stringResource(Res.string.module_history)) },
+            actions = { DeskIconButton({ if (showRewards) catalog.refresh(); store.load() }, enabled = !busy) {
+                Icon(Icons.Default.Refresh, stringResource(Res.string.taskx_refresh))
+            } },
+            pageState = state.pageState,
+            emptyText = stringResource(Res.string.empty_history)
+        ) {
+            Column {
+                val date = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL) }
+                val time = remember { DateTimeFormatter.ofPattern("HH:mm") }
+                Row(Modifier.fillMaxWidth().padding(horizontal = pageGutter).padding(bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    DesktopSearch(query, { query = it }, Modifier.weight(1f), stringResource(Res.string.taskx_search_history))
+                    Row(Modifier.toggleable(showRewards, role = Role.Checkbox, onValueChange = { showRewards = it })
+                        .heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Checkbox(showRewards, null)
+                        Text(stringResource(Res.string.desk_reward_config), style = MaterialTheme.typography.body2)
+                    }
+                }
+                AppList(onNearEnd = { if (query.isBlank() && !busy && !state.moreError) store.load(true) }) {
+                    if (showRewards && (catalog.itemError || catalog.skillError)) item { RewardRetry(catalog) }
+                    if (visible.isEmpty()) item { Text(stringResource(Res.string.taskx_no_match)) }
+                    itemsIndexed(visible, key = { index, task -> task.id ?: "record-$index" }) { index, task ->
+                        val end = task.endTime.realDate()?.let { localDateTime(it) }
+                        val previous = visible.getOrNull(index - 1)?.endTime?.realDate()?.let { localDateTime(it) }
+                        if (end != null && previous?.toLocalDate() != end.toLocalDate()) {
+                            Text(date.format(end), Modifier.padding(top = 8.dp, bottom = 10.dp),
+                                style = MaterialTheme.typography.subtitle1)
+                        }
+                        HistoryRow(task, end?.format(time), busy, catalog.takeIf { showRewards }, query.trim()) { pending = task to it }
+                    }
+                    if (state.hasMore) item {
+                        if (state.moreError) Text(stringResource(Res.string.taskx_refresh_failed), color = MaterialTheme.colors.error)
+                        DeskTextButton({ store.load(true) }, enabled = !busy) {
+                            Text(stringResource(if (state.loading) Res.string.state_loading else Res.string.load_more))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    pending?.let { (task, command) ->
+        var time by remember { mutableStateOf(task.endTime.realDate()) }
+        Dialog(stringResource(command.title), { pending = null }) {
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Text(stringResource(command.prompt, task.name))
+                if (command == HistoryCommand.TIME) {
+                    TaskDate(Res.string.taskx_edit_time, time, clear = false) { time = it }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DeskTextButton({ pending = null }) { Text(stringResource(Res.string.cancel)) }
+                    DeskButton({
+                        store.operate(task, command, time)
+                        pending = null
+                    }, enabled = !busy && (command != HistoryCommand.TIME || (time != null && time != task.endTime))) {
+                        Text(stringResource(command.title))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryRow(task: Task, time: String?, busy: Boolean, catalog: RewardCatalog?, query: String, request: (HistoryCommand) -> Unit) {
+    val colors = LocalAppPalette.current
+    val (label, color, mark) = when (task.status) {
+        1 -> Triple(Res.string.task_details_completed, colors.success, Mark.Check)
+        2 -> Triple(Res.string.taskx_overdue, colors.error, Mark.History)
+        3 -> Triple(Res.string.taskx_given_up, colors.muted, Mark.Close)
+        else -> Triple(Res.string.common_unknown, colors.muted, Mark.History)
+    }
+    AppCard {
+        BoxWithConstraints {
+            val compact = maxWidth < 530.dp * LocalDensity.current.fontScale
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(36.dp).background(color.copy(.1f), CircleShape), contentAlignment = Alignment.Center) {
+                    Glyph(mark, tint = color, weight = 2.3f)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(task.nameExtended.ifBlank { task.name }, style = MaterialTheme.typography.subtitle1)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(stringResource(label), style = MaterialTheme.typography.caption, color = color)
+                        if (time != null) Text(time, style = MaterialTheme.typography.caption, color = colors.muted)
+                    }
+                    if (task.notes.isNotBlank()) Text(task.notes, style = MaterialTheme.typography.body2, color = colors.muted)
+                    if (query.isNotEmpty()) task.subTasks.filter { it.todo.contains(query, true) }.forEach {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Glyph(Mark.List, modifier = Modifier.size(16.dp), tint = colors.muted)
+                            Text(it.todo, style = MaterialTheme.typography.body2)
+                        }
+                    }
+                    if (catalog != null) RewardStrip(task.rewards(), catalog, Modifier.padding(top = 4.dp))
+                }
+                if (task.id != null) {
+                    val commands = HistoryCommand.entries.filter { it.available(task.status) }
+                    if (!compact) DeskTextButton({ request(commands.first()) }, enabled = !busy) {
+                        Text(stringResource(commands.first().title))
+                    }
+                    MoreActions(!busy) { close ->
+                        commands.drop(if (compact) 0 else 1).forEach { command ->
+                            val delete = command == HistoryCommand.DELETE
+                            if (delete) Divider(Modifier.padding(vertical = 5.dp), color = colors.border)
+                            DropdownMenuItem({ close(); request(command) }) {
+                                Text(stringResource(command.title), color = if (delete) colors.error else colors.ink)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

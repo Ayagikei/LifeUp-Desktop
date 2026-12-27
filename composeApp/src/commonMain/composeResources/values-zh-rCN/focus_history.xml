@@ -1,0 +1,30 @@
+<resources>
+    <string name="desk_focus_here">电脑计时</string>
+    <string name="desk_focus_phone">手机遥控</string>
+    <string name="desk_focus_offline">无需连接手机，可以直接在电脑上计时或补记。</string>
+    <string name="desk_focus_local_running">电脑上有一段计时正在进行。</string>
+    <string name="desk_focus_return">返回电脑计时</string>
+    <string name="desk_focus_end">结束时间</string>
+    <string name="desk_focus_heading">电脑上的专注记录</string>
+    <string name="desk_focus_empty">完成计时或补记后，记录会显示在这里。</string>
+    <string name="desk_focus_missing">无法读取电脑上的专注记录，原文件已保留。</string>
+    <string name="desk_focus_write">尚未写入磁盘，请在关闭前检查可用空间和目录权限。</string>
+    <string name="desk_focus_synced">已同步</string>
+    <string name="desk_focus_upload">同步到手机</string>
+    <string name="desk_focus_stored">已保存在电脑上</string>
+    <string name="desk_focus_busy">正在同步…</string>
+    <string name="desk_focus_problem">同步结果未确认，请检查手机连接后重试。</string>
+    <string name="desk_focus_short">手机仅接受超过 30 秒的记录，本条已保留在电脑上。</string>
+    <string name="desk_focus_confirm">确定同步到当前手机吗？专注时长会计入关联任务，达标后可能自动完成任务。本次不会申请番茄奖励。</string>
+    <string name="desk_focus_remove">删除电脑上的记录</string>
+    <string name="desk_focus_question">要删除电脑上的这条记录吗？已同步到手机的记录会保留。</string>
+    <string name="desk_focus_automatic">本次连接期间自动同步新完成的专注</string>
+    <string name="desk_focus_privacy">仅同步起止时间和专注时长，不领取番茄奖励。关联任务需确认，补记的记录可手动同步。</string>
+    <string name="desk_focus_name">专注名称（选填，仅保存在电脑上）</string>
+    <string name="desk_focus_positive">时长需要大于零，秒数请填写 0 至 59。</string>
+    <string name="desk_focus_start">开始时间为 %1$s</string>
+    <string name="desk_focus_local_save">保存到电脑</string>
+    <string name="desk_focus_open">查看手机上正在运行的计时</string>
+    <string name="desk_focus_finished">电脑计时已结束。</string>
+    <string name="desk_focus_offline_link">连接手机后可以同步这条记录。</string>
+</resources>

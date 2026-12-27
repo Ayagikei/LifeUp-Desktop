@@ -1,0 +1,11 @@
+<resources>
+    <string name="utilityui_offline">尚未連線</string>
+    <string name="utilityui_privacy">請使用可信任的網路。HTTP 連線未加密。</string>
+    <string name="utilityui_dark">兩種風格都會跟隨系統切換深色模式。</string>
+    <string name="utilityui_related">關聯對象</string>
+    <string name="utilityui_find">搜尋標題和感想內容</string>
+    <string name="utilityui_fav">加入收藏</string>
+    <string name="utilityui_color">強調色 %1$s</string>
+    <string name="utilityui_backup">備份</string>
+    <string name="utilityui_details">連線資訊</string>
+</resources>

@@ -1,0 +1,30 @@
+<resources>
+    <string name="desk_focus_here">電腦計時</string>
+    <string name="desk_focus_phone">手機遙控</string>
+    <string name="desk_focus_offline">無需連接手機，可直接在電腦上計時或補記。</string>
+    <string name="desk_focus_local_running">電腦上有一段計時正在進行。</string>
+    <string name="desk_focus_return">返回電腦計時</string>
+    <string name="desk_focus_end">結束時間</string>
+    <string name="desk_focus_heading">電腦上的專注紀錄</string>
+    <string name="desk_focus_empty">完成計時或補記後，紀錄會顯示在這裡。</string>
+    <string name="desk_focus_missing">無法讀取電腦上的專注紀錄，原檔案已保留。</string>
+    <string name="desk_focus_write">尚未寫入磁碟，請在關閉前檢查可用空間和目錄權限。</string>
+    <string name="desk_focus_synced">已同步</string>
+    <string name="desk_focus_upload">同步到手機</string>
+    <string name="desk_focus_stored">已儲存在電腦上</string>
+    <string name="desk_focus_busy">正在同步…</string>
+    <string name="desk_focus_problem">同步結果未確認，請檢查手機連線後重試。</string>
+    <string name="desk_focus_short">手機僅接受超過 30 秒的紀錄，本筆已保留在電腦上。</string>
+    <string name="desk_focus_confirm">確定同步至目前的手機嗎？專注時間會計入關聯任務，達標後可能自動完成任務。本次不會申請番茄獎勵。</string>
+    <string name="desk_focus_remove">刪除電腦上的紀錄</string>
+    <string name="desk_focus_question">要刪除電腦上的這筆紀錄嗎？已同步到手機的紀錄會保留。</string>
+    <string name="desk_focus_automatic">本次連線期間自動同步新完成的專注</string>
+    <string name="desk_focus_privacy">僅同步起訖時間和專注時長，不領取番茄獎勵。關聯任務需確認，補記的紀錄可手動同步。</string>
+    <string name="desk_focus_name">專注名稱（選填，僅儲存在電腦上）</string>
+    <string name="desk_focus_positive">時長需要大於零，秒數請填寫 0 至 59。</string>
+    <string name="desk_focus_start">開始時間為 %1$s</string>
+    <string name="desk_focus_local_save">儲存到電腦</string>
+    <string name="desk_focus_open">查看手機上正在執行的計時</string>
+    <string name="desk_focus_finished">電腦計時已結束。</string>
+    <string name="desk_focus_offline_link">連接手機後可以同步這筆紀錄。</string>
+</resources>

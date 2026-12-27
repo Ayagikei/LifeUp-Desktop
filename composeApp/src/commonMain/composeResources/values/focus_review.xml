@@ -1,0 +1,8 @@
+<resources>
+    <string name="focus_existing">Time matched</string>
+    <string name="focus_link_unknown">A phone record has the same times and duration. Check the task link on your phone.</string>
+    <string name="focus_phone_active">Pause or stop the phone timer before starting or resuming the desktop timer.</string>
+    <string name="focus_manual_found">A matching record already exists. Nothing was sent again. Check the record and rewards on your phone.</string>
+    <string name="focus_manual_unknown">Save status is unknown. Retrying checks the phone first and saves only if no matching record is found.</string>
+    <string name="focus_retry">Check and retry</string>
+</resources>

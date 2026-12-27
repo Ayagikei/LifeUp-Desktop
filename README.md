@@ -3,7 +3,7 @@
 </p>
 <h2 align="center" padding="100">LifeUp Desktop</h2>
 
-<p align="center">a LAN desktop port LifeUp that developed based on LifeUp SDK.</p>
+<p align="center">Work with your Android tasks, rewards and journal on your computer over the local network.</p>
 
 ### Architecture
 
@@ -22,36 +22,45 @@
 
 <br/>
 
+### Connect your phone
+
+1. Open LifeUp and finish the welcome screens on your Android phone.
+2. Open LifeUp Cloud, grant access to LifeUp and start its service.
+3. Open **Settings** on the computer. Choose automatic discovery or enter the phone address and port shown in Cloud.
+4. Alternatively, with LifeUp Cloud 4.0.0 or later, choose **Pair by QR code**. Scan the code in Cloud, check the computer address and tap **Allow once**. The code expires after two minutes.
+5. Check the phone address. If Cloud requires an access token, enter it on the computer, then choose **Connect**.
+
+Use a trusted local network. Traffic between Desktop and Cloud uses HTTP. Pairing shares the phone address and port and leaves the access token and permission settings on the phone unchanged.
+
 ### Features
 
-- **The current version is only a technical demonstration and preview of the API interface, mainly providing some basic
-  information browsing functions, and does not cover all application functions.**
-- Completely open source, you can freely change its UI and implement the functions you want.
-- Basic functions:
-  - Query task list, complete task
-  - Query attribute list, level
-  - Query commodity list, purchase commodity
-  - Query sentiment list and browse large pictures through a computer image browser
-  - ...
+- Plan tasks, edit subtasks and rewards, track counts, review history and reuse templates. Each attribute shown beside an XP amount receives the full amount.
+- Find tasks by tag, attribute or reward item. Share a list as Markdown checkboxes or a PNG card, and open links in supported desktop apps.
+- See your balance and highest-level attributes in the sidebar. Open Status to review your wallet and level progress. Set achievement conditions and claim earned rewards.
+- Shop, use inventory items and craft recipes. Configure effects by choosing items and skills by name.
+- Write journal entries, attach pictures and export entries or favorites as Markdown. Type a tag and press Enter to add it. Select a tag to rename it. Tags are stored as readable hashtags in notes or journal text.
+- Run a countdown or stopwatch on the computer, even offline. Sync completed focus records later, or control the phone timer when you want the phone to handle rewards.
+- Review and export statistics, balances, experience, inventory changes, step counts and level rules. Save backups on the computer and send a backup to the phone for restoration.
 
-### Todo
+Reading item effects, task backgrounds and repeat settings requires LifeUp 1.109.6 and LifeUp Cloud 3.0.8 or later. Keep the phone service running when reading or updating phone data.
 
-- [x] data query
-- [ ] add/edit task
-- [ ] export feelings to Markdown format
-- [ ] add various data
-- [ ] use items
-- [ ] more statistics
+### Run from source
 
-### Local deployment
+```sh
+./gradlew :composeApp:run
+```
 
-You just need to install IntelliJ IDEA will run it, preferably a newer version.
+Run the offline contract and Compose interaction checks after dependencies are installed.
+
+```sh
+./gradlew --offline -I scripts/verify-desktop.gradle :composeApp:verifyDesktop
+```
 
 If you need to develop more functions linked with LifeUp, please also check
 the [LifeUp SDK](https://github.com/Ayagikei/LifeUp-SDK).
 
 ### Contribution
 
-We're glad to review your pull requests. Please free feel to improve this project.
+We're glad to review your pull requests. Feel free to improve this project.
 
 Please follow our commit message standard. Other than that, there are no special requirements.

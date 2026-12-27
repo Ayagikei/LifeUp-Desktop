@@ -1,13 +1,154 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package net.lifeupapp.app.ui.page.template
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import ui.page.template.TemplateStore
+import androidx.compose.ui.unit.dp
+import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.datasource.data.*
+import net.lifeupapp.app.ui.component.*
+import net.lifeupapp.app.ui.page.list.*
+import net.lifeupapp.app.ui.page.list.Dialog
+import net.lifeupapp.app.ui.page.list.add.*
+import org.jetbrains.compose.resources.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import net.lifeupapp.app.ui.theme.LocalAppPalette
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import net.lifeupapp.app.ui.AppStore
 
 @Composable
 fun TemplateContent(modifier: Modifier = Modifier) {
-    val model = remember { TemplateStore() }
-    val state = model.state
+    val globalStore = AppStore.current
+    val scope = rememberCoroutineScope()
+    val store = remember { TemplateStore(scope, globalStore) }
+    val state by store.state.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var create by remember { mutableStateOf(false) }
+    var rename by remember { mutableStateOf<TaskTemplate?>(null) }
+    var use by remember { mutableStateOf<TaskTemplate?>(null) }
+    var delete by remember { mutableStateOf<TaskTemplate?>(null) }
+    val drafts = remember(state.items) { state.items.associate { it.id to it.draft() } }
+    val catalog = rememberRewardCatalog(
+        needSkills = drafts.values.any { it.skills.isNotEmpty() && it.exp != "0" },
+        needItems = drafts.values.any { it.rewards.isNotEmpty() }
+    )
+    val action = store.action
+    val busy = action.busy || state.loading
+    val visible = remember(state.items, query) {
+        val q = query.trim()
+        state.items.filter { item ->
+            val draft = drafts.getValue(item.id)
+            item.name.contains(q, true) || draft.name.contains(q, true) || draft.notes.contains(q, true)
+        }
+    }
+    Column(modifier) {
+        if (!create && rename == null && use == null) TaskNotice(action)
+        PageScaffold(
+            modifier = Modifier.weight(1f),
+            title = { Text(stringResource(Res.string.module_templates)) },
+            actions = {
+                DeskButton({ action.clear(); create = true }, enabled = !busy) {
+                    Glyph(Mark.Plus)
+                    Text(stringResource(Res.string.template_create))
+                }
+                DeskIconButton({ catalog.refresh(); store.onRefresh() }, enabled = !busy) {
+                    Icon(Icons.Default.Refresh, stringResource(Res.string.taskx_refresh))
+                }
+            },
+            pageState = state.pageState
+        ) {
+            Column {
+                PageSearch(query, { query = it }, stringResource(Res.string.desk_ui_find_template))
+                AdaptiveList { columns ->
+                    if (visible.isEmpty()) item {
+                        Text(stringResource(if (query.isBlank()) Res.string.desk_ui_new_template else Res.string.taskx_no_match))
+                    }
+                    cardRows(visible, columns) { item ->
+                        TemplateCard(item, drafts.getValue(item.id), catalog, !busy, { action.clear(); use = item },
+                            { action.clear(); rename = item }, { delete = item })
+                    }
+                }
+            }
+        }
+    }
+    if (create || rename != null) {
+        val target = rename
+        var name by remember { mutableStateOf(target?.name.orEmpty()) }
+        var todo by remember { mutableStateOf("") }
+        var notes by remember { mutableStateOf("") }
+        val title = stringResource(if (create) Res.string.template_create else Res.string.taskx_rename)
+        val close = { create = false; rename = null }
+        Dialog(title, { if (!action.busy) close() }) {
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Field(Res.string.template_name, name) { name = it }
+                if (target == null) {
+                    Field(Res.string.task_details_name, todo) { todo = it }
+                    Field(Res.string.task_details_notes, notes, multiline = true) { notes = it }
+                    TagEditor(notes, { notes = it })
+                }
+                TaskNotice(action)
+                DeskButton({
+                    val fields = if (target == null) listOf("method" to "create", "todo" to todo, "notes" to notes)
+                    else listOf("method" to "update", "id" to target.id.toString())
+                    store.change(fields + ("name" to name), close)
+                }, Modifier.align(Alignment.End), enabled = !busy && name.isNotBlank() && (target != null || todo.isNotBlank())) {
+                    Text(title)
+                }
+            }
+        }
+    }
+    use?.let { item ->
+        val draft = remember(item) {
+            val original = item.forCreation()
+            original.copy(category = original.category?.takeIf { id -> state.categories.any { it.id == id } }
+                ?: state.categories.firstOrNull()?.id)
+        }
+        Dialog(item.name, { if (!action.busy) use = null }, scrollContent = false) {
+            TaskEditor(draft, state.categories, action, template = true, catalog = catalog, cancel = { use = null }) { use = null }
+        }
+    }
+    delete?.let { item ->
+        ConfirmDialog(
+            stringResource(Res.string.template_delete), stringResource(Res.string.taskx_delete_template, item.name),
+            onDismiss = { delete = null },
+            onConfirm = {
+                store.change(listOf("method" to "delete", "id" to item.id.toString())) {}
+                delete = null
+            }
+        )
+    }
+}
 
+@Composable
+private fun TemplateCard(
+    item: TaskTemplate, draft: TaskDraft, catalog: RewardCatalog, enabled: Boolean, use: () -> Unit, rename: () -> Unit, delete: () -> Unit
+) {
+    val colors = LocalAppPalette.current
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Glyph(Mark.Templates, modifier = Modifier.size(21.dp), tint = colors.accentInk)
+            Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.subtitle1)
+            EditActions(stringResource(Res.string.taskx_rename), stringResource(Res.string.template_delete),
+                rename, delete, enabled)
+        }
+        Column(Modifier.padding(vertical = 10.dp).heightIn(min = 50.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (draft.name.isNotBlank() && draft.name != item.name) Text(draft.name, style = MaterialTheme.typography.body2)
+            if (draft.notes.isNotBlank()) Text(draft.notes, style = MaterialTheme.typography.body2,
+                color = colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        RewardStrip(draft.rewardPreview(), catalog, Modifier.padding(bottom = 12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (draft.frequency != 0) MetaChip(getFrequencyText(draft.frequency))
+            Spacer(Modifier.weight(1f))
+            DeskOutline(use, enabled = enabled) {
+                Glyph(Mark.Plus)
+                Text(stringResource(Res.string.template_create_task))
+            }
+        }
+    }
 }

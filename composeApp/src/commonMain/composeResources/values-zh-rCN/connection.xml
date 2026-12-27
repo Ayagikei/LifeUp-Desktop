@@ -1,0 +1,6 @@
+<resources>
+    <string name="desk_versions">人升 %1$s，云人升 %2$s</string>
+    <string name="desk_fail">加载失败，请检查手机连接后刷新。</string>
+    <string name="desk_timer">专注时长以手机设置为准，这里可以控制手机上的同一个番茄钟。</string>
+    <string name="desk_loading">加载中…</string>
+</resources>

@@ -1,0 +1,10 @@
+<resources>
+    <string name="desktop_link_open">開啟</string>
+    <string name="desktop_link_copy">複製連結</string>
+    <string name="desktop_link_failed">無法開啟連結</string>
+    <string name="desktop_link_unsupported">這個連結僅支援複製</string>
+    <string name="desktop_link_browser">要在瀏覽器中開啟這個網址嗎？</string>
+    <string name="desktop_link_app">要使用外部應用程式開啟 %1$s 連結嗎？</string>
+    <string name="desktop_link_handler">請確認已安裝可開啟此連結的應用程式，或複製連結到其他地方開啟。</string>
+    <string name="desktop_link_copy_failed">無法使用剪貼簿，請選取下方的網址並手動複製。</string>
+</resources>

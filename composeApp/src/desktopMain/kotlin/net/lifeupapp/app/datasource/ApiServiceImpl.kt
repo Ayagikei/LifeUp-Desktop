@@ -1,17 +1,16 @@
-package datasource
+package net.lifeupapp.app.datasource
 
-import base.OkHttpClientHolder
-import base.json
-import datasource.data.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
-import logger
+import net.lifeupapp.app.base.OkHttpClientHolder
+import net.lifeupapp.app.base.json
 import net.lifeupapp.app.datasource.constants.ItemPurchaseResult
-import net.lifeupapp.app.datasource.data.Feelings
-import net.lifeupapp.app.datasource.data.ShopItem
+import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.datasource.net.*
+import net.lifeupapp.app.ui.page.feelings.journalUploadName
+import net.lifeupapp.app.utils.logger
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -21,21 +20,18 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import java.io.File
 import java.io.IOException
 import java.util.*
-import java.util.logging.Level
 
 object ApiServiceImpl : ApiService {
+
+    private val log = this.logger
 
     private val okHttpClient
         get() = OkHttpClientHolder.okHttpClient
 
-    override suspend fun getAppInfo(): List<Task> {
-        TODO()
-    }
-
     override suspend fun getTasks(categoryId: Long): HttpResponse<List<Task>> {
         return withContext(Dispatchers.IO) {
             val request =
-                Request.Builder().url(OkHttpClientHolder.host + "/tasks/${categoryId}").build()
+                Request.Builder().url(OkHttpClientHolder.host + "/tasks/${categoryId}?withSubTasks=true").build()
             val response = okHttpClient.newCall(request).execute()
             json.decodeFromString(response.body?.string() ?: "")
         }
@@ -50,13 +46,14 @@ object ApiServiceImpl : ApiService {
         }
     }
 
-    override suspend fun completeTask(id: Long) {
+    override suspend fun completeTask(id: Long, count: Int?, countSetType: String?) {
         return withContext(Dispatchers.IO) {
-            val url = (OkHttpClientHolder.host + "/api/contentprovider").toHttpUrl().newBuilder()
-                .addQueryParameter("url", "lifeup://api/complete?id=${id}&ui=false")
-                .build()
-            val request = Request.Builder().url(url).build()
-            okHttpClient.newCall(request).execute()
+            val params = mutableListOf("id" to id.toString(), "ui" to "false")
+            if (count != null) {
+                params += "count" to count.toString()
+                params += "count_set_type" to (countSetType ?: "relative")
+            }
+            callApiWithResult("complete", params)
         }
     }
 
@@ -69,8 +66,8 @@ object ApiServiceImpl : ApiService {
                 val request = Request.Builder().url(OkHttpClientHolder.host + path).build()
                 val response = okHttpClient.newCall(request).execute()
 
-                when (response.code) {
-                    401 -> Result.failure(HttpException(ApiError.AuthenticationError))
+                response.use { when (response.code) {
+                    401, 403 -> Result.failure(HttpException(ApiError.AuthenticationError))
                     200 -> {
                         val httpResponse = json.decodeFromString<HttpResponse<JsonObject>>(
                             response.body?.string() ?: ""
@@ -85,17 +82,20 @@ object ApiServiceImpl : ApiService {
                     }
 
                     else -> Result.failure(HttpException(ApiError.UnknownError(response.code)))
-                }
+                } }
             } catch (e: IOException) {
                 Result.failure(HttpException(ApiError.NetworkError))
             }
         }
     }
 
-    override suspend fun getCoin(): Result<Long> {
-        return makeRequest("/coin") { response ->
-            response.data!!.getValue("value").jsonPrimitive.long
+    override suspend fun getCoin(): Result<Long> = try {
+        makeRequest("/coin") { response ->
+            (response.data?.get("value") as? JsonPrimitive)?.longOrNull
+                ?: throw kotlinx.serialization.SerializationException("Missing coin balance")
         }
+    } catch (e: kotlinx.serialization.SerializationException) {
+        Result.failure(e)
     }
 
     override suspend fun getSkills(): List<Skill> {
@@ -129,11 +129,12 @@ object ApiServiceImpl : ApiService {
         }
     }
 
-    override suspend fun getShopItemCategories(): List<ShopCategory> {
+    override suspend fun getShopItemCategories(includeHidden: Boolean): List<ShopCategory> {
         return withContext(Dispatchers.IO) {
-            val request =
-                Request.Builder().url(OkHttpClientHolder.host + "/items_categories").build()
-            val response = okHttpClient.newCall(request).execute()
+            val url = (OkHttpClientHolder.host + "/items_categories").toHttpUrl().newBuilder()
+                .addQueryParameter("include_hidden", includeHidden.toString())
+                .build()
+            val response = okHttpClient.newCall(Request.Builder().url(url).build()).execute()
             json.decodeFromString<HttpResponse<List<ShopCategory>>>(response.body?.string() ?: "")
                 .dataOrThrow()
         }
@@ -185,38 +186,38 @@ object ApiServiceImpl : ApiService {
 
             val purchaseResult = ItemPurchaseResult.fromCode(resultCode)
 
-            println("Purchase result: $purchaseResult")
             purchaseResult
         }
     }
 
-    fun parseBatchResults(
-        body: String?
-    ): List<ApiBatchResult> {
-        if (body.isNullOrBlank()) {
-            throw IllegalStateException("Response body is null or blank")
+    internal fun parseBatchResults(body: String?): List<ApiBatchResult> {
+        val batch = json.decodeFromString<HttpResponse<List<ApiBatchResult>>>(body.orEmpty()).dataOrThrow()
+        if (batch.isEmpty()) throw IOException("Missing response from LifeUp")
+        batch.forEach { entry ->
+            if (!entry.apiResult.apiResult) {
+                throw IOException(entry.result["error_message"]?.jsonPrimitive?.contentOrNull
+                    ?: entry.result["error_code"]?.jsonPrimitive?.contentOrNull ?: "LifeUp")
+            }
         }
+        return batch
+    }
 
-        return try {
-            val httpResponse = json.decodeFromString<HttpResponse<List<ApiBatchResult>>>(body)
-            httpResponse.dataOrThrow()
-        } catch (e: Exception) {
-            throw IllegalStateException("Failed to parse batch results: ${e.message}", e)
+    private suspend fun provider(url: String): List<ApiBatchResult> = withContext(Dispatchers.IO) {
+        val endpoint = (OkHttpClientHolder.host + "/api/contentprovider").toHttpUrl().newBuilder()
+            .addQueryParameter("url", url).build()
+        OkHttpClientHolder.singleRequestClient.newCall(Request.Builder().url(endpoint).build()).execute().use { response ->
+            if (response.code == 401 || response.code == 403) throw HttpException(ApiError.AuthenticationError)
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            parseBatchResults(response.body?.string())
         }
     }
 
-
-    override suspend fun rawCall(api: String): JsonElement? {
-        return withContext(Dispatchers.IO) {
-            val url = (OkHttpClientHolder.host + "/api/contentprovider").toHttpUrl().newBuilder()
-                .addQueryParameter("url", api)
-                .build()
-            val request = Request.Builder().url(url).build()
-            val response = okHttpClient.newCall(request).execute()
-            json.decodeFromString<HttpResponse<JsonElement>>(response.body?.string() ?: "")
-                .successOrThrow()
+    override suspend fun rawCall(api: String): JsonElement = JsonArray(provider(api).map {
+        buildJsonObject {
+            put("url", it.url)
+            put("result", JsonObject(it.result))
         }
-    }
+    })
 
     override fun getIconUrl(icon: String): String {
         if (icon.isEmpty()) {
@@ -260,31 +261,34 @@ object ApiServiceImpl : ApiService {
         return withContext(Dispatchers.IO) {
             val request = Request.Builder().url(UPDATE_URL).build()
             val response = try {
-                okHttpClient.newCall(request).execute()
-            } catch (ignore: Exception) {
+                OkHttpClientHolder.publicClient.newCall(request).execute()
+            } catch (ignore: IOException) {
                 // failed to check update
                 return@withContext null
             }
-            if (response.isSuccessful) {
-                val jsonText = response.body?.string()
-                jsonText?.let {
-                    val updateInfo = json.decodeFromString<UpdateInfoMap>(it)
-                    val locale = Locale.getDefault()
-                    val bestMatchedUpdateInfo =
-                        updateInfo.localeInfo["${locale.language.lowercase()}_${locale.country.lowercase()}"]
-                            ?: updateInfo.localeInfo[locale.language.lowercase()]
-                            ?: updateInfo.localeInfo["en"]
+            response.use {
+                if (response.isSuccessful) {
+                    val jsonText = response.body?.string()
+                    jsonText?.let {
+                        val updateInfo = json.decodeFromString<UpdateInfoMap>(it)
+                        val locale = Locale.getDefault()
+                        val bestMatchedUpdateInfo =
+                            updateInfo.localeInfo["${locale.language.lowercase()}_${locale.country.lowercase()}"]
+                                ?: updateInfo.localeInfo[locale.language.lowercase()]
+                                ?: updateInfo.localeInfo["en"]
 
-                    return@let LocalizedUpdateInfo(
-                        versionCode = updateInfo.versionCode,
-                        downloadUrl = updateInfo.downloadUrl,
-                        versionName = bestMatchedUpdateInfo?.versionName ?: "",
-                        releaseNotes = bestMatchedUpdateInfo?.releaseNotes ?: "",
-                        downloadWebsite = bestMatchedUpdateInfo?.downloadWebsite ?: ""
-                    )
+                        return@let LocalizedUpdateInfo(
+                            versionCode = updateInfo.versionCode,
+                            downloadUrl = updateInfo.downloadUrl,
+                            versionName = bestMatchedUpdateInfo?.versionName ?: "",
+                            releaseNotes = bestMatchedUpdateInfo?.releaseNotes ?: "",
+                            downloadWebsite = bestMatchedUpdateInfo?.downloadWebsite?.takeIf { it.isNotBlank() }
+                                ?: updateInfo.localeInfo["en"]?.downloadWebsite
+                        )
+                    }
+                } else {
+                    null
                 }
-            } else {
-                null
             }
         }
     }
@@ -293,7 +297,7 @@ object ApiServiceImpl : ApiService {
         val lifeUpUrlBuilder = HttpUrl.Builder()
             .scheme("http")
             .host("api")
-            .addPathSegment(api)
+            .apply { api.split('/').filter { it.isNotEmpty() }.forEach(::addPathSegment) }
 
         params.forEach { (key, value) ->
             lifeUpUrlBuilder.addQueryParameter(key, value)
@@ -305,30 +309,14 @@ object ApiServiceImpl : ApiService {
     suspend fun callApi(
         api: String,
         params: List<Pair<String, String>> = emptyList()
-    ): Result<JsonElement?> {
-        return withContext(Dispatchers.IO) {
-            try {
-                val lifeUpUrl = buildLifeUpUrl(api, params)
-                this@ApiServiceImpl.logger.log(Level.INFO, "Calling API: $lifeUpUrl")
-                val url =
-                    (OkHttpClientHolder.host + "/api/contentprovider").toHttpUrl().newBuilder()
-                        .addQueryParameter("url", lifeUpUrl)
-                        .build()
-
-                val request = Request.Builder().url(url).build()
-                val response = okHttpClient.newCall(request).execute()
-                val responseBody =
-                    response.body?.string() ?: throw IllegalStateException("Empty response body")
-
-                return@withContext Result.success(
-                    json.decodeFromString<HttpResponse<JsonElement>>(
-                        responseBody
-                    ).successOrThrow()
-                )
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-        }
+    ): Result<JsonElement?> = try {
+        Result.success(rawCall(buildLifeUpUrl(api, params)))
+    } catch (e: IOException) {
+        Result.failure(e)
+    } catch (e: HttpException) {
+        Result.failure(e)
+    } catch (e: kotlinx.serialization.SerializationException) {
+        Result.failure(e)
     }
 
     override suspend fun createOrUpdateFeeling(
@@ -349,7 +337,8 @@ object ApiServiceImpl : ApiService {
         relateType?.let { params.add("relate_type" to it.toString()) }
         relateId?.let { params.add("relate_id" to it.toString()) }
         imageUris?.let { uris ->
-            uris.forEachIndexed { index, uri ->
+            if (uris.isEmpty()) params.add("image_uris" to "")
+            uris.forEach { uri ->
                 params.add("image_uris" to uri)
             }
         }
@@ -364,12 +353,12 @@ object ApiServiceImpl : ApiService {
             files.forEach {
                 builder.addFormDataPart(
                     "file",
-                    it.name,
+                    journalUploadName(it),
                     it.asRequestBody("application/octet-stream".toMediaType())
                 )
             }
             val request = Request.Builder().url(url).post(builder.build()).build()
-            val response = okHttpClient.newCall(request).execute()
+            val response = OkHttpClientHolder.singleRequestClient.newCall(request).execute()
             json.decodeFromString<HttpResponse<List<String>>>(response.body?.string() ?: "")
                 .dataOrThrow()
         }
@@ -383,7 +372,7 @@ object ApiServiceImpl : ApiService {
                     withMedia.toString()
                 ).build()
             val request = Request.Builder().url(url).get().build()
-            val response = okHttpClient.newCall(request).execute()
+            val response = OkHttpClientHolder.singleRequestClient.newCall(request).execute()
             val data =
                 json.decodeFromString<HttpResponse<JsonObject>>(response.body?.string() ?: "")
                     .dataOrThrow()
@@ -409,46 +398,91 @@ object ApiServiceImpl : ApiService {
                 )
             }
             val request = Request.Builder().url(url).post(builder.build()).build()
-            val response = okHttpClient.newCall(request).execute()
+            val response = OkHttpClientHolder.singleRequestClient.newCall(request).execute()
             json.decodeFromString<HttpResponse<JsonElement?>>(response.body?.string() ?: "")
                 .successOrThrow()
         }
     }
 
+    override suspend fun getHistory(offset: Int, limit: Int): List<Task> {
+        return withContext(Dispatchers.IO) {
+            val url = (OkHttpClientHolder.host + "/history").toHttpUrl().newBuilder()
+                .addQueryParameter("offset", offset.toString())
+                .addQueryParameter("limit", limit.toString())
+                .build()
+            val response = okHttpClient.newCall(Request.Builder().url(url).build()).execute()
+            json.decodeFromString<HttpResponse<List<Task>>>(response.body?.string() ?: "").dataOrThrow()
+        }
+    }
+
+    override suspend fun getSynthesis(): List<Synthesis> {
+        return withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(OkHttpClientHolder.host + "/synthesis").build()
+            val response = okHttpClient.newCall(request).execute()
+            json.decodeFromString<HttpResponse<List<Synthesis>>>(response.body?.string() ?: "").dataOrThrow()
+        }
+    }
+
+    override suspend fun getSynthesisCategories(includeHidden: Boolean): List<SynthesisCategory> {
+        return withContext(Dispatchers.IO) {
+            val url = (OkHttpClientHolder.host + "/synthesis_categories").toHttpUrl().newBuilder()
+                .addQueryParameter("include_hidden", includeHidden.toString())
+                .build()
+            val response = okHttpClient.newCall(Request.Builder().url(url).build()).execute()
+            json.decodeFromString<HttpResponse<List<SynthesisCategory>>>(response.body?.string() ?: "").dataOrThrow()
+        }
+    }
+
+    override suspend fun getPomodoroRecords(offset: Int, limit: Int): List<PomodoroRecord> {
+        return withContext(Dispatchers.IO) {
+            val url = (OkHttpClientHolder.host + "/pomodoro_records").toHttpUrl().newBuilder()
+                .addQueryParameter("offset", offset.toString())
+                .addQueryParameter("limit", limit.toString())
+                .build()
+            val response = okHttpClient.newCall(Request.Builder().url(url).build()).execute()
+            json.decodeFromString<HttpResponse<List<PomodoroRecord>>>(response.body?.string() ?: "").dataOrThrow()
+        }
+    }
+
+    override suspend fun getSkillGroups(): List<SkillGroup> {
+        return withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(OkHttpClientHolder.host + "/skill_groups").build()
+            val response = okHttpClient.newCall(request).execute()
+            json.decodeFromString<HttpResponse<List<SkillGroup>>>(response.body?.string() ?: "").dataOrThrow()
+        }
+    }
+
+    override suspend fun getAchievementConditions(achievementId: Long): List<AchievementCondition> {
+        return withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(OkHttpClientHolder.host + "/achievement_conditions/$achievementId")
+                .build()
+            val response = okHttpClient.newCall(request).execute()
+            json.decodeFromString<HttpResponse<List<AchievementCondition>>>(response.body?.string() ?: "").dataOrThrow()
+        }
+    }
+
+
     suspend fun callApiWithResult(
         api: String,
         params: List<Pair<String, String>> = emptyList()
-    ): ApiResult {
-        return withContext(Dispatchers.IO) {
-            val lifeUpUrl = buildLifeUpUrl(api, params)
-            val url = (OkHttpClientHolder.host + "/api/contentprovider").toHttpUrl().newBuilder()
-                .addQueryParameter("url", lifeUpUrl)
-                .build()
-
-            val request = Request.Builder().url(url).build()
-            val response = okHttpClient.newCall(request).execute()
-            val body = response.body?.string()
-
-            val batchResults = parseBatchResults(body)
-            batchResults.first().apiResult
-        }
-    }
+    ): ApiResult = callApiBatch(api, params).single().apiResult
 
     suspend fun callApiBatch(
         api: String,
         params: List<Pair<String, String>> = emptyList()
-    ): List<ApiBatchResult> {
-        return withContext(Dispatchers.IO) {
-            val lifeUpUrl = buildLifeUpUrl(api, params)
-            val url = (OkHttpClientHolder.host + "/api/contentprovider").toHttpUrl().newBuilder()
-                .addQueryParameter("url", lifeUpUrl)
-                .build()
+    ): List<ApiBatchResult> = provider(buildLifeUpUrl(api, params))
 
-            val request = Request.Builder().url(url).build()
-            val response = okHttpClient.newCall(request).execute()
-            val body = response.body?.string()
-
-            parseBatchResults(body)
+    internal suspend inline fun <reified T> read(path: String): T = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(OkHttpClientHolder.host + path).build()
+        OkHttpClientHolder.okHttpClient.newCall(request).execute().use { response ->
+            if (response.code == 401 || response.code == 403) throw HttpException(ApiError.AuthenticationError)
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            json.decodeFromString<HttpResponse<T>>(response.body?.string().orEmpty()).dataOrThrow()
         }
     }
+
+    suspend fun getAllItems(): List<ShopItem> = read("/items")
+    suspend fun getAllTasks(): List<Task> = read("/tasks?withSubTasks=true")
+    suspend fun getAllAchievements(): List<Achievement> = read("/achievements")
 }

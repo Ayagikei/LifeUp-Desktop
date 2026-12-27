@@ -1,0 +1,6 @@
+<resources>
+    <string name="desk_versions">LifeUp %1$s / LifeUp Cloud %2$s</string>
+    <string name="desk_fail">Could not load this page. Check the phone and refresh.</string>
+    <string name="desk_timer">Focus time is set on the phone. Changes here control the same session.</string>
+    <string name="desk_loading">Loading…</string>
+</resources>

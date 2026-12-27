@@ -1,0 +1,8 @@
+<resources>
+    <string name="desk_ui_local">人升桌面版（本地构建）</string>
+    <string name="desk_ui_desktop_version">人升桌面版 %1$s</string>
+    <string name="desk_ui_find_template">搜索模板、任务名称或备注</string>
+    <string name="desk_ui_find_skill">搜索属性名称或描述</string>
+    <string name="desk_ui_new_template">创建模板后，可以重复使用同一组任务名称和备注。</string>
+    <string name="desk_ui_dismiss">关闭提示</string>
+</resources>

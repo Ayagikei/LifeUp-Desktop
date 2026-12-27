@@ -1,147 +1,111 @@
-package ui.page.list
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+package net.lifeupapp.app.ui.page.list
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.WindowPosition
-import androidx.compose.ui.window.rememberWindowState
-import kotlinx.coroutines.Dispatchers
-import net.lifeupapp.app.base.launchSafely
+import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.datasource.ApiServiceImpl
+import net.lifeupapp.app.datasource.data.*
+import net.lifeupapp.app.ui.component.*
+import net.lifeupapp.app.ui.page.list.Dialog
+import net.lifeupapp.app.ui.page.list.add.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import net.lifeupapp.app.ui.AppStore
-import net.lifeupapp.app.ui.ScaffoldState
-import net.lifeupapp.app.ui.Strings
-import net.lifeupapp.app.ui.page.item.ShopStore
-import net.lifeupapp.app.ui.page.list.TaskDetailsViewDialog
-import net.lifeupapp.app.ui.page.list.TaskStore
-import net.lifeupapp.app.ui.page.list.TaskStore.TaskState
-import net.lifeupapp.app.ui.page.list.TodoItem
-import net.lifeupapp.app.ui.page.list.add.AddTaskScreen
-import net.lifeupapp.app.ui.page.status.StatusStore
-import java.awt.Toolkit
 
 @Composable
 fun TasksScreen(modifier: Modifier = Modifier) {
-    val coroutineScope = rememberCoroutineScope()
-    val globalStore = AppStore.current
-    val model = remember { TaskStore(coroutineScope, globalStore) }
-    val state by model.state.collectAsState(Dispatchers.Main)
-    val scaffoldState = ScaffoldState.current
-    val text = Strings.snackbar_complete_task
-
-    coroutineScope.launchSafely {
-        model.completeSuccessEventFlow.collect {
-            scaffoldState.snackbarHostState.showSnackbar(text)
-        }
-    }
-
-    MainContent(
-        modifier = modifier,
-        items = state.items,
-        categoryExpanded = state.categoryExpanded,
-        categories = state.categories,
-        selectedCategory = state.categories.find { it.id == state.currentCategoryId && it.id != null },
-        inputText = state.inputText,
-        onItemClicked = model::onItemClicked,
-        onItemDoneChanged = model::onItemDoneChanged,
-        onItemDeleteClicked = model::onItemDeleteClicked,
-        onAddItemClicked = model::onAddItemClicked,
-        onInputTextChanged = model::onInputTextChanged,
-        onCategoryClicked = model::onCategoryClicked,
-        onCategoryExpended = model::onCategoryExpended,
-        onCategoryDismissed = model::onCategoryDismissed,
-        onRefreshClick = model::onRefresh,
-        onAddClicked = {
-            model.showAddWindow()
+    val scope = rememberCoroutineScope()
+    val global = AppStore.current
+    val model = remember { TaskStore(scope, global) }
+    val state by model.state.collectAsState()
+    val action = model.action
+    val rewardCatalog = rememberRewardCatalog(
+        needSkills = state.items.any { row ->
+            row.task.skillIds.isNotEmpty() && (row.task.exp != 0 || row.task.subTasks.any { it.exp != 0 })
+        },
+        needItems = state.items.any { row ->
+            row.task.items.isNotEmpty() || row.task.itemId > 0 || row.task.subTasks.any { it.items.isNotEmpty() }
         }
     )
-
-    if (state.showAddWindow) {
-        val state = mutableStateOf(state.currentCategoryId)
-        showAddDialog(state.value, onCloseAction = {
-            model.hideAddWindow()
-        }, onCloseAndSuccessAdded = {
-            model.hideAddWindow()
-            coroutineScope.launchSafely {
-                scaffoldState.snackbarHostState.showSnackbar(Strings.getAddTasksSuccess())
+    var lists by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    var archive by remember { mutableStateOf<TaskCategory?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    val current = state.categories.find { it.id == state.currentCategoryId }
+    val views = TaskView.entries.map { view ->
+        val label = stringResource(view.label)
+        TaskCategory.builder { setId(view.key); setName(label) }
+    }
+    val busy = state.loading || action.busy
+    Column(modifier) {
+        if (!adding && !lists && state.editing == null) TaskNotice(action)
+        if (state.loading && state.pageState != net.lifeupapp.app.ui.view.PageState.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        TaskContent(
+            modifier = Modifier.weight(1f),
+            items = state.items,
+            rewardCatalog = rewardCatalog,
+            categoryExpanded = menu,
+            categories = views + state.categories,
+            selectedCategory = current ?: views.find { it.id == state.currentCategoryId },
+            onItemClicked = { id -> if (!busy) model.open(state.items.find { it.id == id }) },
+            onItemDoneChanged = model::complete,
+            busy = busy,
+            onCategoryClicked = { menu = false; model.onRefresh(it, false) },
+            onCategoryExpended = { menu = true },
+            onCategoryDismissed = { menu = false },
+            onRefreshClick = { rewardCatalog.refresh(); model.onRefresh() },
+            onAddClicked = { action.clear(); adding = true },
+            onAddCategoryClicked = { action.clear(); lists = true },
+            onHideCategory = { archive = current },
+            canHideCategory = current != null,
+            pageState = state.pageState
+        )
+    }
+    archive?.let { category ->
+        ConfirmDialog(
+            stringResource(Res.string.category_archive),
+            stringResource(Res.string.taskx_archive, category.name),
+            onConfirm = { model.category(null, category.id, true) {}; archive = null },
+            onDismiss = { archive = null }
+        )
+    }
+    if (lists) Dialog(stringResource(Res.string.taskx_lists), { lists = false }) {
+        var name by remember { mutableStateOf("") }
+        var rename by remember { mutableStateOf(current?.name.orEmpty()) }
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Field(Res.string.category_name, name) { name = it }
+            DeskButton({ model.category(name.trim(), null, null) { lists = false } }, enabled = !busy && name.isNotBlank()) {
+                Text(stringResource(Res.string.category_add))
             }
-            model.onRefresh()
-        })
+            if (current != null) {
+                Divider()
+                Field(Res.string.category_rename, rename) { rename = it }
+                DeskOutline(
+                    { model.category(rename.trim(), current.id, null) { lists = false } },
+                    enabled = !busy && rename.isNotBlank() && rename.trim() != current.name
+                ) { Text(stringResource(Res.string.task_save)) }
+            }
+            TaskNotice(action)
+            state.archivedCategories.forEach { category ->
+                DeskOutline({ model.category(null, category.id, false) { lists = false } }, enabled = !busy) {
+                    Text(stringResource(Res.string.category_unarchive) + "   " + category.name)
+                }
+            }
+        }
     }
-
-//    Button(onClick = {
-//        coroutineScope.launch {
-//            val snackbarResult = scaffoldState.snackbarHostState.showSnackbar(
-//                message = "This is your message",
-//                actionLabel = "Do something"
-//            )
-//            when (snackbarResult) {
-//                SnackbarResult.Dismissed -> TODO()
-//                SnackbarResult.ActionPerformed -> TODO()
-//            }
-//        }
-//    }) {
-//        Text(text = "Click me!")
-//    }
-
-    state.editingItem?.also { item ->
-        // we need skill lists
-        val statusStore = remember { StatusStore(coroutineScope, globalStore) }
-        // we need item list
-        val shopStore = remember { ShopStore(coroutineScope, globalStore) }
-        val taskStore = remember { TaskStore(coroutineScope, globalStore) }
-        val statusState by statusStore.state.collectAsState(Dispatchers.Main)
-        val shopState by shopStore.state.collectAsState(Dispatchers.Main)
-        val taskStatus by taskStore.state.collectAsState(Dispatchers.Main)
-
-        TaskDetailsViewDialog(
-            item = item,
-            skills = statusState.skills,
-            shopItems = shopState.shopItems,
-            taskCategories = taskStatus.categories,
-            onCloseClicked = model::onEditorCloseClicked,
-        )
+    if (adding) Dialog(stringResource(Res.string.add_tasks_dialog_title), { if (!action.busy) adding = false }, scrollContent = false) {
+        TaskEditor(TaskDraft(category = current?.id ?: state.categories.firstOrNull()?.id), state.categories, action, catalog = rewardCatalog, cancel = { adding = false }) {
+            adding = false
+            model.onRefresh(it)
+        }
+    }
+    state.editing?.let { item ->
+        key(item.id) { TaskDetailsViewDialog(item, model, rewardCatalog) }
     }
 }
-
-@Composable
-private fun showAddDialog(
-    defaultCategoryId: Long?,
-    onCloseAction: () -> Unit,
-    onCloseAndSuccessAdded: () -> Unit
-) {
-    val screenSize = Toolkit.getDefaultToolkit().screenSize
-    val width = screenSize.width
-    val height = screenSize.height
-    val windowWidth = if (width > 1920) 1200 else 800
-    val windowHeight = if (height > 1080) 900 else 600
-
-    Window(
-        onCloseRequest = {
-            onCloseAction()
-        },
-        state = rememberWindowState(
-            position = WindowPosition(alignment = Alignment.Center),
-            size = DpSize(windowWidth.dp, windowHeight.dp)
-        ),
-        title = Strings.add_tasks_dialog_title
-    ) {
-        AddTaskScreen(
-            defaultCategoryId = defaultCategoryId ?: 0L,
-            addSuccess = onCloseAndSuccessAdded
-        )
-    }
-}
-
-private val TaskState.editingItem: TodoItem?
-    get() = editingItemId?.let(items::firstById)
-
-private fun List<TodoItem>.firstById(id: Long): TodoItem =
-    first { it.id == id }

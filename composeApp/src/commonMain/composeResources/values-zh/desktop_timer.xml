@@ -1,0 +1,8 @@
+<resources>
+    <string name="dtimer_name">專注名稱（選填）</string>
+    <string name="dtimer_invalid">時長須大於零，秒數請填 0 至 59。</string>
+    <string name="dtimer_record">專注記錄會儲存在這台電腦上。</string>
+    <string name="dtimer_break">休息時間不計入專注時長。</string>
+    <string name="dtimer_end_break">結束休息</string>
+    <string name="dtimer_discard">是否放棄本次專注？這段時間不會儲存為專注記錄。</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="desk_sidebar_level">Lv. %1$d</string>
+    <string name="desk_sidebar_attribute">%1$s, level %2$d</string>
+    <string name="desk_sidebar_open">View balance and attributes</string>
+</resources>

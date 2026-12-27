@@ -1,0 +1,16 @@
+<resources>
+    <string name="desk_backup_failed">Transfer failed. Check the phone connection, file permissions and available disk space.</string>
+    <string name="desk_formula_hidden">All crafting lists are hidden. Show or create a list before adding a recipe.</string>
+    <string name="desk_formula_default">Use the default list on the phone.</string>
+    <string name="desk_formula_max">Max</string>
+    <string name="desk_formula_review">Keep the original recipe?</string>
+    <string name="desk_formula_lost_text">The phone saves only the list, materials and outputs. Overwriting this recipe will clear its name and description. Save a new recipe to keep the original intact.</string>
+    <string name="desk_formula_overwrite">Overwrite original</string>
+    <string name="desk_formula_copy">Save as new</string>
+    <string name="desk_connection_issue">Connection interrupted</string>
+    <string name="desk_balance_previous">Last balance %1$d</string>
+    <string name="desk_connection_retry">Reconnect</string>
+    <string name="desk_endpoint_ready">%1$s filled in. Select Connect to switch phones.</string>
+    <string name="desk_update_unavailable">No valid download address was returned. Check for updates again later.</string>
+    <string name="desk_update_open_failed">Could not open the link. Check your default browser.</string>
+</resources>

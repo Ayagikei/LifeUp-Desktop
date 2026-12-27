@@ -1,0 +1,4 @@
+<resources>
+    <string name="marketui_shortage">已擁有 %1$d 件，還差 %2$d 件</string>
+    <string name="marketui_disabled">無法使用</string>
+</resources>
