@@ -187,6 +187,66 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         check("8" in inputs())
         input("19", 1)
         check("10–19" in labels() && getString(Res.string.taskx_coin_error) !in labels())
+
+        val dormant = TaskDraft(name = "Read", frequency = 0, cycles = "7")
+        var schedule by mutableStateOf(dormant)
+        scene.setContent { AppTheme { Column { Schedule(schedule, dormant) { schedule = it } } } }
+        frame()
+        check(getString(Res.string.schedule_rule_kept) in labels())
+        schedule = dormant.copy(frequency = -1)
+        frame()
+        check(getString(Res.string.schedule_unlimited_rule) in labels())
+        check(getString(Res.string.schedule_rule_kept) !in labels())
+        schedule = dormant.copy(frequency = 7)
+        frame()
+        check(getString(Res.string.schedule_clear_phone) in labels())
+        click(getString(Res.string.taskx_after, "7"))
+        check(getString(Res.string.schedule_never) !in labels())
+        check(getString(Res.string.taskx_end) in labels())
+
+        val current = dormant.copy(frequency = 1, start = 1801000000000L)
+        schedule = current
+        scene.setContent {
+            CompositionLocalProvider(LocalApiCapabilities provides setOf("edit_task.clear_repeat_end", "edit_task.auto_start")) {
+                AppTheme { Column { Schedule(schedule, current) { schedule = it } } }
+            }
+        }
+        frame()
+        check(getString(Res.string.schedule_clear_phone) !in labels())
+        click(getString(Res.string.desk_start_reset))
+        check(schedule.start == null)
+        click(getString(Res.string.taskx_after, "7"))
+        click(getString(Res.string.schedule_never))
+        check(!schedule.hasEndRule && schedule.frequency == 1)
+
+        val relative = current.copy(frequency = 13, beforeDeadline = 90_000L, reminder = null, deadline = 1802000000000L)
+        schedule = relative
+        var flags by mutableStateOf(emptySet<String>())
+        scene.setContent {
+            CompositionLocalProvider(LocalApiCapabilities provides flags) {
+                AppTheme { Column { Schedule(schedule, relative) { schedule = it } } }
+            }
+        }
+        frame()
+        val interval = getString(Res.string.task_details_frequency_custom, 13)
+        check("13" in interval && interval in labels())
+        val reminder = getString(Res.string.desk_reminder_due_time, "1.5")
+        val none = getString(Res.string.desk_reminder_none)
+        check(reminder in labels() && none !in labels())
+        check(getString(Res.string.desk_reminder_preserved) in labels())
+        check(schedule.copy(notes = "only notes").params(relative, flags) == listOf("notes" to "only notes"))
+        flags = setOf("edit_task.clear_reminder")
+        frame()
+        click(reminder)
+        click(none)
+        check(!schedule.hasReminder && schedule.params(relative, flags) == listOf("clear_reminder" to "true"))
+        click(none)
+        click(reminder)
+        check(schedule == relative)
+        flags = setOf("task.relative_reminder")
+        frame()
+        click(reminder)
+        check(none !in labels())
     } finally {
         scene.close()
         surface.close()

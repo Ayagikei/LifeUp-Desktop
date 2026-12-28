@@ -42,7 +42,14 @@ Use a trusted local network. Traffic between Desktop and Cloud uses HTTP. Pairin
 - Run a countdown or stopwatch on the computer, even offline. Sync completed focus records later, or control the phone timer when you want the phone to handle rewards.
 - Review and export statistics, balances, experience, inventory changes, step counts and level rules. Save backups on the computer and send a backup to the phone for restoration.
 
-Reading item effects, task backgrounds and repeat settings requires LifeUp 1.109.6 and LifeUp Cloud 3.0.8 or later. Keep the phone service running when reading or updating phone data.
+### Working with different phone versions
+
+Keep LifeUp Cloud running to read or change phone data. Local focus sessions can continue offline. Reconnect after upgrading either phone app so Desktop can check which actions are available.
+
+- Reading item effects, task backgrounds and repeat settings requires LifeUp 1.109.6 and LifeUp Cloud 3.0.8 or later. Further controls depend on the features [reported by the connected phone and Cloud](https://docs.lifeupapp.fun/en/#/guide/api-reference?id=get-info).
+- With compatible versions you can remove a repeat limit without changing the schedule, preview templates using the phone’s time zone, find unlisted items in Inventory, and change the task linked to a focus record without changing its reward. Older versions may require completing those edits on the phone.
+- If a submission loses its reply, check the phone before creating another record. Retrying a saved desktop session reuses the same identifier on supported phones. Older versions compare times and duration.
+- Review backup options before sharing a file. Older phone builds can include account information even when media is excluded. Use `.lfbak` to restore a backup. Compatible phones can also open older `.db` and `.zip` files. Keep Cloud in the foreground and confirm the restore on your phone.
 
 ### Run from source
 

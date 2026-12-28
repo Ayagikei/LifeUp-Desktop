@@ -37,11 +37,11 @@ internal fun parseEnd(text: String, zone: ZoneId = ZoneId.systemDefault()): Long
     null
 }
 
-private fun clockText(time: Long) = clockFormat.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
-
 private val timeOnly = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
 
-private fun PomodoroRecord.range(): String {
+private fun PomodoroRecord.range(): String = recordRange(startTime, endTime)
+
+private fun recordRange(startTime: Long?, endTime: Long?): String {
     val zone = ZoneId.systemDefault()
     val start = startTime?.let { Instant.ofEpochMilli(it).atZone(zone) }
     val end = endTime?.let { Instant.ofEpochMilli(it).atZone(zone) }
@@ -66,6 +66,9 @@ internal fun RecordCard(record: PomodoroRecord, store: PomodoroStore, edit: () -
                 }
                 val range = record.range()
                 if (range.isNotEmpty()) Text(range, style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText)
+                record.taskId?.let { taskId ->
+                    LinkedTaskName(store.tasks.find { it.id == taskId }?.name ?: "#$taskId")
+                }
                 if (record.reward > 0) {
                     RewardPill(stringResource(Res.string.tmx_paid, record.reward.toString().removeSuffix(".0")),
                         LocalAppPalette.current.accentInk)
@@ -120,15 +123,25 @@ internal fun RecordForm(record: PomodoroRecord?, store: PomodoroStore, close: ()
     var minutes by remember { mutableStateOf((initial / 60000).toString()) }
     var seconds by remember { mutableStateOf((initial / 1000 % 60).toString()) }
     var end by remember { mutableStateOf(record?.endTime ?: manualEndMinute(System.currentTimeMillis())) }
-    var task by remember { mutableStateOf<Long?>(null) }
+    val canLink = record != null && "pomodoro.link_only" in store.capabilities
+    val initialTask = if (canLink) record?.taskId else null
+    var task by remember { mutableStateOf(initialTask) }
     val paid = (record?.reward ?: 0.0) > 0
     var reward by remember { mutableStateOf(paid) }
     val duration = if (record != null && minutes == (initial / 60000).toString() &&
         seconds == (initial / 1000 % 60).toString()) initial else durationMillis(minutes, seconds)
-    val args = recordArgs(record, duration, task, reward, end)
+    val linkChanged = canLink && task != initialTask
+    val linkOnly = linkChanged && duration == initial && reward == paid
+    val args = when {
+        linkOnly -> linkArgs(record?.id, task)
+        linkChanged && task == null -> null
+        else -> recordArgs(record, duration, task.takeIf { !canLink || linkChanged }, reward, end)
+    }
+    val keyedPending = record == null && args != null && store.manualAdds.keyedPending(args)
     val prior = if (record == null && args != null) store.manualAdds.status(args) else null
-    val changed = record == null || duration != initial || task != null || reward != paid
-    Dialog(title, onCloseRequest = { if (!store.sending) close() }) {
+    val changed = record == null || duration != initial || task != initialTask || reward != paid
+    Dialog(title, onCloseRequest = { if (!store.sending) close() },
+        preferredHeight = if (record == null) 620.dp else 550.dp) {
         AppCard(contentPadding = PaddingValues(AppDimens.space24)) {
             Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
                 Text(title, style = MaterialTheme.typography.h6)
@@ -140,22 +153,29 @@ internal fun RecordForm(record: PomodoroRecord?, store: PomodoroStore, close: ()
                     }
                 }
                 DurationFields(minutes, seconds, { minutes = it }, { seconds = it })
-                if (args == null) Text(stringResource(if (record == null) Res.string.tmx_invalid else Res.string.tmx_span),
+                if (args == null) Text(stringResource(when {
+                    linkChanged -> Res.string.focus_separate_edits
+                    record == null -> Res.string.tmx_invalid
+                    else -> Res.string.tmx_span
+                }),
                     color = MaterialTheme.colors.error)
                 if (record == null && args != null) {
-                    Text(clockText(args.toMap().getValue("start_time").toLong()) + " → " + clockText(end))
+                    Text(recordRange(args.toMap().getValue("start_time").toLong(), end),
+                        style = MaterialTheme.typography.body2, color = MaterialTheme.colors.unimportantText)
                 }
                 Divider(color = MaterialTheme.colors.cardBorder)
                 Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
                     Text(stringResource(Res.string.tmx_task), style = MaterialTheme.typography.subtitle2)
-                    if (record != null && task == null) Text(stringResource(Res.string.tmx_keep),
+                    if (record != null && !canLink && task == null) Text(stringResource(Res.string.tmx_keep),
                         style = MaterialTheme.typography.body2, color = MaterialTheme.colors.unimportantText)
                     NamePicker(store.tasks, task, { task = it })
                     ReadFailure(store.taskError, store::loadTasks)
-                    if (task != null) Text(stringResource(Res.string.tmx_task_effect), style = MaterialTheme.typography.body2)
+                    if (task != null && !linkOnly) Text(stringResource(Res.string.tmx_task_effect), style = MaterialTheme.typography.body2)
                 }
-                if (paid) Text(stringResource(Res.string.tmx_recalc))
+                if (linkOnly) Text(stringResource(if (task == null) Res.string.focus_unlink else Res.string.focus_relink))
+                else if (paid) Text(stringResource(Res.string.tmx_recalc))
                 else RewardOption(reward) { reward = it }
+                if (keyedPending && !store.sending) Text(stringResource(Res.string.focus_pending_retry))
                 if (prior != null && !store.sending) {
                     Text(stringResource(if (prior == FocusSync.Lookup.FOUND) Res.string.focus_manual_found
                         else Res.string.focus_manual_unknown), style = MaterialTheme.typography.body2)
@@ -167,7 +187,7 @@ internal fun RecordForm(record: PomodoroRecord?, store: PomodoroStore, close: ()
                     DeskButton({
                         if (args != null) store.send(if (record == null) "add_pomodoro" else "edit_pomodoro", args, close)
                     }, Modifier.weight(1f), enabled = args != null && changed && !store.sending) {
-                        Text(stringResource(if (prior == null) Res.string.tmx_save else Res.string.focus_retry))
+                        Text(stringResource(if (prior == null && !keyedPending) Res.string.tmx_save else Res.string.focus_retry))
                     }
                 }
             }

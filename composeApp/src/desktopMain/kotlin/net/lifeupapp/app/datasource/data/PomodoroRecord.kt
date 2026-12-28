@@ -8,15 +8,18 @@ data class PomodoroRecord(
     val startTime: Long?,
     val endTime: Long?,
     val duration: Long,
-    val reward: Double
+    val reward: Double,
+    val taskId: Long? = null,
 ) {
     class Builder {
+        private var taskId: Long? = null
         private var id: Long? = null
         private var startTime: Long? = null
         private var endTime: Long? = null
         private var duration: Long = 0
         private var reward: Double = 0.0
 
+        fun setTaskId(taskId: Long?) = apply { this.taskId = taskId }
         fun setId(id: Long?) = apply { this.id = id }
         fun setStartTime(startTime: Long?) = apply { this.startTime = startTime }
         fun setEndTime(endTime: Long?) = apply { this.endTime = endTime }
@@ -29,7 +32,8 @@ data class PomodoroRecord(
                 startTime = startTime,
                 endTime = endTime,
                 duration = duration,
-                reward = reward
+                reward = reward,
+                taskId = taskId,
             )
         }
     }

@@ -28,7 +28,7 @@ import net.lifeupapp.app.ui.theme.unimportantText
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-private enum class Form { ATM, SETTINGS, STEPS, ADJUST, SKILL, GROUP, LEVELS }
+private enum class Form { ATM, SETTINGS, STEPS, ADJUST, SKILL, HIDDEN, GROUP, LEVELS }
 
 @Composable
 internal fun StatusContent(data: StatusStore.State, actions: GrowthActions, reload: () -> Unit) {
@@ -36,6 +36,7 @@ internal fun StatusContent(data: StatusStore.State, actions: GrowthActions, relo
     var skill by remember { mutableStateOf<Skill?>(null) }
     var group by remember { mutableStateOf<SkillGroup?>(null) }
     var search by remember { mutableStateOf("") }
+    if (form != null || search.isNotEmpty()) net.lifeupapp.app.ui.DeferCloudRefresh()
     fun open(next: Form, item: Skill? = null, section: SkillGroup? = null) {
         if (actions.busy) return
         actions.clear()
@@ -44,6 +45,7 @@ internal fun StatusContent(data: StatusStore.State, actions: GrowthActions, relo
         form = next
     }
     fun close() { form = null }
+    val canRestore = "skill.include_hidden" in rememberApiCapabilities()
     val visible = data.skills.filter { it.name.contains(search.trim(), true) || it.desc.contains(search.trim(), true) }
     val grouped = visible.groupBy { it.groupId }
     val existing = data.groups.mapNotNull { it.id }.toSet()
@@ -57,6 +59,7 @@ internal fun StatusContent(data: StatusStore.State, actions: GrowthActions, relo
                 Row(Modifier.fillMaxWidth().padding(top = AppDimens.space8), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
                     Text(stringResource(Res.string.task_details_skills), Modifier.weight(1f), style = MaterialTheme.typography.h6)
+                    if (canRestore) DeskTextButton({ open(Form.HIDDEN) }) { Text(stringResource(Res.string.skill_hidden)) }
                     DeskTextButton({ open(Form.GROUP) }) { Text(stringResource(Res.string.skill_group_add)) }
                     DeskButton({ open(Form.SKILL) }) {
                         Icon(Icons.Default.Add, null, Modifier.size(AppDimens.iconSm))
@@ -105,6 +108,7 @@ internal fun StatusContent(data: StatusStore.State, actions: GrowthActions, relo
         Form.SETTINGS -> SettingsForm(data, actions, ::close)
         Form.STEPS -> StepsForm(actions, ::close)
         Form.ADJUST -> AdjustForm(data, actions, ::close)
+        Form.HIDDEN -> if (canRestore) HiddenSkills(actions, ::close)
         Form.SKILL -> SkillForm(skill, data.groups, actions, ::close)
         Form.GROUP -> GroupForm(group, actions, ::close)
         null -> Unit

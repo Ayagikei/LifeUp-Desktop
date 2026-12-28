@@ -5,5 +5,5 @@
     <string name="desk_start_adjust">Set start time</string>
     <string name="desk_start_reset">Use automatic start</string>
     <string name="desk_start_restore">Keep original start time</string>
-    <string name="desk_repeat_rule">End repeat</string>
+    <string name="desk_repeat_rule">Ends</string>
 </resources>

@@ -15,6 +15,8 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
     private val api = ApiServiceImpl
     private val size = 30
     private var fetchJob: Job? = null
+    var fetching by mutableStateOf(false)
+        private set
     private var exportJob: Job? = null
     var state by mutableStateOf(FeelingsState())
         private set
@@ -22,6 +24,7 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
     data class FeelingsState(
         val pageState: PageState = PageState.Loading,
         val feelings: List<Feelings> = emptyList(),
+        val nextOffset: Int = 0,
         val showingDialog: Boolean = false,
         val exported: Int? = null,
         val saved: File? = null,
@@ -29,44 +32,58 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
         val editingFeeling: Feelings? = null,
         val saving: Boolean = false,
         val failed: Boolean = false,
+        val conflict: Boolean = false,
         val hasMore: Boolean = false
-    )
+    ) {
+        fun appendPage(page: List<Feelings>, pageSize: Int): FeelingsState {
+            // 手机在前面插入新记录时，下一页可能重复返回上一页末尾的记录。
+            val seen = feelings.mapNotNullTo(hashSetOf()) { it.id }
+            val entries = feelings + page.filter { it.id == null || seen.add(it.id) }
+            return copy(
+                feelings = entries, nextOffset = nextOffset + page.size, hasMore = page.size == pageSize,
+                pageState = if (entries.isEmpty()) PageState.Empty else PageState.Content
+            )
+        }
+    }
 
     init { onRefresh() }
 
     fun onRefresh() {
         fetchJob?.cancel()
-        state = state.copy(pageState = PageState.Loading, feelings = emptyList(), hasMore = true)
+        state = state.copy(pageState = PageState.Loading, feelings = emptyList(), nextOffset = 0, hasMore = true)
         loadMore()
     }
 
     fun loadMore() {
         if (fetchJob?.isActive == true || !state.hasMore) return
+        fetching = true
         fetchJob = scope.launch {
             try {
-                val page = api.getFeelings(state.feelings.size, size)
-                val entries = state.feelings + page
-                state = state.copy(
-                    feelings = entries, hasMore = page.size == size,
-                    pageState = if (entries.isEmpty()) PageState.Empty else PageState.Content
-                )
+                val page = api.getFeelings(state.nextOffset, size)
+                ensureActive()
+                state = state.appendPage(page, size)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 state = state.copy(pageState = PageState.Content, failed = true)
+            } finally {
+                if (isActive) fetching = false
             }
         }
     }
 
-    fun onAdd() { state = state.copy(showAddedDialog = true, editingFeeling = null, failed = false) }
+    fun onAdd() { state = state.copy(showAddedDialog = true, editingFeeling = null, failed = false, conflict = false) }
 
     fun onEdit(id: Long) {
         val entry = state.feelings.find { it.id == id } ?: return
-        state = state.copy(showAddedDialog = true, editingFeeling = entry, failed = false)
+        state = state.copy(showAddedDialog = true, editingFeeling = entry, failed = false, conflict = false)
     }
 
     fun onCloseAddDialog() {
-        if (!state.saving) state = state.copy(showAddedDialog = false, editingFeeling = null, failed = false)
+        if (state.saving) return
+        val refresh = state.conflict
+        state = state.copy(showAddedDialog = false, editingFeeling = null, failed = false, conflict = false)
+        if (refresh) onRefresh()
     }
 
     fun toggleFavorite(id: Long) {
@@ -77,19 +94,28 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
         }
     }
 
-    fun deleteFeeling(id: Long) = mutate {
-        api.callApiWithResult("feeling", listOf("id" to id.toString(), "delete" to "true"))
+    fun deleteFeeling(id: Long, capabilities: Set<String>) = mutate {
+        val entry = state.feelings.firstOrNull { it.id == id } ?: return@mutate
+        val params = buildList {
+            add("id" to id.toString())
+            add("delete" to "true")
+            if ("feeling.edit_fields" in capabilities) entry.revision?.let { add("expected_revision" to it) }
+            if ("feeling.image_patch" in capabilities) entry.imageRevision?.let { add("expected_image_revision" to it) }
+        }
+        api.callApiWithResult("feeling", params)
         onRefresh()
     }
 
     private fun mutate(action: suspend () -> Unit) {
         if (state.saving) return
-        state = state.copy(saving = true, failed = false)
+        state = state.copy(saving = true, failed = false, conflict = false)
         scope.launch {
             try {
                 action()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: IOException) {
+                state = state.copy(failed = true, conflict = e.message?.contains("feeling_revision_conflict") == true)
             } catch (_: Exception) {
                 state = state.copy(failed = true)
             } finally {
@@ -99,16 +125,22 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
     }
 
     fun saveFeeling(
-        content: String, time: Long, kept: List<String>, files: List<File>, type: Int?, target: Long?
+        content: String, time: Long, kept: List<String>, files: List<File>, type: Int?, target: Long?,
+        usageCount: Int?, capabilities: Set<String>
     ) = mutate {
         val entry = state.editingFeeling
         val uploaded = if (files.isEmpty()) emptyList() else api.uploadFilesToUris(files)
         if (uploaded.size != files.size || uploaded.any { it.isBlank() }) throw IOException("Incomplete upload")
-        val changed = files.isNotEmpty() || kept != entry?.attachments.orEmpty()
-        api.createOrUpdateFeeling(
-            id = entry?.id, content = content, time = time.takeUnless { entry?.time == it },
-            imageUris = if (changed) kept + uploaded else null,
-            relateType = type, relateId = if (type == 2) 0L else target
+        val canPatch = "feeling.image_patch" in capabilities
+        val images = journalImageUpdate(entry?.attachments, kept, uploaded, canPatch)
+        val fields = journalEditFields(entry, content, time, type, target, usageCount, capabilities)
+        api.sendFeeling(
+            id = entry?.id, content = fields.content, time = fields.time,
+            imageUris = images?.uris, appendImages = images?.append == true,
+            removeImages = images?.removed.orEmpty(),
+            relateType = fields.type, relateId = fields.target, usageCount = fields.usageCount,
+            expectedRevision = fields.expectedRevision,
+            expectedImageRevision = entry?.imageRevision?.takeIf { canPatch && images?.append == false }
         ).getOrThrow()
         state = state.copy(showAddedDialog = false, editingFeeling = null)
         onRefresh()
@@ -116,7 +148,7 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
 
     fun showExport(show: Boolean) { state = state.copy(showingDialog = show) }
     fun cancelExport() { exportJob?.cancel() }
-    fun dismissMessage() { state = state.copy(saved = null, failed = false) }
+    fun dismissMessage() { state = state.copy(saved = null, failed = false, conflict = false) }
 
     fun export(dir: File, dateFormat: String, favoritesOnly: Boolean) {
         if (exportJob?.isActive == true) return

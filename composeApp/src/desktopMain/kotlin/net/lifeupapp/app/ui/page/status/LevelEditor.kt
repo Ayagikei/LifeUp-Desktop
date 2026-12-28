@@ -255,12 +255,53 @@ private fun RulesInput(
                 unchanged = { currentLevels() == book }, matches = { currentLevels().sameRules(edited) }))
         }, enabled = message == null && rows != book.rows) { Text(stringResource(Res.string.lvl_save)) }
     }
+    RuleSwitch(book, rows == book.rows, confirm)
+}
+
+@Composable
+private fun RuleSwitch(book: LevelBook, unchanged: Boolean, confirm: (Change) -> Unit) {
+    val supportsPreview = "level_define.source" in rememberApiCapabilities()
+    val source = if (book.custom) "builtin" else "custom"
+    var preview by remember(book, supportsPreview) { mutableStateOf<LevelBook?>(null) }
+    var failed by remember(book) { mutableStateOf(false) }
+    var retry by remember(book) { mutableStateOf(0) }
+    LaunchedEffect(book, supportsPreview, retry) {
+        if (supportsPreview) {
+            failed = false
+            request { currentLevels(source) }.onSuccess { preview = it }.onFailure { failed = true }
+        }
+    }
+    val target = preview
     val switch = stringResource(if (book.custom) Res.string.lvl_reset else Res.string.lvl_restore)
-    val prompt = stringResource(if (book.custom) Res.string.lvl_reset_confirm else Res.string.lvl_restore_confirm)
+    val prompt = stringResource(when {
+        book.custom -> Res.string.lvl_reset_confirm
+        supportsPreview -> Res.string.level_preview_confirm
+        else -> Res.string.lvl_restore_confirm
+    })
     Divider(color = LocalAppPalette.current.border)
+    if (supportsPreview) {
+        Text(stringResource(if (book.custom) Res.string.level_preview_builtin else Res.string.level_preview_custom),
+            style = MaterialTheme.typography.subtitle2)
+        when {
+            target == null -> LoadMessage(!failed, if (failed) "" else null) { retry++ }
+            target.activeCustom != book.custom -> Text(stringResource(Res.string.lvl_stale), color = MaterialTheme.colors.error)
+            target.rows.isEmpty() -> Text(stringResource(Res.string.level_preview_empty))
+            else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp)) {
+                itemsIndexed(target.rows) { _, row ->
+                    val end = if (row.end == Int.MAX_VALUE.toString()) "∞" else row.end
+                    val label = if (row.start == end) stringResource(Res.string.level_preview_single, row.start, row.exp)
+                    else stringResource(Res.string.level_preview_range, row.start, end, row.exp)
+                    Text(label)
+                }
+            }
+        }
+    }
     DeskOutline({
         confirm(Change(prompt, "level_define", listOf("custom" to (!book.custom).toString()),
-            unchanged = { currentLevels() == book },
-            matches = { currentLevels().let { it.custom != book.custom && it.rows.isNotEmpty() } }))
-    }, enabled = rows == book.rows) { Text(switch) }
+            unchanged = { currentLevels() == book && (target == null || currentLevels(source) == target) },
+            matches = { currentLevels().let {
+                it.custom != book.custom && it.rows.isNotEmpty() && (target == null || it.sameRules(target))
+            } }))
+    }, enabled = unchanged && (!supportsPreview ||
+        (target != null && target.activeCustom == book.custom && target.rows.isNotEmpty()))) { Text(switch) }
 }

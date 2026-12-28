@@ -1,0 +1,9 @@
+<resources>
+    <string name="history_search_all">Search history</string>
+    <string name="history_search_rewards">Search history, attributes or items</string>
+    <string name="history_upgrade">Only loaded records are searched. Update LifeUp and LifeUp Cloud to search all history.</string>
+    <string name="history_no_loaded_match">No matches in loaded records. Load more to keep looking.</string>
+    <string name="history_dates">Filter by end time</string>
+    <string name="history_unbounded">Any time</string>
+    <string name="history_invalid_range">The end time must be on or after the start time.</string>
+</resources>

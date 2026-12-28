@@ -16,6 +16,9 @@ fun shopChecks() {
     val missing = owned.copy(ownNumber = 0)
     check(!inventory.includes(missing) && inventory.trade(missing) == null && shop.trade(missing)?.buy == true)
     val unlisted = owned.copy(unlist = true)
+    val extra = unlisted.copy(id = 12)
+    check(mergeCatalog(listOf(missing), listOf(owned, extra)) == listOf(owned, extra))
+    check(mergeCatalog(listOf(owned), emptyList()) == listOf(owned))
     check(!shop.includes(unlisted) && shop.trade(unlisted) == null && inventory.trade(unlisted)?.buy == false)
     for (blocked in listOf(owned.copy(disablePurchase = true), owned.copy(stockNumber = 0), owned.copy(maxPurchaseNumber = 0))) {
         check(shop.trade(blocked) == null && inventory.trade(blocked)?.buy == false)
@@ -105,6 +108,17 @@ fun shopChecks() {
         check(review(latest.copy(effects = listOf(craft.first(), Effect(3)))).effects?.last()?.type == 3)
     }
     val edit = fromPhone.copy(price = "13")
+    val described = fromPhone.copy(desc = "Existing")
+    check(!fromPhone.valid(described) && fromPhone.valid(described, clearDesc = true))
+    check(fromPhone.params(described).toMap() == mapOf("id" to "10", "clear_desc" to "true"))
+    check(fromPhone.conflicts(described, described.copy(desc = "Updated")))
+    val icon = java.io.File("icon.png")
+    val sound = java.io.File("bell.wav")
+    val media = described.copy(iconFile = icon, effects = listOf(Effect(16, text = sound.name, soundFile = sound)))
+    val uploaded = media.params(described, mapOf(icon to "content://test/a.png", sound to "content://test/b.wav")).toMap()
+    check(uploaded["set_icon"] == "content://test/a.png")
+    val audioInfo = Json.parseToJsonElement(uploaded.getValue("effects")).jsonArray.single().jsonObject.getValue("info")
+    check(audioInfo.jsonObject.value("uri") == "content://test/b.wav" && "file_name" !in audioInfo.jsonObject)
     check(edit.params(fromPhone).toMap() == mapOf("id" to "10", "set_price" to "13"))
     check(edit.conflicts(fromPhone, fromPhone.copy(price = "40")))
     check(!edit.conflicts(fromPhone, fromPhone.copy(owned = "3")))
@@ -120,6 +134,8 @@ fun shopChecks() {
     check(!add.copy(owned = "-1").valid(fresh))
     check(transactionParams(9, true, 4).toMap()["purchase_quantity"] == "4")
     check(transactionParams(1, false, 3).toMap()["use_times"] == "3")
+    val useFailures = (listOf(2, 7) + (8..16)).map { transactionResult(false, it) }
+    check(useFailures.distinct().size == useFailures.size) { "Each phone use restriction needs a specific explanation" }
     check(transactionResult(false, 0) != transactionResult(false, 5))
     check(transactionResult(true, 0) != transactionResult(true, null))
 }

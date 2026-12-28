@@ -20,6 +20,7 @@ internal class RewardCatalog(
     private val directory: SkillDirectory = SkillDirectory(scope, fetchSkills),
 ) {
     val skills get() = directory.byId
+    val skillLabels get() = directory.labels
     var items by mutableStateOf<Map<Long, ShopItem>>(emptyMap())
         private set
     var itemsLoaded by mutableStateOf(false)
@@ -52,7 +53,7 @@ internal class RewardCatalog(
         items[reward.itemId]?.name?.contains(query, ignoreCase = true) == true
 
     fun matches(rewards: Rewards, query: String): Boolean =
-        (rewards.exp != 0 && rewards.skillIds.any { skills[it]?.name?.contains(query, ignoreCase = true) == true }) ||
+        (rewards.exp != 0 && rewards.skillIds.any { skillLabels[it]?.name?.contains(query, ignoreCase = true) == true }) ||
             rewards.items.any { itemMatches(it, query) }
 
     fun matches(task: Task, query: String): Boolean =
@@ -97,7 +98,7 @@ internal fun Task.rewards() = Rewards(exp, skillIds, coin, coinVariable, rewardI
 internal fun SubTask.rewards(parent: Task) =
     Rewards(exp, parent.skillIds, coin ?: 0L, 0L, items)
 
-internal fun Achievement.rewards() = Rewards(exp, emptyList(), coin, coinVariable, items.orEmpty().ifEmpty {
+internal fun Achievement.rewards() = Rewards(exp, skills.orEmpty(), coin, coinVariable, items.orEmpty().ifEmpty {
     itemId?.takeIf { it > 0 }?.let { listOf(RewardItem(it, (itemAmount ?: 1).coerceAtLeast(1))) }.orEmpty()
 })
 

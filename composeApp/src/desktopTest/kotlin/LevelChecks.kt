@@ -4,10 +4,22 @@ import kotlinx.serialization.json.*
 import net.lifeupapp.app.ui.page.status.*
 
 fun levelChecks() {
+    skillContractChecks()
     val raw = """[{"id":8,"levelStart":1,"levelEnd":2,"perLevelExp":300,"extra":{"active":true}},
         {"level_start":3,"level_end":2147483647,"per_level_exp":500000}]"""
     val book = readLevelBook(mapOf("custom" to JsonPrimitive(true), "levels" to JsonPrimitive(raw)))
     check(book.custom && book.rows.size == 2)
+    check(book.activeCustom)
+    check(levelQuery(null) == listOf("query" to "true"))
+    check(levelQuery("custom") == listOf("query" to "true", "source" to "custom"))
+    check(levelQuery("builtin") == listOf("query" to "true", "source" to "builtin"))
+    val legacy = mapOf("custom" to JsonPrimitive(true), "levels" to JsonPrimitive(raw))
+    check(runCatching { readLevelBook(legacy, "custom") }.isFailure)
+    val preview = legacy + ("activeCustom" to JsonPrimitive(false))
+    val saved = readLevelBook(preview, "custom")
+    check(saved.custom && !saved.activeCustom && saved.sameRules(book))
+    check(runCatching { readLevelBook(preview, "builtin") }.isFailure)
+    check(runCatching { readLevelBook(preview) }.isFailure)
     val plan = planLevels(book.rows, 3)
     check(plan.startExp == 600 && plan.issue == null)
     check(planLevels(book.rows, 1).startExp == 0)

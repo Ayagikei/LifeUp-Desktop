@@ -4,6 +4,32 @@ import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 
+internal data class JournalImageUpdate(
+    val uris: List<String>?, val append: Boolean, val removed: List<String> = emptyList()
+)
+
+// Resending an unchanged attachment list would remove photos added on the phone since editing began.
+internal fun journalImageUpdate(
+    original: List<String>?, kept: List<String>, uploaded: List<String>,
+    canPatch: Boolean = false,
+): JournalImageUpdate? = when {
+    original.orEmpty() == kept && uploaded.isEmpty() -> null
+    original != null && original == kept -> JournalImageUpdate(uploaded, append = true)
+    original != null && canPatch -> {
+        // Match occurrences, including repeated copies of the same URI.
+        var next = 0
+        val removed = original.filter { uri ->
+            if (kept.getOrNull(next) == uri) {
+                next++
+                false
+            } else true
+        }
+        if (next == kept.size) JournalImageUpdate(uploaded.ifEmpty { null }, true, removed)
+        else JournalImageUpdate(kept + uploaded, false)
+    }
+    else -> JournalImageUpdate(kept + uploaded, append = false)
+}
+
 internal fun journalUploadName(file: File): String =
     "photo-${UUID.randomUUID()}.${file.imageExtension(file.name)}"
 

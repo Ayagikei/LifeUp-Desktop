@@ -64,7 +64,7 @@ internal fun ShopContent(
         val q = query.trim()
         store.items.filter {
             section.includes(it) &&
-                (if (id >= 0) it.categoryId == id else categories.isEmpty() || it.categoryId in ids) &&
+                (if (id >= 0) it.categoryId == id else store.categories.isEmpty() || it.categoryId in ids) &&
                 (it.name.contains(q, true) || it.desc.contains(q, true))
         }
     }
@@ -138,7 +138,7 @@ internal fun ShopContent(
                                             onClick = item.id?.let { { onOpen(ShopDialog.Edit(item, item.categoryId)) } },
                                             contentPadding = PaddingValues(AppDimens.space12)
                                         ) {
-                                            Merchandise(item, section, columns == 1, onOpen)
+                                            Merchandise(item, section, columns == 1, "item.relist" in store.capabilities, onOpen)
                                         }
                                     }
                                 }
@@ -177,7 +177,7 @@ private fun ShopTools(
 
 @Composable
 private fun ColumnScope.Merchandise(
-    item: ShopItem, section: ShopSection, compact: Boolean, onOpen: (ShopDialog) -> Unit,
+    item: ShopItem, section: ShopSection, compact: Boolean, canRelist: Boolean, onOpen: (ShopDialog) -> Unit,
 ) {
     val inventory = section == ShopSection.INVENTORY
     val preview = if (inventory) remember(item) { item.usePreview() } else null
@@ -185,12 +185,12 @@ private fun ColumnScope.Merchandise(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
             MerchandiseArt(item.name, item.icon, 68.dp, Modifier.size(88.dp))
             Column(Modifier.weight(1f)) { ProductDetails(item, preview) }
-            EditProduct(item, onOpen)
+            EditProduct(item, canRelist, onOpen)
         }
     } else {
         Box {
             MerchandiseArt(item.name, item.icon, 86.dp, Modifier.fillMaxWidth().height(104.dp))
-            Box(Modifier.align(Alignment.TopEnd)) { EditProduct(item, onOpen) }
+            Box(Modifier.align(Alignment.TopEnd)) { EditProduct(item, canRelist, onOpen) }
         }
         Spacer(Modifier.height(AppDimens.space12))
         ProductDetails(item, preview)
@@ -215,10 +215,15 @@ private fun ColumnScope.Merchandise(
 }
 
 @Composable
-private fun EditProduct(item: ShopItem, onOpen: (ShopDialog) -> Unit) {
-    DeskIconButton({ onOpen(ShopDialog.Edit(item, item.categoryId)) }, enabled = item.id != null) {
-        Icon(Icons.Default.Edit, stringResource(Res.string.shopx_edit), Modifier.size(17.dp),
-            tint = MaterialTheme.colors.unimportantText)
+private fun EditProduct(item: ShopItem, canRelist: Boolean, onOpen: (ShopDialog) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (item.unlist && canRelist && item.id != null) {
+            DeskTextButton({ onOpen(ShopDialog.Relist(item)) }) { Text(stringResource(Res.string.market_relist)) }
+        }
+        DeskIconButton({ onOpen(ShopDialog.Edit(item, item.categoryId)) }, enabled = item.id != null) {
+            Icon(Icons.Default.Edit, stringResource(Res.string.shopx_edit), Modifier.size(17.dp),
+                tint = MaterialTheme.colors.unimportantText)
+        }
     }
 }
 
@@ -243,6 +248,13 @@ private fun ProductDetails(item: ShopItem, preview: UsePreview?) {
         inventory -> null
         item.disablePurchase -> stringResource(Res.string.shopx_unavailable)
         item.stockNumber == 0 -> stringResource(Res.string.shopx_sold)
+        item.maxPurchaseNumber == 0 && item.purchaseLimitType != null -> stringResource(when (item.purchaseLimitType) {
+            in 0..3 -> Res.string.market_buy_period
+            10, 11 -> Res.string.market_buy_skill
+            in 20..24 -> Res.string.market_buy_time
+            30 -> Res.string.market_buy_owned
+            else -> Res.string.market_buy_condition
+        })
         item.maxPurchaseNumber == 0 -> stringResource(Res.string.purchase_not_enough_coin)
         item.stockNumber > 0 -> stringResource(Res.string.shopx_left, item.stockNumber)
         else -> null
@@ -255,5 +267,6 @@ private fun ProductDetails(item: ShopItem, preview: UsePreview?) {
         MetaChip(stringResource(Res.string.shopx_owned, item.ownNumber),
             color = if (item.ownNumber > 0) LocalAppPalette.current.accentInk else MaterialTheme.colors.unimportantText)
         if (label != null) MetaChip(label, color = MaterialTheme.colors.unimportantText)
+        if (item.unlist) MetaChip(stringResource(Res.string.market_unlisted), color = MaterialTheme.colors.unimportantText)
     }
 }

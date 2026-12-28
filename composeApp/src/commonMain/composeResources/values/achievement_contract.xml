@@ -1,0 +1,9 @@
+<resources>
+    <string name="ach_hidden">Secret achievement</string>
+    <string name="ach_hidden_help">Unlock to see the details. You can edit this achievement on your phone.</string>
+    <string name="ach_unclaimed_count">Rewards to claim: %1$d</string>
+    <string name="ach_changed_conditions">Unchanged conditions keep their progress and shortcuts. Edited conditions start over and need new shortcuts. Removed conditions lose their progress and shortcuts.</string>
+    <string name="ach_auto_use">Automatically use reward items when claiming on your phone</string>
+    <string name="ach_write_feeling">Prompt for a reflection when claiming on your phone</string>
+    <string name="ach_skill_or_zero">Select at least one skill or set the experience reward to 0.</string>
+</resources>

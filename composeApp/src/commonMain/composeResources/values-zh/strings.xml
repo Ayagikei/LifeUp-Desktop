@@ -114,7 +114,7 @@
     <string name="task_details_frequency_monthly">每月</string>
     <string name="task_details_frequency_yearly">每年</string>
     <string name="task_details_frequency_unlimited">無限制</string>
-    <string name="task_details_frequency_custom">自定義：%1$d 天</string>
+    <string name="task_details_frequency_custom">每 %1$d 天</string>
     <string name="feelings_input_dialog_title">添加新感想</string>
     <string name="feelings_input_dialog_submit">提交</string>
     <string name="feelings_input_content_label">你現在感覺如何？</string>

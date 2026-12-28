@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
@@ -44,13 +45,15 @@ internal fun Dialog(
     title: String,
     onCloseRequest: () -> Unit,
     scrollContent: Boolean = true,
+    preferredHeight: Dp? = null,
     content: @Composable () -> Unit
 ) {
     val bounds = androidx.compose.runtime.remember { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
+    val height = preferredHeight?.times(LocalDensity.current.fontScale.coerceAtLeast(1f)) ?: 796.dp
     DialogWindow(
         onCloseRequest = onCloseRequest,
         title = title,
-        state = rememberDialogState(width = minOf(712, bounds.width - 40).dp, height = minOf(796, bounds.height - 48).dp),
+        state = rememberDialogState(width = minOf(712, bounds.width - 40).dp, height = minOf(height, (bounds.height - 48).dp)),
         resizable = true
     ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colors.background) {

@@ -1,0 +1,9 @@
+<resources>
+    <string name="focus_separate_edits">Save the task change separately from duration or reward changes.</string>
+    <string name="focus_unlink">Saving will unlink the task and keep the duration and rewards unchanged.</string>
+    <string name="focus_relink">Saving will only change the linked task. Duration and rewards will stay the same.</string>
+    <string name="focus_pending_retry">The phone has not confirmed this record. Retry with the same task and reward settings.</string>
+    <string name="focus_duplicate">This record was already saved. No additional rewards were issued.</string>
+    <string name="focus_link_saved">Task link updated.</string>
+    <string name="focus_original_phone">Reconnect to the original phone to check whether the linked session was saved.</string>
+</resources>

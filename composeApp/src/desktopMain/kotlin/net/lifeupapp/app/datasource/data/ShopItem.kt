@@ -19,7 +19,8 @@ data class ShopItem(
     val titleColorString: String? = null,
     val unlist: Boolean = false,
     val disableUse: Boolean = false,
-    val effects: List<kotlinx.serialization.json.JsonObject>? = null
+    val effects: List<kotlinx.serialization.json.JsonObject>? = null,
+    val purchaseLimitType: Int? = null
 ) {
     class Builder {
         private var id: Long? = null

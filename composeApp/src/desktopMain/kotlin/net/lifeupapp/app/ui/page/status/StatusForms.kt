@@ -199,7 +199,8 @@ internal fun SkillForm(item: Skill?, groups: List<SkillGroup>, actions: GrowthAc
     var exp by remember { mutableStateOf((item?.exp ?: 0).toString()) }
     GrowthForm(item?.name ?: stringResource(Res.string.skill_add), actions, close) {
         val validColor = color.isBlank() || Regex("#[a-fA-F0-9]{6}").matches(color)
-        val validDesc = desc.isNotBlank() || item?.desc.isNullOrBlank()
+        val description = skillDescriptionFields(item?.desc, desc, "skill.clear_desc" in rememberApiCapabilities())
+        val validDesc = description != null
         val validExp = (exp.toIntOrNull() ?: -1) >= 0
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (item != null) SkillPicture(item, 48.dp)
@@ -235,7 +236,7 @@ internal fun SkillForm(item: Skill?, groups: List<SkillGroup>, actions: GrowthAc
                 val params = buildList {
                     item?.id?.let { add("id" to it.toString()) }
                     if (name != item?.name) add("content" to name.trim())
-                    if (desc.isNotBlank() && desc != item?.desc) add("desc" to desc)
+                    addAll(description ?: return@DeskButton)
                     if (color.isNotBlank()) add("color" to color)
                     if (group != (item?.groupId ?: 0L)) add("group_id" to group.toString())
                     if (exp.toInt() != item?.exp) add("exp" to exp)

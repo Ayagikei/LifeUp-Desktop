@@ -25,8 +25,10 @@ internal data class PhoneTimer(
     val background: Boolean?,
     val phoneMode: TimerMode? = null,
     val sessionId: String? = null,
+    val countUpSessionId: String? = null,
 ) {
     val taskLocked get() = down == RunState.RUNNING && stage == Stage.WORK
+    fun session(mode: TimerMode) = if (mode == TimerMode.UP) countUpSessionId else sessionId
     fun state(mode: TimerMode) = if (mode == TimerMode.DOWN) down else up
     val running get() = TimerMode.entries.firstOrNull { state(it) == RunState.RUNNING }
 
@@ -41,7 +43,7 @@ internal data class PhoneTimer(
     fun allowsCommand(shown: PhoneTimer, selected: TimerMode, mode: TimerMode, action: String): Boolean {
         if (selected != mode || TimerMode.entries.any { it != mode && state(it) == RunState.RUNNING }) return false
         if (state(mode) != shown.state(mode) || taskId != shown.taskId) return false
-        if (mode == TimerMode.DOWN && (stage != shown.stage || sessionId != shown.sessionId)) return false
+        if (session(mode) != shown.session(mode) || mode == TimerMode.DOWN && stage != shown.stage) return false
         return when (action) {
             "start" -> running == null
             "pause" -> state(mode) == RunState.RUNNING
@@ -66,6 +68,7 @@ internal data class PhoneTimer(
                 reply.text("can_start_in_background")?.toBooleanStrictOrNull(),
                 TimerMode.entries.find { it.token == reply.text("mode") },
                 reply.text("countdown_session_id"),
+                reply.text("count_up_session_id"),
             )
         }
     }
@@ -83,6 +86,29 @@ internal fun timerArgs(action: String, mode: TimerMode, stage: Stage? = null, re
         stage?.let { add("stage" to it.token) }
         reward?.let { add("receive_reward" to it.toString()) }
     }
+}
+
+internal const val RECORD_KEY = "pomodoro.client_record_id"
+
+internal fun PhoneTimer.guard(args: Arguments, mode: TimerMode, capabilities: Set<String>): Arguments? {
+    if ("pomodoro.expected_session_id" !in capabilities) return args
+    val session = session(mode) ?: return null
+    val modeArg = if (args.any { it.first == "mode" }) emptyList() else listOf("mode" to mode.token)
+    return args + modeArg + ("expected_session_id" to session)
+}
+
+internal fun Reply.confirmsRecord(taskId: Long?): Boolean =
+    (text("record_id")?.toLongOrNull() ?: 0L) > 0L &&
+        text("task_id")?.toLongOrNull() == (taskId ?: 0L) &&
+        text("duplicate")?.toBooleanStrictOrNull() != null
+
+internal fun linkArgs(recordId: Long?, taskId: Long?): Arguments? {
+    if (recordId == null || recordId <= 0 || taskId != null && taskId <= 0) return null
+    return listOf(
+        "edit_item_id" to recordId.toString(),
+        "link_only" to "true",
+        if (taskId == null) "clear_task" to "true" else "task_id" to taskId.toString(),
+    )
 }
 
 internal fun selectionArgs(id: Long?): Arguments {

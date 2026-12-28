@@ -73,10 +73,12 @@ internal fun AchievementContent(
     pageState: PageState
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    val visible = remember(items, searchQuery, catalog.items) {
+    val hiddenLabel = stringResource(Res.string.ach_hidden)
+    val visible = remember(items, searchQuery, catalog.items, catalog.skillLabels, hiddenLabel) {
         val q = searchQuery.trim()
         if (q.isEmpty()) items else items.filter {
-            it.name.contains(q, ignoreCase = true) || it.desc.contains(q, ignoreCase = true) || catalog.matches(it.rewards(), q)
+            if (it.secretMasked == true) hiddenLabel.contains(q, ignoreCase = true)
+            else it.name.contains(q, ignoreCase = true) || it.desc.contains(q, ignoreCase = true) || catalog.matches(it.rewards(), q)
         }
     }
     PageScaffold(
@@ -110,10 +112,15 @@ internal fun AchievementContent(
                 if (items.any { it.isNormalAchievement() } && (searchQuery.isBlank() || claims.busy || claims.outcome != null)) {
                     item { AchievementHero(items, claims, onClaim, allowClaim = searchQuery.isBlank()) }
                 }
-                if (catalog.itemError) item { RewardRetry(catalog) }
+                if (catalog.itemError || catalog.skillError) item { RewardRetry(catalog) }
                 if (visible.isEmpty()) item { Text(stringResource(if (items.isEmpty()) Res.string.empty_achievements else Res.string.growthx_no_match)) }
                 items(visible) { item ->
-                    if (item.isNormalAchievement()) {
+                    if (item.secretMasked == true) {
+                        AppCard {
+                            Text(hiddenLabel, style = MaterialTheme.typography.subtitle1)
+                            Text(stringResource(Res.string.ach_hidden_help), style = MaterialTheme.typography.body2)
+                        }
+                    } else if (item.isNormalAchievement()) {
                         AppCard(onClick = if (claims.busy) null else ({ item.id?.takeIf { it > 0 }?.let(onItemClicked) })) {
                             AchievementRow(item, catalog)
                         }
@@ -158,11 +165,14 @@ private fun AchievementRow(item: Achievement, catalog: RewardCatalog) {
             }
             RewardStrip(item.rewards(), catalog, Modifier.padding(vertical = 3.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
-                Text(stringResource(when (item.status) {
+                val label = if (item.status == 1 && (item.unclaimedCount ?: 0) > 1) {
+                    stringResource(Res.string.ach_unclaimed_count, item.unclaimedCount ?: 0)
+                } else stringResource(when (item.status) {
                     1 -> Res.string.desk_earned
                     2 -> Res.string.desk_claimed
                     else -> Res.string.growthx_locked
-                }), style = MaterialTheme.typography.caption, color = tone)
+                })
+                Text(label, style = MaterialTheme.typography.caption, color = tone)
                 if (item.unlockedTime != null && item.unlockedTime != 0L) {
                     Text(dateTimeFormatter.format(item.unlockedTime),
                         style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText)

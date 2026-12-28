@@ -5,4 +5,6 @@
     <string name="schedule_count">Number of cycles</string>
     <string name="schedule_never">Never</string>
     <string name="schedule_clear_phone">To remove this end condition, edit the task on your phone.</string>
+    <string name="schedule_rule_kept">The phone keeps the previous end rule. It will apply again when you resume scheduled repeats.</string>
+    <string name="schedule_unlimited_rule">The existing end rule still applies with unlimited repeats. Edit the task on your phone to remove the rule.</string>
 </resources>

@@ -42,7 +42,11 @@ internal data class ReportRequest(
     val kind: RecordKind,
     val period: RecordRange?,
     val zone: ZoneId = period?.zone ?: ZoneId.systemDefault(),
+    val includeFocusStart: Boolean = false,
 ) {
+    // Without bounds the phone starts at the first task or 30 days ago, excluding earlier records.
+    val allTimeThrough = if (kind == RecordKind.Overview && period == null) System.currentTimeMillis() else null
+
     fun path(offset: Int, limit: Int): String {
         if (kind == RecordKind.Levels) return kind.path
         val query = buildList {
@@ -51,9 +55,13 @@ internal data class ReportRequest(
                 add("offset=$offset")
                 add("limit=$limit")
             }
-            period?.let {
-                add("time_range_start=${it.start}")
-                add("time_range_end=${it.end}")
+            if (period != null) {
+                add("time_range_start=${period.start}")
+                add("time_range_end=${period.end}")
+                if (kind == RecordKind.Overview && includeFocusStart) add("include_start=true")
+            } else if (allTimeThrough != null) {
+                add("time_range_start=${Long.MIN_VALUE}")
+                add("time_range_end=$allTimeThrough")
             }
         }
         return kind.path + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
@@ -83,6 +91,7 @@ internal data class Summary(
     val companionDays: Int,
     val interestChanged: Long,
     val coinPurchaseConsumed: Long,
+    val tomatoesExact: Double? = null,
 )
 
 @Serializable

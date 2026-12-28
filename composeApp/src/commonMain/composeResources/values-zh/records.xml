@@ -58,4 +58,5 @@
     <string name="recx_progress">已匯出 %1$d 行</string>
     <string name="recx_export">將完整報表匯出為 Markdown</string>
     <string name="recx_export_failed">匯出未完成。請檢查手機連線、資料夾寫入許可權和可用空間。</string>
+    <string name="recx_through">全部紀錄，查詢時間為 %1$s</string>
 </resources>

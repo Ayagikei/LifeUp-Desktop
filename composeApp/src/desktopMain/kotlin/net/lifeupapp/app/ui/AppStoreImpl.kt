@@ -145,9 +145,12 @@ class AppStoreImpl(
     var connecting by mutableStateOf(false)
         private set
     internal val desktopFocus = net.lifeupapp.app.ui.page.pomodoro.DesktopFocusStore(
-        coroutineScope, endpoint = { if (isReadyToCall) "$ip:$port" else null }
+        coroutineScope, endpoint = { if (isReadyToCall) "$ip:$port" else null },
+        capabilities = { cloudInfo?.capabilities.orEmpty() }
     )
-    internal val skillDirectory = net.lifeupapp.app.ui.component.SkillDirectory(coroutineScope)
+    internal val skillDirectory = net.lifeupapp.app.ui.component.SkillDirectory(coroutineScope, fetch = {
+        ApiServiceImpl.getSkills(includeHidden = "skill.include_hidden" in cloudInfo?.capabilities.orEmpty())
+    })
     internal val manualAdds = net.lifeupapp.app.ui.page.pomodoro.ManualAddsByPhone()
     internal var lastAttempt by mutableStateOf<HttpUrl?>(null)
         private set
@@ -229,9 +232,11 @@ class AppStoreImpl(
                 preferences.put("apiToken", apiToken)
                 coinValue = value
                 coinReadAt = System.nanoTime()
+                val info = runCatching { apiService.getInfo() }.getOrNull()
+                ensureActive()
+                cloudInfo = info
                 isReadyToCall = true
                 connecting = false
-                runCatching { apiService.getInfo() }.onSuccess { cloudInfo = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -263,10 +268,10 @@ class AppStoreImpl(
 
     // The sidebar and the status page share this read. A failure on another panel (e.g. skills)
     // must not cancel it, and a slower pre-mutation balance must never replace a newer one.
-    internal fun refreshWallet(): Deferred<Result<Long>> {
+    internal fun refreshWallet(read: suspend () -> Result<Long> = apiService::getCoin): Deferred<Result<Long>> {
         walletJob?.cancel()
         return coroutineScope.async {
-            val result = apiService.getCoin()
+            val result = read()
             ensureActive()
             connectionIssue = result.isFailure
             coinReadAt = if (result.isSuccess) System.nanoTime() else null

@@ -62,11 +62,7 @@ internal fun TaskDetailsViewDialog(item: TodoItem, model: TaskStore, catalog: Re
                     Field(Res.string.taskx_increment, amount, Modifier.weight(1f)) { amount = it }
                     val count = amount.toIntOrNull() ?: 0
                     val remaining = progress.targetCount - progress.currentCount
-                    DeskOutline({
-                        val fields = listOf("id" to item.id.toString(), "ui" to "false",
-                            "count" to count.toString(), "count_set_type" to "relative")
-                        action.submit("complete", fields, Res.string.taskx_recorded) { model.onRefresh(reloadLists = false) }
-                    }, enabled = !busy && count in 1..remaining && task.isFrozen != true) {
+                    DeskOutline({ model.complete(item, count) }, enabled = !busy && count in 1..remaining && task.isFrozen != true) {
                         Text(stringResource(if (count == remaining) Res.string.taskx_complete else Res.string.taskx_record))
                     }
                 }
@@ -112,7 +108,9 @@ internal fun TaskDetailsViewDialog(item: TodoItem, model: TaskStore, catalog: Re
         var name by remember { mutableStateOf(task.name) }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Field(Res.string.template_name, name) { name = it }
-            Text(stringResource(Res.string.taskx_template_limit))
+            if ("task_template.apply" !in net.lifeupapp.app.ui.component.rememberApiCapabilities()) {
+                Text(stringResource(Res.string.taskx_template_limit))
+            }
             TaskNotice(action)
             DeskButton({
                 val fields = listOf("method" to "create", "name" to name, "from_task_id" to item.id.toString())
@@ -136,7 +134,7 @@ internal fun TaskSummary(task: Task, draft: TaskDraft, catalog: RewardCatalog, c
             Text(stringResource(Res.string.task_details_rewards), style = MaterialTheme.typography.subtitle1)
             RewardStrip(reward, catalog, Modifier.padding(top = 10.dp))
             RewardRetry(catalog)
-            if (catalog.skills.isNotEmpty() && task.skillIds.any { it !in catalog.skills }) {
+            if (catalog.skillLabels.isNotEmpty() && task.skillIds.any { it !in catalog.skillLabels }) {
                 Text(stringResource(Res.string.taskx_skill_missing), style = MaterialTheme.typography.caption)
             }
             if (catalog.items.isNotEmpty() && reward.items.any { it.itemId !in catalog.items }) {
@@ -144,10 +142,12 @@ internal fun TaskSummary(task: Task, draft: TaskDraft, catalog: RewardCatalog, c
             }
         }
     }
+    if (draft.startAtDeadline) Text(stringResource(Res.string.desk_start_on_due))
     listOf(Res.string.taskx_start to draft.start, Res.string.task_deadline to draft.deadline,
-        Res.string.taskx_reminder to draft.reminder).forEach { (label, date) ->
+        Res.string.taskx_reminder to task.remindTime.realDate()).forEach { (label, date) ->
         if (date != null) Text(stringResource(label) + "   " + formatTime(date))
     }
+    draft.relativeReminderLabel()?.let { Text(it, style = MaterialTheme.typography.caption) }
     if (draft.hasEnd) {
         val end = draft.end?.let { formatTime(it) } ?: stringResource(Res.string.taskx_after, draft.cycles)
         Text(stringResource(Res.string.task_repeat_end) + "   " + end + "   " +

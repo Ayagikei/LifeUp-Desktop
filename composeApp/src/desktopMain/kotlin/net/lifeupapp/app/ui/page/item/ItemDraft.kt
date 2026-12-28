@@ -56,12 +56,13 @@ internal data class ItemDraft(
     val icon: String = "",
     val color: String = "",
     val order: String = "",
+    val iconFile: java.io.File? = null,
 ) {
     val priceMax get() = if (id == null) 999999L else 999999999999L
     val stockMax get() = if (id == null) 99999 else 100000
 
-    fun valid(original: ItemDraft): Boolean =
-        name.isNotBlank() && (original.desc.isBlank() || desc.isNotBlank()) &&
+    fun valid(original: ItemDraft, clearDesc: Boolean = false): Boolean =
+        name.isNotBlank() && (clearDesc || original.desc.isBlank() || desc.isNotBlank()) &&
             price.toLongOrNull()?.let { it in 0..priceMax } == true &&
             stock.toIntOrNull()?.let { it in -1..stockMax } == true &&
             (owned.toIntOrNull() ?: -1) >= 0 && category >= 0 &&
@@ -73,11 +74,14 @@ internal data class ItemDraft(
                 limits.values.all { (it.toIntOrNull() ?: 0) > 0 })
 
     // Diff only touched fields. Android replaces the entire effect list if "effects" is present.
-    fun params(original: ItemDraft): List<Pair<String, String>> = buildList {
+    fun params(original: ItemDraft, uploads: Map<java.io.File, String> = emptyMap()): List<Pair<String, String>> = buildList {
         val edit = id != null
         if (edit) add("id" to id.toString())
         if (!edit || name != original.name) add((if (edit) "set_name" else "name") to name)
-        if (desc != original.desc) add((if (edit) "set_desc" else "desc") to desc)
+        if (desc != original.desc) {
+            if (edit && desc.isBlank()) add("clear_desc" to "true")
+            else add((if (edit) "set_desc" else "desc") to desc)
+        }
         if (!edit || price != original.price) add((if (edit) "set_price" else "price") to price)
         if (stock != original.stock) add("stock_number" to stock)
         if (owned != original.owned) add("own_number" to owned)
@@ -87,8 +91,12 @@ internal data class ItemDraft(
         if (unlisted != original.unlisted) add("unlist" to unlisted.toString())
         if (order != original.order) add("order" to order)
         if (color != original.color) add("title_color_string" to color)
-        if (icon != original.icon) add((if (edit) "set_icon" else "icon") to icon)
-        if (effects != null && effects != original.effects) add("effects" to JsonArray(effects.map { it.json() }).toString())
+        if (iconFile != null || icon != original.icon) {
+            add((if (edit) "set_icon" else "icon") to (iconFile?.let { uploads[it] } ?: icon))
+        }
+        if (effects != null && effects != original.effects) {
+            add("effects" to JsonArray(effects.map { it.json(it.soundFile?.let(uploads::get)) }).toString())
+        }
         if (limits != null && limits != original.limits) {
             val data = buildJsonArray {
                 limits.forEach { (period, count) ->
@@ -108,6 +116,7 @@ internal data class ItemDraft(
     fun conflicts(original: ItemDraft, latest: ItemDraft): Boolean {
         val changed = params(original).map { it.first } - "id"
         return latest.params(original).any { it.first in changed } ||
+            (desc != original.desc && latest.desc != original.desc) ||
             (effects != original.effects && latest.effects != original.effects) ||
             ((limits != original.limits || scope != original.scope) &&
                 (latest.limits != original.limits || latest.scope != original.scope))

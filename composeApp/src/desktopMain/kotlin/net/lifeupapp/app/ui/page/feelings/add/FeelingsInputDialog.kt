@@ -31,9 +31,11 @@ import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.ui.page.list.rememberScrollbarAdapter
 import net.lifeupapp.app.ui.component.*
 import net.lifeupapp.app.ui.page.achievement.AchievementIcon
+import net.lifeupapp.app.ui.page.achievement.forDisplay
 import net.lifeupapp.app.ui.page.item.MerchandiseArt
 import net.lifeupapp.app.datasource.data.Achievement
 import net.lifeupapp.app.datasource.data.ShopItem
+import net.lifeupapp.app.datasource.data.Feelings
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import net.lifeupapp.app.datasource.ApiServiceImpl
 import java.time.format.DateTimeFormatter
@@ -53,7 +55,11 @@ import javax.swing.filechooser.FileNameExtensionFilter
 @Composable
 fun FeelingsInputDialog(
     onCloseRequest: () -> Unit,
-    onSubmit: (String, Long, List<String>, List<File>, Int?, Long?) -> Unit,
+    onSubmit: (String, Long, List<String>, List<File>, Int?, Long?, Int?) -> Unit,
+    original: Feelings?,
+    editFields: Boolean,
+    imagePatch: Boolean,
+    conflict: Boolean,
     initialContent: String = "",
     initialLinkTitle: String = "",
     initialTimeMillis: Long? = null,
@@ -64,6 +70,12 @@ fun FeelingsInputDialog(
     val dialogState = rememberDialogState(width = 680.dp, height = 720.dp)
     var link by remember { mutableStateOf<Int?>(if (initialTimeMillis == null) 2 else null) }
     var target by remember { mutableStateOf<Long?>(null) }
+    val editingUsage = editFields && (link ?: original?.type) == 3
+    val originalItem = original?.takeIf { it.type == 3 && (link == null || target == it.relateId) }
+    val initialCount = originalItem?.usageCount
+    var countText by remember(originalItem, target) { mutableStateOf((initialCount ?: 1).toString()) }
+    val count = countText.toIntOrNull()?.takeIf { it > 0 }
+    val countChanged = editingUsage && (originalItem == null || countText != (initialCount ?: 1).toString())
     var existing by remember { mutableStateOf(initialAttachments) }
     var content by remember { mutableStateOf(initialContent) }
     var selectedImagePaths by remember { mutableStateOf(listOf<String>()) }
@@ -99,18 +111,20 @@ fun FeelingsInputDialog(
                     Text(title, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.h6)
                     DeskButton(
                         enabled = !saving && (content.isNotBlank() || existing.isNotEmpty() || selectedImagePaths.isNotEmpty()) &&
-                            (link == null || link == 2 || target != null),
+                            (link == null || link == 2 || target != null) && (!countChanged || count != null),
                         onClick = {
                             val timestamp = if (date == initial.toLocalDate() &&
                                 time.hour == initial.hour && time.minute == initial.minute && initialTimeMillis != null
                             ) initialTimeMillis else date.atTime(time).atZone(initial.zone).toInstant().toEpochMilli()
-                            onSubmit(content, timestamp, existing, selectedImagePaths.map(::File), link, target)
+                            onSubmit(content, timestamp, existing, selectedImagePaths.map(::File), link, target,
+                                count.takeIf { countChanged })
                         }
                     ) {
                         Text(stringResource(if (saving) Res.string.desk_writing else Res.string.desk_apply))
                     }
                 }
-                if (failed) Text(stringResource(Res.string.desk_error), color = MaterialTheme.colors.error)
+                if (failed) Text(stringResource(if (conflict) Res.string.journal_edit_conflict else Res.string.desk_error),
+                    color = MaterialTheme.colors.error)
                 Spacer(Modifier.height(12.dp))
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState)) {
                     // Content input
@@ -129,9 +143,26 @@ fun FeelingsInputDialog(
                     Spacer(Modifier.height(12.dp))
                     Text(stringResource(Res.string.utilityui_related), style = MaterialTheme.typography.subtitle2)
                     Spacer(Modifier.height(6.dp))
-                    FeelingLink(initialTimeMillis != null, link, target, { link = it; target = null }, { target = it })
-                    if (link == null && initialLinkTitle.isNotBlank()) {
-                        Text(initialLinkTitle, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.body2)
+                    FeelingLink(initialTimeMillis != null, link, target, { next ->
+                        link = next
+                        target = original?.takeIf { editFields && it.type == next }?.relateId
+                    }, { target = it })
+                    val originalId = original?.relateId?.takeIf { editFields }
+                    if (link == null && (initialLinkTitle.isNotBlank() || originalId != null)) {
+                        val label = if (originalId == null) initialLinkTitle else "$initialLinkTitle (#$originalId)"
+                        Text(label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.body2)
+                    }
+                    if (editingUsage) {
+                        DeskField(
+                            value = countText,
+                            onValueChange = { countText = it },
+                            enabled = !saving,
+                            singleLine = true,
+                            label = { Text(stringResource(Res.string.journal_usage_count)) }
+                        )
+                        if (countChanged && count == null) {
+                            Text(stringResource(Res.string.journal_usage_invalid), color = MaterialTheme.colors.error)
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     // Date and Time selection
@@ -186,6 +217,9 @@ fun FeelingsInputDialog(
                     }) {
                         Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                         Text(stringResource(Res.string.desk_photos))
+                    }
+                    if (!imagePatch && existing != initialAttachments) {
+                        Text(stringResource(Res.string.journal_legacy_images), style = MaterialTheme.typography.body2)
                     }
                     if (existing.isNotEmpty()) {
                         val attachmentsState = rememberLazyListState()
@@ -313,6 +347,8 @@ fun TimePickerDialog(
     )
 }
 
+internal fun Achievement.canLinkFeeling() = isNormalAchievement() && forDisplay().secretMasked != true
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FeelingLink(
@@ -339,16 +375,20 @@ private fun FeelingLink(
     LaunchedEffect(link, attempt) {
         error = false
         try {
-            options = when (link) {
+            val available = when (link) {
                 0 -> ApiServiceImpl.getAllTasks().mapNotNull { t -> t.id?.let { PickerOption(it, t.name) } }
                 1 -> {
-                    achievements = ApiServiceImpl.getAllAchievements().filter { it.isNormalAchievement() }.associateBy { it.id }
+                    achievements = ApiServiceImpl.getAllAchievements().filter { it.canLinkFeeling() }.associateBy { it.id }
                     achievements.values.mapNotNull { a -> a.id?.let { PickerOption(it, a.name) } }
                 }
                 else -> {
                     items = ApiServiceImpl.getAllItems().associateBy { it.id }
                     items.values.mapNotNull { i -> i.id?.let { PickerOption(it, i.name) } }
                 }
+            }
+            val names = available.groupingBy { it.name }.eachCount()
+            options = available.map { option ->
+                if (names[option.name] == 1) option else option.copy(name = "${option.name} (#${option.id})")
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

@@ -12,6 +12,7 @@ import org.jetbrains.compose.resources.StringResource
 
 internal class ShopStore(private val scope: CoroutineScope, private val globalStore: AppStoreImpl) {
     private val api = ApiServiceImpl
+    var capabilities by mutableStateOf(emptySet<String>())
     var items by mutableStateOf(emptyList<ShopItem>())
         private set
     var categories by mutableStateOf(emptyList<ShopCategory>())
@@ -34,7 +35,11 @@ internal class ShopStore(private val scope: CoroutineScope, private val globalSt
             while (!globalStore.isReadyToCall) delay(500)
             try {
                 val lists = api.getShopItemCategories(includeHidden = true)
-                val catalog = api.getAllItems().map { it.copy(icon = api.getIconUrl(it.icon)) }
+                val listed = api.getAllItems()
+                val owned = if ("item.inventory" in capabilities) {
+                    api.read<List<ShopItem>>("/items?inventory=true")
+                } else emptyList()
+                val catalog = mergeCatalog(listed, owned).map { it.copy(icon = api.getIconUrl(it.icon)) }
                 ensureActive()
                 categories = lists
                 items = catalog
@@ -61,8 +66,16 @@ internal class ShopStore(private val scope: CoroutineScope, private val globalSt
 
     suspend fun save(original: ItemDraft, draft: ItemDraft): StringResource {
         val id = original.id
+        require(draft.valid(original, "item.clear_desc" in capabilities))
+        val files = listOfNotNull(draft.iconFile) + draft.effects.orEmpty().mapNotNull { it.soundFile }
+        require(files.isEmpty() || "item.upload_media" in capabilities)
+        val uploads = files.distinct().associateWith {
+            api.uploadMarketFile(it).also { uri ->
+                require(uri.startsWith("content://net.lifeupapp.lifeup.http.fileprovider/temp_files/"))
+            }
+        }
         if (id != null && draft.conflicts(original, query(id))) throw StaleShopItem()
-        val result = api.callApiWithResult(if (id == null) "add_item" else "item", draft.params(original))
+        val result = api.callApiWithResult(if (id == null) "add_item" else "item", draft.params(original, uploads))
         // Once accepted, never leave a create button active just because readback failed.
         val saved = id ?: result.rawData.value("item_id")?.toLongOrNull() ?: return Res.string.shopx_verify
         val actual = try {
@@ -73,6 +86,14 @@ internal class ShopStore(private val scope: CoroutineScope, private val globalSt
             return Res.string.shopx_verify
         }
         return if (draft.matchesSaved(original, actual)) Res.string.shopx_saved else Res.string.shopx_verify
+    }
+
+    suspend fun relist(item: ShopItem): StringResource {
+        val id = requireNotNull(item.id)
+        require("item.relist" in capabilities && item.unlist && item.ownNumber > 0)
+        api.callApiWithResult("item", listOf("id" to id.toString(), "relist" to "true"))
+        val fresh = query(id)
+        return if (!fresh.unlisted && fresh.stock == "-1") Res.string.shopx_saved else Res.string.shopx_verify
     }
 
     suspend fun category(list: ShopCategory?, name: String, hidden: Boolean, inventory: Boolean) {
@@ -100,6 +121,12 @@ internal class ShopStore(private val scope: CoroutineScope, private val globalSt
 }
 
 internal class StaleShopItem : Exception()
+
+internal fun mergeCatalog(listed: List<ShopItem>, owned: List<ShopItem>): List<ShopItem> {
+    if (owned.isEmpty()) return listed
+    val inventory = owned.filter { it.id != null && it.ownNumber > 0 }.associateBy { it.id }.toMutableMap()
+    return listed.map { inventory.remove(it.id) ?: it } + inventory.values
+}
 
 internal class ReviewUse(val latest: ShopItem, val reason: StringResource) : Exception()
 
@@ -133,13 +160,25 @@ internal fun transactionParams(id: Long, buy: Boolean, quantity: Int) = buildLis
 internal fun transactionResult(buy: Boolean, result: Int?): StringResource = when (result) {
     0 -> if (buy) Res.string.purchase_success else Res.string.shopx_used
     1 -> Res.string.purchase_database_error
-    2 -> if (buy) Res.string.purchase_not_enough_coin else Res.string.shopx_limit
+    2 -> if (buy) Res.string.purchase_not_enough_coin else Res.string.marketui_use_exp
     3 -> Res.string.purchase_item_not_found
     4 -> if (buy) Res.string.purchase_and_use_success else Res.string.shopx_timer
     5 -> if (buy) Res.string.purchase_success_use_failure else Res.string.shopx_short
-    6 -> if (buy) Res.string.item_disable_purchase else Res.string.item_disable_use
-    7 -> if (buy) Res.string.shopx_sold else Res.string.shopx_limit
-    in 8..16 -> Res.string.shopx_limit
+    6 -> if (buy) Res.string.marketui_buy_restricted else Res.string.item_disable_use
+    7 -> if (buy) Res.string.shopx_sold else Res.string.marketui_use_coins
+    else -> if (buy) Res.string.shopx_failure else useRequirement(result)
+}
+
+private fun useRequirement(result: Int?): StringResource = when (result) {
+    8 -> Res.string.marketui_use_stock
+    9 -> Res.string.marketui_use_level
+    10 -> Res.string.marketui_use_time
+    11 -> Res.string.marketui_use_owned
+    12 -> Res.string.marketui_use_task
+    13 -> Res.string.marketui_use_achievement
+    14 -> Res.string.marketui_use_period
+    15 -> Res.string.marketui_use_cycle
+    16 -> Res.string.marketui_use_skill_exp
     else -> Res.string.shopx_failure
 }
 
@@ -149,6 +188,7 @@ private fun ItemDraft.matchesSaved(original: ItemDraft, actual: ItemDraft): Bool
         when (it) {
             "set_name", "name" -> name == actual.name
             "set_desc", "desc" -> desc == actual.desc
+            "clear_desc" -> actual.desc.isEmpty()
             "set_price", "price" -> price.toLongOrNull() == actual.price.toLongOrNull()
             "category_id", "category" -> category == actual.category
             "own_number" -> owned.toIntOrNull() == actual.owned.toIntOrNull()
@@ -157,7 +197,14 @@ private fun ItemDraft.matchesSaved(original: ItemDraft, actual: ItemDraft): Bool
             "order" -> order.toIntOrNull() == actual.order.toIntOrNull()
             "unlist" -> unlisted == actual.unlisted
             "disable_purchase" -> noPurchase == actual.noPurchase
-            "effects" -> effects?.map { e -> e.copy(limit = e.limit ?: false).json() } ==
+            "set_icon", "icon" -> if (iconFile != null) actual.icon.isNotBlank() && actual.icon != original.icon else true
+            "effects" -> effects?.mapIndexed { index, effect ->
+                val stored = actual.effects?.getOrNull(index)
+                val file = if (effect.soundFile == null) effect.text else stored?.text?.takeIf { name ->
+                    name.isNotBlank() && name != original.effects?.getOrNull(index)?.text
+                } ?: return false
+                effect.copy(limit = effect.limit ?: false, text = file).json()
+            } ==
                 actual.effects?.map { e -> e.copy(limit = e.limit ?: false).json() }
             "purchase_limit" -> limits?.mapValues { entry -> entry.value.toIntOrNull() } ==
                 actual.limits?.mapValues { entry -> entry.value.toIntOrNull() }

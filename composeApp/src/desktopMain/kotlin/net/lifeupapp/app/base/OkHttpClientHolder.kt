@@ -32,7 +32,7 @@ object OkHttpClientHolder {
     private fun Connection.matches(url: HttpUrl) =
         origin.scheme == url.scheme && origin.host == url.host && origin.port == url.port
 
-    // GET also carries purchases, completions and backups. Only known read routes can be replayed.
+    // Some GET requests, such as backup exports, have side effects. Only replay known reads.
     private val reads = Regex(
         "/(?:info|coin|tasks_categories|tasks(?:/-?\\d+)?|smart_lists/(?:daily|weekly|monthly)/tasks|" +
             "history|skills|skill_groups|items_categories|items(?:/-?\\d+)?|achievement_categories|" +

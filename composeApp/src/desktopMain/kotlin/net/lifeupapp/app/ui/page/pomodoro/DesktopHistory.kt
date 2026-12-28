@@ -120,23 +120,30 @@ private fun FocusEntryCard(store: DesktopFocusStore, entry: FocusEntry, connecte
             color = if (entry.id in store.failed) palette.error else palette.muted, style = MaterialTheme.typography.body2)
     }
     if (confirm) {
-        val link = store.canLink(record, tasks)
+        val retry = entry.retryWithTask
+        val link = retry ?: store.canLink(record, tasks)
+        val samePhone = !link || store.onOriginalPhone(record)
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text(stringResource(Res.string.desk_focus_upload)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(record.taskName, style = MaterialTheme.typography.subtitle1)
-                    Text(stringResource(if (link) Res.string.desk_focus_confirm else Res.string.desk_focus_other_task))
+                    Text(stringResource(when {
+                        !samePhone -> Res.string.focus_original_phone
+                        retry != null -> Res.string.focus_pending_retry
+                        link -> Res.string.desk_focus_confirm
+                        else -> Res.string.desk_focus_other_task
+                    }))
                 }
             },
             confirmButton = {
-                DeskButton({ confirm = false; store.send(entry.id, withTask = link) }) {
+                DeskButton({ confirm = false; store.send(entry.id, withTask = link) }, enabled = samePhone) {
                     Text(stringResource(if (link) Res.string.desk_focus_with_task else Res.string.desk_focus_time_only))
                 }
             },
             dismissButton = {
-                if (link) DeskTextButton({ confirm = false; store.send(entry.id) }) {
+                if (link && retry == null) DeskTextButton({ confirm = false; store.send(entry.id) }) {
                     Text(stringResource(Res.string.desk_focus_time_only))
                 }
                 DeskOutline({ confirm = false }) { Text(stringResource(Res.string.cancel)) }

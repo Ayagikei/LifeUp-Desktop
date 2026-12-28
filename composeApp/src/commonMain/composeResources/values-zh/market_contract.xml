@@ -1,0 +1,17 @@
+<resources>
+    <string name="market_formula_name">配方名稱</string>
+    <string name="market_formula_desc">配方說明</string>
+    <string name="market_relist">重新上架</string>
+    <string name="market_relist_confirm">要重新上架「%1$s」嗎？商店庫存將設為不限量，已持有的數量不變。</string>
+    <string name="market_buy_left">目前最多可買 %1$d 件。</string>
+    <string name="market_buy_period">已達本期限購數量</string>
+    <string name="market_buy_skill">屬性未達要求</string>
+    <string name="market_buy_time">目前時段不可購買</string>
+    <string name="market_buy_owned">持有數量不符合要求</string>
+    <string name="market_buy_condition">前置條件未滿足</string>
+    <string name="market_unlisted">已下架</string>
+    <string name="market_choose_icon">選擇圖片</string>
+    <string name="market_choose_sound">選擇音效</string>
+    <string name="market_play_sound">試聽</string>
+    <string name="market_bad_sound">無法試聽此音訊格式。</string>
+</resources>

@@ -36,8 +36,13 @@ internal fun AchievementEditorContent(
     var exp by remember { mutableStateOf((item?.exp ?: 0).toString()) }
     var coin by remember { mutableStateOf((item?.coin ?: 0).toString()) }
     var variable by remember { mutableStateOf((item?.coinVariable ?: 0).toString()) }
-    var skills by remember { mutableStateOf<Set<Long>?>(if (item == null || item.exp == 0) emptySet() else null) }
-    val skillParams = exp.toIntOrNull()?.let { achievementSkillParams(it, skills) }
+    val originalSkills = item?.skills?.toSet()
+    var skills by remember { mutableStateOf(originalSkills ?: if (item == null || item.exp == 0) emptySet() else null) }
+    var autoUse by remember { mutableStateOf(item?.autoUseItem ?: false) }
+    var writeFeeling by remember { mutableStateOf(item?.writeFeeling ?: false) }
+    val byId = item != null && "achievement.condition_ids" in rememberApiCapabilities() &&
+        original?.all { (it.id ?: 0) > 0 } == true
+    val skillParams = exp.toIntOrNull()?.let { achievementSkillParams(it, skills, originalSkills, item?.exp) }
     val originalRewards = remember(item) { item?.rewardLines().orEmpty() }
     var rewards by remember { mutableStateOf(originalRewards) }
     val replacing = !original.isNullOrEmpty() && rows != original
@@ -50,7 +55,7 @@ internal fun AchievementEditorContent(
         original != null && rows != original && rows.any { !it.valid } -> AchTab.CONDITIONS to Res.string.desk_ach_invalid
         exp.toIntOrNull() == null || coin.toLongOrNull() == null || variable.toLongOrNull() == null ||
             rewards != originalRewards && !rewards.validLines() -> AchTab.REWARDS to Res.string.desk_ach_invalid
-        skillParams == null -> AchTab.REWARDS to Res.string.ach_need_skill
+        skillParams == null -> AchTab.REWARDS to Res.string.ach_skill_or_zero
         else -> null
     }
     fun save() {
@@ -64,13 +69,19 @@ internal fun AchievementEditorContent(
             if (coin.toLong() != item?.coin) add("coin" to coin)
             if (variable.toLong() != item?.coinVariable) add("coin_var" to variable)
             addAll(requireNotNull(skillParams))
+            if (autoUse != (item?.autoUseItem ?: false)) add("auto_use_item" to autoUse.toString())
+            if (writeFeeling != (item?.writeFeeling ?: false)) add("write_feeling" to writeFeeling.toString())
             if (rewards != originalRewards) add("items" to rewards.toItemJson())
-            if (original != null && rows != original) add("conditions_json" to rows.conditionJson())
+            if (original != null && rows != original) {
+                if (byId) add("condition_ids" to "true")
+                add("conditions_json" to rows.conditionJson(byId))
+            }
         }
         actions.send("achievement", params, close)
     }
     if (confirming) ConfirmDialog(
-        stringResource(Res.string.growthx_conditions), stringResource(Res.string.desk_conditions_reset),
+        stringResource(Res.string.growthx_conditions),
+        stringResource(if (byId) Res.string.ach_changed_conditions else Res.string.desk_conditions_reset),
         onDismiss = { confirming = false }, onConfirm = { confirming = false; save() }
     )
     EditorPane(page = tab.ordinal, header = {
@@ -99,6 +110,9 @@ internal fun AchievementEditorContent(
                         Field(name, Res.string.achievement_name, Modifier.weight(1f)) { name = it }
                     }
                     Field(desc, Res.string.achievement_desc, multiline = true) { desc = it }
+                    if (item == null || item.writeFeeling != null) {
+                        DeskCheckbox(stringResource(Res.string.ach_write_feeling), writeFeeling) { writeFeeling = it }
+                    }
                     FormLabel(Res.string.desk_ach_list)
                     NamePicker(data.categories.filter { it.type == AchievementCategory.AchievementType.USER.type }
                         .mapNotNull { cat -> cat.id?.let { PickerOption(it, cat.name) } },
@@ -114,7 +128,7 @@ internal fun AchievementEditorContent(
                         Text(stringResource(if (rows.isEmpty()) Res.string.desk_ach_manual_help else Res.string.desk_ach_rule_help),
                             color = LocalAppPalette.current.muted, style = MaterialTheme.typography.body2)
                         ConditionEditor(rows, options, catalog) { rows = it }
-                        if (replacing) Text(stringResource(Res.string.growthx_replace),
+                        if (replacing) Text(stringResource(if (byId) Res.string.ach_changed_conditions else Res.string.growthx_replace),
                             style = MaterialTheme.typography.body2, color = MaterialTheme.colors.error)
                     }
                 }
@@ -136,12 +150,15 @@ internal fun AchievementEditorContent(
                         }
                     }
                     if ((exp.toIntOrNull() ?: 0) < 0) Text(stringResource(Res.string.ach_negative_exp))
-                    else if ((exp.toIntOrNull() ?: 0) > 0) RewardSkills(catalog, skills, item != null) { skills = it }
+                    else if ((exp.toIntOrNull() ?: 0) > 0) RewardSkills(catalog, skills, item != null && originalSkills == null) { skills = it }
                     else Text(stringResource(Res.string.desk_ach_enter_exp), style = MaterialTheme.typography.body2,
                         color = LocalAppPalette.current.muted)
                 }
                 MarketSection(stringResource(Res.string.growthx_rewards), Mark.Gift) {
                     ItemLines(rewards, catalog.items.values.toList()) { rewards = it }
+                    if (item == null || item.autoUseItem != null) {
+                        DeskCheckbox(stringResource(Res.string.ach_auto_use), autoUse) { autoUse = it }
+                    }
                 }
             }
         }

@@ -8,6 +8,7 @@ import net.lifeupapp.app.ui.page.list.matchesQuery
 import net.lifeupapp.app.ui.page.list.canHoldTasks
 import net.lifeupapp.app.ui.page.history.HistoryCommand
 import net.lifeupapp.app.ui.page.template.TaskTemplate
+import net.lifeupapp.app.ui.page.list.add.editedTime
 import net.lifeupapp.app.ui.page.template.forCreation
 import java.time.LocalDate
 import java.time.LocalTime
@@ -68,6 +69,8 @@ fun taskChecks() {
         val time = LocalTime.of(23, 59)
         val local = checkNotNull(selectedTime(utc, time, zone))
         check(pickerDate(local, zone) == utc && localDateTime(local, zone).toLocalTime() == time)
+        check(editedTime(utc, time, local + 13_452, zone) == local + 13_452)
+        check(editedTime(utc, time.minusMinutes(1), local + 13_452, zone) == local - 60_000)
     }
     val template = json.decodeFromString<TaskTemplate>(
         """{"id":1,"name":"Study","template":{
@@ -118,5 +121,10 @@ private fun scheduleChecks(weekly: TaskDraft) {
     check(weekly.params(dated).toMap() == mapOf("repeat_target_times" to "12", "repeat_end_behavior" to "1"))
     check(dated.copy(freezeAtEnd = false).params(dated).toMap()["repeat_end_behavior"] == "0")
     check(dated.copy(end = null, freezeAtEnd = false).params(dated).isEmpty())
-    check(weekly.copy(frequency = 0).params(weekly) == listOf("frequency" to "0"))
+    val inactive = weekly.copy(frequency = 0)
+    check(inactive.params(weekly) == listOf("frequency" to "0"))
+    check(inactive.hasEndRule && !inactive.hasEnd)
+    val resumed = inactive.copy(frequency = 7)
+    check(resumed.hasEnd && resumed.params(inactive) == listOf("frequency" to "7"))
+    check(!TaskDraft().hasEndRule && dated.copy(frequency = -1).hasEndRule)
 }

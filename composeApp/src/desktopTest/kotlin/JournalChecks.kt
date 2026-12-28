@@ -1,14 +1,59 @@
 package net.lifeupapp.app
 
 import kotlinx.coroutines.runBlocking
+import net.lifeupapp.app.datasource.data.Achievement
 import net.lifeupapp.app.datasource.data.Feelings
+import net.lifeupapp.app.ui.page.feelings.FeelingsStore.FeelingsState
+import net.lifeupapp.app.ui.page.feelings.add.canLinkFeeling
 import net.lifeupapp.app.ui.page.feelings.JournalExport
+import net.lifeupapp.app.ui.page.feelings.JournalImageUpdate
+import net.lifeupapp.app.ui.page.feelings.journalImageUpdate
+import net.lifeupapp.app.ui.page.feelings.journalEditFields
 import net.lifeupapp.app.ui.page.feelings.downloadJournalImage
 import net.lifeupapp.app.ui.page.feelings.journalUploadName
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 
 internal fun journalChecks() = runBlocking {
+    val kept = listOf("content://photo/old")
+    val added = listOf("content://photo/new")
+    check(journalImageUpdate(kept, kept, emptyList()) == null)
+    check(journalImageUpdate(null, emptyList(), emptyList()) == null)
+    check(journalImageUpdate(null, emptyList(), added) == JournalImageUpdate(added, false))
+    check(journalImageUpdate(kept, kept, added) == JournalImageUpdate(added, true))
+    check(journalImageUpdate(emptyList(), emptyList(), added) == JournalImageUpdate(added, true))
+    check(journalImageUpdate(kept, emptyList(), emptyList()) == JournalImageUpdate(emptyList(), false))
+    check(journalImageUpdate(kept, emptyList(), added) == JournalImageUpdate(added, false))
+    check(journalImageUpdate(kept, emptyList(), added, true) == JournalImageUpdate(added, true, kept))
+    check(journalImageUpdate(kept + kept, kept, emptyList(), true) == JournalImageUpdate(null, true, kept))
+    check(journalImageUpdate(kept, emptyList(), emptyList(), true) == JournalImageUpdate(null, true, kept))
+    val current = Feelings(1L, "note", false, "same", 123L, kept, 3, 42L, 7, revision = "r")
+    val flags = setOf("feeling.edit_fields")
+    val achievement = Achievement.builder { setId(42L) }
+    check(achievement.canLinkFeeling() && !achievement.copy(type = 1).canLinkFeeling())
+    check(!achievement.copy(secretMasked = true).canLinkFeeling())
+    check(!achievement.copy(secret = true).canLinkFeeling() && achievement.copy(secret = true, status = 1).canLinkFeeling())
+    val unresolved = journalEditFields(current.copy(type = 1), "edited", 123L, null, null, null, flags)
+    check(unresolved.type == null && unresolved.target == null && unresolved.content == "edited")
+    val firstPage = FeelingsState().appendPage(listOf(current, current.copy(id = 2L)), 2)
+    val overlap = firstPage.appendPage(listOf(current.copy(id = 2L), current.copy(id = 3L)), 2)
+    check(overlap.feelings.map { it.id } == listOf(1L, 2L, 3L) && overlap.nextOffset == 4 && overlap.hasMore)
+    val repeated = overlap.appendPage(listOf(current, current), 2)
+    check(repeated.feelings == overlap.feelings && repeated.nextOffset == 6 && repeated.hasMore)
+    val anonymous = current.copy(id = null)
+    val end = repeated.appendPage(listOf(anonymous, anonymous, current.copy(id = 4L), current.copy(id = 4L)), 5)
+    check(end.feelings.map { it.id } == listOf(1L, 2L, 3L, null, null, 4L) && end.nextOffset == 10 && !end.hasMore)
+    val unchanged = journalEditFields(current, "note", 123L, 3, 42L, 7, flags)
+    check(unchanged.content == null && unchanged.type == null && unchanged.target == null)
+    check(unchanged.usageCount == null && unchanged.expectedRevision == null)
+    val count = journalEditFields(current, "note", 123L, null, null, 8, flags)
+    check(count.usageCount == 8 && count.target == null && count.expectedRevision == "r")
+    val sameName = journalEditFields(current.copy(type = 0), "note", 123L, 0, 43L, null, flags)
+    check(sameName.target == 43L && sameName.type == 0 && sameName.expectedRevision == "r")
+    val clear = journalEditFields(current, "note", 123L, 2, null, null, flags)
+    check(clear.target == 0L && clear.type == 2)
+    val old = journalEditFields(current, "edited", 123L, null, null, 8, emptySet())
+    check(old.content == "edited" && old.usageCount == null && old.expectedRevision == null)
     val dir = Files.createTempDirectory("journal-images").toFile()
     try {
         val images = mapOf(

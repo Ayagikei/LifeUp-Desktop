@@ -12,6 +12,8 @@ import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.AppStore
+import net.lifeupapp.app.ui.CloudChange
+import net.lifeupapp.app.ui.OnCloudChange
 import net.lifeupapp.app.ui.component.*
 import net.lifeupapp.app.ui.page.list.Dialog
 import net.lifeupapp.app.ui.theme.AppDimens
@@ -23,6 +25,8 @@ fun StatusScreen(modifier: Modifier = Modifier) {
     val global = AppStore.current
     val scope = rememberCoroutineScope()
     val store = remember { StatusStore(scope, global) }
+    OnCloudChange(CloudChange.Wallet, CloudChange.Skills,
+        busy = store.actions.busy || store.state == PageState.Loading) { store.reload() }
     PageScaffold(
         modifier = modifier,
         title = { Text(stringResource(Res.string.module_status)) },

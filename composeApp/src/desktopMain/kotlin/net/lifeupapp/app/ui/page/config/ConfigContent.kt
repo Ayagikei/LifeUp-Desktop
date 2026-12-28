@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -166,8 +167,10 @@ private fun ConnectionFields(model: ConfigStore, modifier: Modifier) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DeskField(state.address, {
-                model.updateState { copy(address = it, selected = false, apiToken = if (it != address) "" else apiToken) }
-            }, Modifier.weight(1.7f), singleLine = true, label = { Text(Strings.ip_address) })
+                model.updateState { editAddress(it) }
+            }, Modifier.weight(1.7f).onFocusChanged { focus ->
+                if (!focus.isFocused) model.updateState { finishAddress() }
+            }, singleLine = true, label = { Text(Strings.ip_address) })
             DeskField(state.port, { model.updateState { copy(port = it, selected = false, apiToken = if (port != it) "" else apiToken) } },
                 Modifier.weight(1f), singleLine = true, label = { Text(Strings.server_port) })
         }

@@ -26,6 +26,13 @@ internal fun selectedTime(utcDay: Long, time: LocalTime, zone: ZoneId = ZoneId.s
     return instant.takeIf { it.toLocalDateTime() == local }?.toInstant()?.toEpochMilli()
 }
 
+internal fun editedTime(day: Long, time: LocalTime, original: Long?, zone: ZoneId = ZoneId.systemDefault()): Long? {
+    // Unchanged minute fields must retain the phone's seconds and the original UTC offset.
+    if (original != null && pickerDate(original, zone) == day &&
+        localDateTime(original, zone).toLocalTime().withSecond(0).withNano(0) == time) return original
+    return selectedTime(day, time, zone)
+}
+
 internal fun formatTime(value: Long) =
     localDateTime(value).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
 
@@ -40,7 +47,13 @@ internal data class TaskDraft(
     val days: Set<Int> = emptySet(),
     val deadline: Long? = null,
     val start: Long? = null,
+    val startAtDeadline: Boolean = false,
     val reminder: Long? = null,
+    val beforeStart: Long? = null,
+    val beforeDeadline: Long? = null,
+    val cycle: Int? = null,
+    val team: Boolean = false,
+    val typeKnown: Boolean = false,
     val skills: Set<Long> = emptySet(),
     val exp: String = "0",
     val coins: String = "0",
@@ -62,8 +75,12 @@ internal data class TaskDraft(
     val outline: Boolean = false,
     val lightNotes: Boolean = false,
 ) {
+    val hasReminder get() = reminder != null || beforeStart != null || beforeDeadline != null
+    val hasPicture get() = localPicture || picture.isNotEmpty()
     val canEnd get() = frequency !in listOf(0, -1, -3)
-    val hasEnd get() = canEnd && (end != null || cycles.isNotEmpty())
+    // The phone can retain a stored target while repeat is turned off.
+    val hasEndRule get() = end != null || cycles.isNotEmpty()
+    val hasEnd get() = canEnd && hasEndRule
     private val weekdays get() = if (frequency == 1 && days.size < 7) days else emptySet()
 
     fun rewardIssue(old: TaskDraft?): StringResource? {
@@ -79,10 +96,10 @@ internal data class TaskDraft(
         }
     }
 
-    fun issue(old: TaskDraft?): StringResource? {
+    fun issue(old: TaskDraft?, capabilities: Set<String> = emptySet()): StringResource? {
         val invalidReward = rewardIssue(old)
         return when {
-            (picture.isEmpty() && !old?.picture.isNullOrEmpty()) ||
+            (!hasPicture && old?.hasPicture == true && "edit_task.clear_background" !in capabilities) ||
                 (picture.isNotEmpty() && (picture.any { it.isWhitespace() || it.isISOControl() } ||
                     picture.toHttpUrlOrNull() == null)) -> Res.string.desk_bad_url
             name.isBlank() -> Res.string.taskx_need_name
@@ -91,19 +108,26 @@ internal data class TaskDraft(
                 deadline != null && start != null && deadline < start -> Res.string.taskx_date_error
             type in listOf(1, 4) && (target.toIntOrNull() ?: 0) <= 0 -> Res.string.taskx_target_error
             canEnd && cycles.isNotEmpty() && (cycles.toIntOrNull() ?: 0) <= 0 -> Res.string.taskx_cycles_error
+            canEnd && cycle != null && cycles != old?.cycles && (cycles.toIntOrNull() ?: cycle) < cycle ->
+                Res.string.desk_cycle_underflow
+            beforeDeadline != null && deadline == null && (old?.deadline != null || old?.beforeDeadline != beforeDeadline) ->
+                Res.string.desk_need_deadline
             else -> null
         }
     }
 
     // Omitted fields retain the Android value, including settings absent in older Cloud responses.
-    fun params(old: TaskDraft? = null): List<Pair<String, String>> = buildList {
+    fun params(old: TaskDraft? = null, capabilities: Set<String> = emptySet()): List<Pair<String, String>> = buildList {
         fun field(key: String, value: Any?, previous: Any?) {
             if (value != null && value != previous) add(key to value.toString())
         }
         field("todo", name, old?.name)
         field("notes", notes, old?.notes)
         field("words", words, old?.words)
-        if (picture.isNotEmpty() || localPicture) {
+        if (!hasPicture && old?.hasPicture == true && "edit_task.clear_background" in capabilities) {
+            add("clear_background" to "true")
+        }
+        if (hasPicture) {
             if (picture.isNotEmpty()) field("background_url", picture, old?.picture)
             field("background_alpha", opacity, old?.opacity)
             field("enable_outline", outline, old?.outline)
@@ -120,7 +144,19 @@ internal data class TaskDraft(
             if (deadline == null) add("no_deadline" to "true") else add("deadline" to deadline.toString())
         }
         field("start_time", start, old?.start)
-        field("remind_time", reminder, old?.reminder)
+        if (start == null && !startAtDeadline && (old?.start != null || old?.startAtDeadline == true) &&
+            frequency != -3 && !team && "edit_task.auto_start" in capabilities) {
+            add("auto_start" to "true")
+        }
+        when {
+            !hasReminder && old?.hasReminder == true && "edit_task.clear_reminder" in capabilities ->
+                add("clear_reminder" to "true")
+            beforeStart != null && "task.relative_reminder" in capabilities ->
+                field("reminder_before_start_ms", beforeStart, old?.beforeStart)
+            beforeDeadline != null && "task.relative_reminder" in capabilities ->
+                field("reminder_before_deadline_ms", beforeDeadline, old?.beforeDeadline)
+            else -> field("remind_time", reminder, old?.reminder)
+        }
         field("exp", exp, old?.exp)
         if (coins != old?.coins || max != old.max) {
             add("coin" to coins)
@@ -135,17 +171,21 @@ internal data class TaskDraft(
                 """{"item_id":${it.id},"amount":${it.amount.toInt()}}"""
             })
         }
-        if (type != old?.type && type != 0) add("task_type" to type.toString())
+        val editType = old?.typeKnown == true && "task.edit_fields" in capabilities && !team
+        if (type != old?.type && (type != 0 || editType)) add("task_type" to type.toString())
         if (type == 1) {
-            field("target_times", target, old?.target)
-            if (old == null) {
-                if (scaleItems) add("is_affect_shop_reward" to "true")
-                if (proportional) add("enable_proportional_settlement" to "true")
+            field("target_times", target, old?.takeIf { it.type == 1 }?.target)
+            if (old == null || editType) {
+                field("is_affect_shop_reward", scaleItems, old?.takeIf { it.type == 1 }?.scaleItems ?: false)
+                field("enable_proportional_settlement", proportional, old?.takeIf { it.type == 1 }?.proportional ?: false)
             }
         }
-        if (type == 4) field("expected_focus_minutes", target, old?.target)
-        // edit_task ignores zero targets. Only a positive count or date replaces the old rule.
+        if (type == 4) field("expected_focus_minutes", target, old?.takeIf { it.type == 4 }?.target)
+        if (!hasEndRule && old?.hasEndRule == true && !team && frequency != -3 &&
+            "edit_task.clear_repeat_end" in capabilities
+        ) add("clear_repeat_end" to "true")
         if (hasEnd && (cycles != old?.cycles.orEmpty() || end != old?.end || freezeAtEnd != (old?.freezeAtEnd == true))) {
+            if ("task.repeat_end_mode" in capabilities) add("repeat_end_mode" to if (end == null) "0" else "1")
             if (end != null) add("repeat_end_date" to end.toString())
             else add("repeat_target_times" to cycles)
             add("repeat_end_behavior" to if (freezeAtEnd) "1" else "0")
@@ -166,8 +206,14 @@ internal fun Task.draft() = TaskDraft(
     category = categoryId.takeIf { it >= 0 },
     days = weekdays.split(",").mapNotNull { it.toIntOrNull() }.toSet(),
     deadline = deadline.realDate(),
-    reminder = remindTime.realDate(),
-    start = startTime.realDate(),
+    reminder = remindTime.realDate()?.takeIf { reminderBeforeStartMillis == null && reminderBeforeDeadlineMillis == null },
+    beforeStart = reminderBeforeStartMillis,
+    beforeDeadline = reminderBeforeDeadlineMillis,
+    cycle = currentCycle,
+    team = isTeamTask == true,
+    typeKnown = taskType != null,
+    start = startTime.realDate()?.takeUnless { isAutoStart == true || startAtDeadline == true },
+    startAtDeadline = startAtDeadline == true,
     skills = skillIds.toSet(),
     coins = coin.toString(),
     max = if (coinVariable == 0L) "" else (coin + coinVariable).toString(),
@@ -175,8 +221,10 @@ internal fun Task.draft() = TaskDraft(
     rewards = rewardItems().map { ItemAmount(it.itemId, it.itemCount.toString()) },
     importance = importance,
     difficulty = difficulty,
-    type = if (countProgress == null) 0 else 1,
-    target = countProgress?.targetCount?.toString().orEmpty(),
+    type = taskType ?: if (countProgress == null) 0 else 1,
+    target = (if (taskType == 4) expectedFocusMinutes else countProgress?.targetCount)?.toString().orEmpty(),
+    scaleItems = isAffectShopReward == true,
+    proportional = enableProportionalSettlement == true,
     cycles = repeatEndCondition?.targetCycleCount?.toString().orEmpty(),
     end = repeatEndCondition?.endDateMillis?.realDate(),
     freezeAtEnd = repeatEndCondition?.behavior.equals("freeze", ignoreCase = true),

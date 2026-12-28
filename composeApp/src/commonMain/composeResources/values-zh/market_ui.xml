@@ -1,4 +1,16 @@
 <resources>
     <string name="marketui_shortage">已擁有 %1$d 件，還差 %2$d 件</string>
     <string name="marketui_disabled">無法使用</string>
+    <string name="marketui_buy_restricted">商品暫時無法購買，請檢查購買開關與購買條件。</string>
+    <string name="marketui_use_exp">屬性經驗不足，無法扣除這次使用所需的經驗。</string>
+    <string name="marketui_use_coins">金幣不足，無法使用這件物品。</string>
+    <string name="marketui_use_stock">這次使用還需要消耗其他物品，倉庫裡的數量不足。</string>
+    <string name="marketui_use_level">屬性等級不符合這件物品的使用條件。</string>
+    <string name="marketui_use_time">目前不在可用時段內，請查看物品的使用時間。</string>
+    <string name="marketui_use_owned">關聯物品的持有數量不在要求的範圍內。</string>
+    <string name="marketui_use_task">完成指定任務後才能使用這件物品。</string>
+    <string name="marketui_use_achievement">解鎖指定成就後才能使用這件物品。</string>
+    <string name="marketui_use_period">這次的用量會超過目前週期的使用上限。</string>
+    <string name="marketui_use_cycle">指定任務尚未符合這個週期的完成條件。</string>
+    <string name="marketui_use_skill_exp">屬性經驗值不在要求的範圍內。</string>
 </resources>

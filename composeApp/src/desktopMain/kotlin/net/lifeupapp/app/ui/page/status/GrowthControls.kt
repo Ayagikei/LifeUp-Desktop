@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.lifeupapp.app.ui.theme.LocalAppPalette
 import lifeupdesktop.composeapp.generated.resources.*
@@ -109,8 +110,11 @@ internal fun Feedback(actions: GrowthActions) {
 }
 
 @Composable
-internal fun GrowthForm(title: String, actions: GrowthActions, close: () -> Unit, body: @Composable () -> Unit) {
-    Dialog(title, onCloseRequest = { if (!actions.busy) { actions.clear(); close() } }) {
+internal fun GrowthForm(
+    title: String, actions: GrowthActions, close: () -> Unit,
+    preferredHeight: Dp? = null, body: @Composable () -> Unit,
+) {
+    Dialog(title, onCloseRequest = { if (!actions.busy) { actions.clear(); close() } }, preferredHeight = preferredHeight) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             body()
             Feedback(actions)

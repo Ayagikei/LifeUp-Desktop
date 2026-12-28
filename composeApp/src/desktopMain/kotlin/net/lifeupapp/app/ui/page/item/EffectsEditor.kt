@@ -192,7 +192,14 @@ private fun EffectFields(
                     { id -> id?.let { change(sounds[it.toInt()]) } }, allowClear = false
                 )
             }
-            Field(Res.string.shopx_file, e.text, invalid = !e.valid) { change(e.copy(text = it)) }
+            if ("item.upload_media" in store.capabilities) {
+                MarketFilePicker(e.soundFile, sound = true) { file ->
+                    change(e.copy(text = file?.name.orEmpty(), soundFile = file))
+                }
+            }
+            if (e.soundFile == null) Field(Res.string.shopx_file, e.text, invalid = !e.valid) {
+                change(e.copy(text = it))
+            }
             Field(Res.string.shopx_display, e.soundName.orEmpty()) { change(e.copy(soundName = it.ifBlank { null })) }
         }
         1, 10 -> Unit

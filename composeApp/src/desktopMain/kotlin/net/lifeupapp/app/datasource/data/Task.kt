@@ -42,7 +42,19 @@ data class Task(
     val importance: Int? = null,
     val difficulty: Int? = null,
     val isFrozen: Boolean? = null,
-    val background: TaskBackground? = null
+    val background: TaskBackground? = null,
+    val taskType: Int? = null,
+    val currentCycle: Int? = null,
+    val isAutoStart: Boolean? = null,
+    val startAtDeadline: Boolean? = null,
+    val isTeamTask: Boolean? = null,
+    val isAffectShopReward: Boolean? = null,
+    val enableProportionalSettlement: Boolean? = null,
+    val expectedFocusMinutes: Int? = null,
+    val reminderBeforeStartMillis: Long? = null,
+    val reminderBeforeDeadlineMillis: Long? = null,
+    val autoUseItem: Boolean? = null,
+    val writeFeelings: Boolean? = null,
 ) {
     class Builder {
         private var id: Long? = null

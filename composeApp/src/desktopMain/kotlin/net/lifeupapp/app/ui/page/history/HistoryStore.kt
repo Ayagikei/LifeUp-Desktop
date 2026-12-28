@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.Task
-import net.lifeupapp.app.ui.AppStoreImpl
 import net.lifeupapp.app.ui.page.list.TaskAction
 import net.lifeupapp.app.ui.page.list.taskResult
 import net.lifeupapp.app.ui.view.PageState
@@ -29,7 +28,20 @@ internal enum class HistoryCommand(val operation: String, val title: StringResou
     }
 }
 
-internal class HistoryStore(private val scope: CoroutineScope, private val globalStore: AppStoreImpl) {
+internal data class HistorySearch(
+    val query: String = "",
+    val rewards: Boolean = false,
+    val start: Long? = null,
+    val end: Long? = null
+)
+
+internal class HistoryStore(
+    private val scope: CoroutineScope,
+    refreshRewards: () -> Unit,
+    private val fetch: suspend (Int, Int, HistorySearch?, Task?) -> List<Task> = { offset, limit, search, cursor ->
+        ApiServiceImpl.getHistory(offset, limit, search?.query, search?.rewards == true, search?.start, search?.end, cursor)
+    }
+) {
     data class State(
         val pageState: PageState = PageState.Loading,
         val items: List<Task> = emptyList(),
@@ -40,20 +52,38 @@ internal class HistoryStore(private val scope: CoroutineScope, private val globa
     )
 
     val state = MutableStateFlow(State())
-    val action = TaskAction(scope, globalStore::refreshRewards)
+    val action = TaskAction(scope, refreshRewards)
     private val pageSize = 50
+    private var request: Job? = null
+    private var search: HistorySearch? = null
+    private var online = false
 
-    init { load() }
+    fun search(value: HistorySearch?, ready: Boolean) {
+        request?.cancel()
+        search = value
+        online = ready
+        state.value = State()
+        load()
+    }
 
     fun load(append: Boolean = false, keepRange: Boolean = false) {
         val previous = state.value
-        if (previous.loading || (append && !previous.hasMore)) return
-        state.value = previous.copy(loading = true)
-        scope.launch {
-            while (!globalStore.isReadyToCall) delay(500)
+        if (append && (previous.loading || !previous.hasMore)) return
+        request?.cancel()
+        if (!online) {
+            state.value = State(pageState = PageState.Error(""))
+            return
+        }
+        val filter = search
+        state.value = previous.copy(loading = true, moreError = false)
+        request = scope.launch {
+            if (!append && !keepRange && !filter?.query.isNullOrBlank()) delay(250)
             val offset = if (append) previous.offset else 0
             val limit = if (keepRange && !append) maxOf(previous.offset, pageSize) else pageSize
-            taskResult { ApiServiceImpl.getHistory(offset, limit) }.onSuccess { page ->
+            val cursor = if (append && filter != null) previous.items.lastOrNull() else null
+            val result = taskResult { fetch(offset, limit, filter, cursor) }
+            ensureActive()
+            result.onSuccess { page ->
                 val items = if (append) (previous.items + page).distinctBy { it.id } else page
                 state.value = State(
                     pageState = if (items.isEmpty()) PageState.Empty else PageState.Content,

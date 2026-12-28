@@ -58,4 +58,5 @@
     <string name="recx_progress">Exported %1$d rows</string>
     <string name="recx_export">Export full report as Markdown</string>
     <string name="recx_export_failed">Could not finish the export. Check the phone connection, folder permissions and free space.</string>
+    <string name="recx_through">All records, queried at %1$s</string>
 </resources>

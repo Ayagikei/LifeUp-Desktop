@@ -45,8 +45,9 @@ internal fun TaskEditor(
     }
     var confirmReset by remember { mutableStateOf(false) }
     val old = initial.takeIf { taskId != null }
-    val issue = draft.issue(old)
-    val params = remember(draft, old) { if (issue == null) draft.params(old) else emptyList() }
+    val capabilities = rememberApiCapabilities()
+    val issue = draft.issue(old, capabilities)
+    val params = remember(draft, old, capabilities) { if (issue == null) draft.params(old, capabilities) else emptyList() }
     fun save() {
         val api = if (taskId == null) "add_task" else "edit_task"
         val fields = if (taskId == null) params else params + ("id" to taskId.toString())
@@ -75,7 +76,8 @@ internal fun TaskEditor(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             DeskTextButton(onClick = cancel, enabled = !action.busy) { Text(stringResource(Res.string.cancel)) }
             DeskButton(enabled = params.isNotEmpty() && !action.busy, onClick = {
-                if (old?.type == 1 && params.any { it.first in setOf("coin", "coin_var", "items", "exp", "target_times") })
+                if (old?.type == 1 && params.any { it.first in setOf("coin", "coin_var", "items", "exp", "target_times",
+                        "task_type", "skills", "is_affect_shop_reward", "enable_proportional_settlement") })
                     confirmReset = true
                 else save()
             }) {
@@ -133,7 +135,8 @@ private enum class TaskTab(val title: StringResource) {
 private fun issueTab(issue: StringResource) = when (issue) {
     Res.string.desk_bad_url -> TaskTab.BACKGROUND
     Res.string.taskx_coin_error, Res.string.taskx_exp_error, Res.string.taskx_item_error -> TaskTab.REWARDS
-    Res.string.taskx_date_error, Res.string.taskx_cycles_error -> TaskTab.SCHEDULE
+    Res.string.taskx_date_error, Res.string.taskx_cycles_error,
+    Res.string.desk_cycle_underflow, Res.string.desk_need_deadline -> TaskTab.SCHEDULE
     else -> TaskTab.BASIC
 }
 
@@ -149,6 +152,7 @@ private fun TaskBasics(
     state: MutableState<TaskDraft>, categories: List<TaskCategory>, taskId: Long?, onPending: (Boolean) -> Unit
 ) {
     var draft by state
+    val editType = taskId == null || (draft.typeKnown && !draft.team && "task.edit_fields" in rememberApiCapabilities())
     TaskSection {
         DeskField(draft.name, { draft = draft.copy(name = it) }, Modifier.fillMaxWidth(), singleLine = true,
             textStyle = MaterialTheme.typography.subtitle1, label = { Text(stringResource(Res.string.task_details_name)) })
@@ -161,21 +165,21 @@ private fun TaskBasics(
             if (names.isNotEmpty()) {
                 Choice(Res.string.task_details_category, names, draft.category, Modifier.weight(1f)) { draft = draft.copy(category = it) }
             }
-            if (taskId == null) {
+            if (editType) {
                 val types = listOf(Res.string.taskx_normal, Res.string.taskx_count, Res.string.taskx_negative,
                     Res.string.desk_automate, Res.string.taskx_timed)
                 Choice(Res.string.taskx_type, types.mapIndexed { i, label -> i to stringResource(label) }, draft.type, Modifier.weight(1f)) {
-                    draft = draft.copy(type = it, target = "")
+                    if (draft.type != it) draft = draft.copy(type = it, target = if (it == 4) "25" else "")
                 }
             }
         }
-        if (taskId == null && draft.type == 2) Text(stringResource(Res.string.taskx_penalty))
+        if (editType && draft.type == 2) Text(stringResource(Res.string.taskx_penalty))
         if (draft.type == 1 || draft.type == 4) {
             Field(if (draft.type == 1) Res.string.taskx_target else Res.string.taskx_minutes, draft.target) {
                 draft = draft.copy(target = it)
             }
         }
-        if (taskId == null && draft.type == 1) {
+        if (editType && draft.type == 1) {
             DeskCheckbox(stringResource(Res.string.desk_reward_partial), draft.proportional) { draft = draft.copy(proportional = it) }
             DeskCheckbox(stringResource(Res.string.desk_reward_scale), draft.scaleItems) { draft = draft.copy(scaleItems = it) }
         }
@@ -257,7 +261,7 @@ internal fun TaskDateDialog(value: Long?, defaultTime: LocalTime, dismiss: () ->
     val date = rememberDatePickerState(initialSelectedDateMillis = value?.let { pickerDate(it) })
     var time by remember { mutableStateOf(value?.let { localDateTime(it).toLocalTime().toString().take(5) } ?: defaultTime.toString()) }
     val parsed = try { LocalTime.parse(time) } catch (_: DateTimeParseException) { null }
-    val millis = parsed?.let { t -> date.selectedDateMillis?.let { selectedTime(it, t) } }
+    val millis = parsed?.let { t -> date.selectedDateMillis?.let { editedTime(it, t, value) } }
     DatePickerDialog(
         onDismissRequest = dismiss,
         confirmButton = {
@@ -305,7 +309,12 @@ private fun RewardFields(draft: TaskDraft, catalog: RewardCatalog, update: (Task
 private fun BackgroundEditor(draft: TaskDraft, update: (TaskDraft) -> Unit) {
     if (draft.localPicture && draft.picture.isEmpty()) Text(stringResource(Res.string.desk_photo_saved))
     Field(Res.string.desk_picture, draft.picture) { update(draft.copy(picture = it)) }
-    if (draft.picture.isEmpty() && !draft.localPicture) return
+    if (!draft.hasPicture) return
+    if ("edit_task.clear_background" in rememberApiCapabilities()) {
+        DeskTextButton({ update(draft.copy(picture = "", localPicture = false, opacity = 1f, outline = false, lightNotes = false)) }) {
+            Text(stringResource(Res.string.desk_remove_background))
+        }
+    }
     Text(stringResource(Res.string.desk_opacity, (draft.opacity * 100).toInt()))
     Slider(draft.opacity, { update(draft.copy(opacity = it)) })
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

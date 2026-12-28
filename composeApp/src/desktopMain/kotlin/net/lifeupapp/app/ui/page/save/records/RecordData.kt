@@ -25,7 +25,11 @@ internal fun delta(amount: Long, decrease: Boolean): String {
 
 internal suspend fun ReportRequest.caption(): String {
     if (kind == RecordKind.Levels) return getString(Res.string.recx_current)
-    val dates = period?.let { "${it.first} – ${it.last}" } ?: getString(Res.string.recx_all)
+    val dates = when {
+        period != null -> "${period.first} – ${period.last}"
+        allTimeThrough != null -> getString(Res.string.recx_through, time(allTimeThrough))
+        else -> getString(Res.string.recx_all)
+    }
     return "$dates (${zone.id})"
 }
 
@@ -54,14 +58,14 @@ internal class RecordReader(private val request: ReportRequest) {
             Res.string.recx_rate to if (data.tasksTotal == 0) "—" else rate.format(data.taskCompleteRate),
             Res.string.recx_minutes to data.pomodoroMinutes,
             Res.string.recx_focus to data.focusCount,
-            Res.string.recx_tomatoes to data.tomatoes,
+            Res.string.recx_tomatoes to (data.tomatoesExact?.toString()?.removeSuffix(".0") ?: data.tomatoes),
             Res.string.recx_feelings to data.feelingsCount,
             Res.string.recx_purchases to data.coinPurchaseConsumed,
             Res.string.recx_interest to data.interestChanged,
             Res.string.recx_using to data.usingDays,
             Res.string.recx_companion to data.companionDays,
         )
-        val dates = if (request.period == null && data.start != null && data.end != null) {
+        val dates = if (request.period == null && data.start != null && data.start != Long.MIN_VALUE && data.end != null) {
             request.time(data.start, true) + " – " + request.time(data.end, true)
         } else ""
         return ReportPage(

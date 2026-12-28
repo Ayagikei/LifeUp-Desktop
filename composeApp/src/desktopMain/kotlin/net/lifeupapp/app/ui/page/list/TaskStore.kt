@@ -10,6 +10,10 @@ import net.lifeupapp.app.ui.theme.LocalAppPalette
 import androidx.compose.material.Text
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.ApiServiceImpl
@@ -20,7 +24,22 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 internal suspend fun taskRequest(api: String, params: List<Pair<String, String>>) =
-    ApiServiceImpl.callApiWithResult(api, params)
+    ApiServiceImpl.callApiWithResult(api, params).also {
+        if (api == "edit_task" && !confirmedTaskEdit(params, it.rawData)) throw IOException()
+    }
+
+internal fun confirmedTaskEdit(params: List<Pair<String, String>>, response: Map<String, JsonElement>): Boolean =
+    params.all { (key, value) ->
+        if (value != "true") return@all true
+        val (field, expected) = when (key) {
+            "clear_repeat_end" -> "repeat_end_enabled" to false
+            "clear_reminder" -> "reminder_enabled" to false
+            "clear_background" -> "background_enabled" to false
+            "auto_start" -> "auto_start" to true
+            else -> return@all true
+        }
+        (response[field] as? JsonPrimitive)?.booleanOrNull == expected
+    }
 
 internal suspend fun <T> taskResult(block: suspend () -> T): Result<T> = try {
     Result.success(block())
@@ -108,6 +127,16 @@ internal enum class TaskView(val key: Long, val label: StringResource, val path:
         else ApiServiceImpl.read("/smart_lists/$path/tasks?withSubTasks=true")
 }
 
+internal fun Task.needsFreezeNotice(increment: Int, capabilities: Set<String>): Boolean {
+    val rule = repeatEndCondition ?: return false
+    if (rule.behavior != "FREEZE" || "complete.freeze" in capabilities || isTeamTask == true) return false
+    if ((schemeFrequency ?: frequency) in setOf(0, -1)) return false
+    if (countProgress != null && increment < countProgress.targetCount - countProgress.currentCount) return false
+    // Older phones omit the current cycle. Do not assume this is the last one.
+    return rule.mode != "COUNT" || currentCycle == null || rule.targetCycleCount == null ||
+        currentCycle >= rule.targetCycleCount
+}
+
 internal class TaskStore(private val scope: CoroutineScope, private val globalStore: AppStoreImpl) {
     data class TaskState(
         val categories: List<TaskCategory> = emptyList(),
@@ -163,11 +192,26 @@ internal class TaskStore(private val scope: CoroutineScope, private val globalSt
         state.value = state.value.copy(editing = item)
     }
 
-    fun complete(item: TodoItem) {
+    var freezeConfirmation by mutableStateOf<Pair<TodoItem, Int>?>(null)
+        private set
+
+    fun confirmCompletion(proceed: Boolean) {
+        val (item, amount) = freezeConfirmation ?: return
+        freezeConfirmation = null
+        if (proceed && !state.value.loading && item in state.value.items) submitCompletion(item, amount)
+    }
+
+    fun complete(item: TodoItem, amount: Int = 1) {
+        if (item.task.needsFreezeNotice(amount, globalStore.cloudInfo?.capabilities.orEmpty())) {
+            freezeConfirmation = item to amount
+        } else submitCompletion(item, amount)
+    }
+
+    private fun submitCompletion(item: TodoItem, amount: Int) {
         val progress = item.task.countProgress
         val params = mutableListOf("id" to item.id.toString(), "ui" to "false")
         if (progress != null) {
-            params += "count" to "1"
+            params += "count" to amount.toString()
             params += "count_set_type" to "relative"
         }
         action.submit("complete", params, Res.string.taskx_recorded) { onRefresh(reloadLists = false) }

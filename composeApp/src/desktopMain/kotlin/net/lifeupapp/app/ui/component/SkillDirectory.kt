@@ -13,6 +13,8 @@ internal class SkillDirectory(
     private val fetch: suspend () -> List<Skill> = ApiServiceImpl::getSkills,
     private val now: () -> Long = System::nanoTime,
 ) {
+    var labels by mutableStateOf<Map<Long, Skill>>(emptyMap())
+        private set
     var byId by mutableStateOf<Map<Long, Skill>>(emptyMap())
         private set
     var failed by mutableStateOf(false)
@@ -35,11 +37,12 @@ internal class SkillDirectory(
                 list.map { skill -> if (skill.icon.isBlank()) skill else skill.copy(icon = ApiServiceImpl.getIconUrl(skill.icon)) }
             }
             resolved.onSuccess { list ->
-                byId = list.mapNotNull { skill -> skill.id?.let { it to skill } }.toMap()
+                labels = list.mapNotNull { skill -> skill.id?.let { it to skill } }.toMap()
+                byId = labels.filterValues { it.status != 1 }
             }
             failed = resolved.isFailure
             readAt = now()
-            resolved
+            resolved.map { it.filter { skill -> skill.status != 1 } }
         }.also { read = it }
     }
 
@@ -56,6 +59,7 @@ internal class SkillDirectory(
 
     fun disconnect() {
         invalidate()
+        labels = emptyMap()
         byId = emptyMap()
         failed = false
     }

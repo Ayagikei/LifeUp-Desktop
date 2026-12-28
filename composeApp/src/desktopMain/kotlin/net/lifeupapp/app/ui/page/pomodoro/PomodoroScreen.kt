@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.sp
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.AppStore
+import net.lifeupapp.app.ui.CloudChange
+import net.lifeupapp.app.ui.OnCloudChange
 import net.lifeupapp.app.ui.component.*
 import net.lifeupapp.app.ui.page.list.Dialog
 import net.lifeupapp.app.ui.theme.AppDimens
@@ -38,15 +40,23 @@ fun PomodoroScreen(modifier: Modifier = Modifier) {
     val global = AppStore.current
     val local = global.desktopFocus
     val connected = global.isReadyToCall
-    val store = key(global, connected, global.ip, global.port, global.apiToken) {
+    val capabilities = rememberApiCapabilities()
+    val store = key(global, connected, global.ip, global.port, global.apiToken, capabilities) {
         val scope = rememberCoroutineScope()
-        remember { PomodoroStore(scope, global) }
+        remember { PomodoroStore(scope, global, capabilities) }
     }
     var phone by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
     val remote = connected && phone
     var showRecord by remember(store) { mutableStateOf(false) }
     var selected by remember(store) { mutableStateOf<PomodoroRecord?>(null) }
+    val recordsList = androidx.compose.foundation.lazy.rememberLazyListState()
+    OnCloudChange(CloudChange.Timer, CloudChange.Tasks,
+        busy = manual || showRecord || store.sending || store.loading || remote && recordsList.canScrollBackward) { changes ->
+        val all = CloudChange.Recheck in changes
+        store.refreshFromEvent(all || CloudChange.Timer in changes, all || CloudChange.Records in changes,
+            all || CloudChange.Tasks in changes)
+    }
     fun edit(record: PomodoroRecord?) {
         store.clearMessage()
         selected = record
@@ -83,7 +93,9 @@ fun PomodoroScreen(modifier: Modifier = Modifier) {
                 return@Column
             }
             TimerFeedback(store)
-            AppList(onNearEnd = { if (store.pageError == null) store.loadRecords(append = true) }) {
+            AppList(listState = recordsList, onNearEnd = {
+                if (store.pageError == null) store.loadRecords(append = true)
+            }) {
                 item {
                     AppCard {
                         val timer = store.timer
@@ -150,6 +162,8 @@ internal fun TimerFeedback(store: PomodoroStore) {
         "tomato" -> stringResource(Res.string.tmx_changed)
         else -> when {
             result.text("id") != null -> stringResource(Res.string.tmx_removed)
+            result.text("duplicate") == "true" -> stringResource(Res.string.focus_duplicate)
+            result.text("record_id") != null && result.text("tomatoes") == null -> stringResource(Res.string.focus_link_saved)
             result.text("tomatoes") != null -> stringResource(Res.string.tmx_saved, result.text("tomatoes").orEmpty())
             else -> stringResource(Res.string.tmx_unconfirmed)
         }
@@ -191,7 +205,7 @@ private fun TimerPanel(timer: PhoneTimer, store: PomodoroStore) {
                     Text(stringResource(if (active == TimerMode.DOWN) Res.string.timerui_back_down else Res.string.timerui_back_up))
                 }
             } else {
-                key(mode) {
+                key(mode, timer.session(mode)) {
                     TimerControls(mode, timer, store)
                     Divider(color = MaterialTheme.colors.cardBorder)
                     TaskControl(mode, timer, store)
@@ -304,7 +318,7 @@ private fun TimerControls(mode: TimerMode, timer: PhoneTimer, store: PomodoroSto
     val state = timer.state(mode)
     val available = !store.sending && (if (down) timer.up else timer.down) != RunState.RUNNING
     var stage by remember(timer.stage, state) { mutableStateOf(timer.stage) }
-    var confirm by remember(state, timer.stage, timer.sessionId, timer.taskId) { mutableStateOf<String?>(null) }
+    var confirm by remember(state, timer.stage, timer.taskId) { mutableStateOf<String?>(null) }
     val title = if (down) stringResource(Res.string.tmx_down) + " / " + timer.stage.label()
         else stringResource(Res.string.pomodoro_count_up)
     Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space12)) {

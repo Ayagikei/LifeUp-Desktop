@@ -1,6 +1,7 @@
 package net.lifeupapp.app
 
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.JsonPrimitive
 import net.lifeupapp.app.datasource.data.PomodoroRecord
 import net.lifeupapp.app.ui.page.pomodoro.*
 import java.io.IOException
@@ -79,6 +80,16 @@ internal suspend fun focusJournalChecks() = withContext(Dispatchers.Main) {
         val legacy = dir.resolve("legacy.json")
         Files.writeString(legacy, """{"entries":[{"id":"old","record":{"startTime":1,"endTime":50001,"duration":50000},"synced":true}]}""")
         check(FocusFile(legacy).load().entries.single().let { it.synced && !it.taskUnverified })
+        Files.writeString(legacy, """{"entries":[{"id":"old","record":{"startTime":1800000000000,"endTime":1800000080000,"duration":60000}}]}""")
+        val upgraded = DesktopFocusStore(scope, { host }, FocusFile(legacy), FocusSync(
+            read = { phone }, add = { error("Stored legacy session was sent twice") },
+            keyedAdd = { error("Legacy retry was assigned a new client id") },
+        ), capabilities = { setOf(RECORD_KEY) })
+        until { upgraded.journal != null }
+        upgraded.send("old")
+        until { upgraded.sending.isEmpty() }
+        check(upgraded.journal!!.entries.single().synced && upgraded.flush())
+        linkedRetryChecks(scope, dir, linked)
         val pages = FocusSync({ path ->
             if ("offset=0" in path) (1L..100L).map { PomodoroRecord(it, 1L, 2L, 1L, 0.0) }
             else phone.toList()
@@ -88,6 +99,7 @@ internal suspend fun focusJournalChecks() = withContext(Dispatchers.Main) {
         val fresh = FocusSync({ emptyList() }, { check(it.toMap()["task_id"] == "14") })
         check(fresh.sync(linked, onExisting = { error("New link was acknowledged") }) { true })
         manualRetryChecks()
+        keyedFocusChecks(record)
     } finally {
         scope.cancel()
         dir.toFile().deleteRecursively()
@@ -118,4 +130,81 @@ private suspend fun manualRetryChecks() {
     check(manual.submit(args, { false }) { error("Disconnected") } == null)
     check(manual.submit(args, { true }) { emptyMap() } != null && reads == 4)
     check(manual.status(args) == null)
+}
+
+private suspend fun keyedFocusChecks(record: LocalFocusRecord) {
+    val receipt = mapOf(
+        "task_id" to JsonPrimitive(14), "record_id" to JsonPrimitive(99), "duplicate" to JsonPrimitive(true),
+    )
+    val keys = mutableListOf<String>()
+    val sync = FocusSync(read = { error("A keyed add must not match records by time") }, keyedAdd = {
+        keys += it.toMap().getValue("client_record_id")
+        receipt
+    })
+    check(sync.sync(record, clientId = "first") { true })
+    check(sync.sync(record, clientId = "second") { true })
+    check(!sync.sync(record.copy(taskId = 22), clientId = "third") { true })
+    check(keys == listOf("first", "second", "third"))
+
+    val args = record.syncArgs()!!
+    val manual = ManualAdds(sync)
+    var lost: String? = null
+    try {
+        manual.submitKeyed(args) {
+            lost = it.toMap()["client_record_id"]
+            throw IOException("Interrupted")
+        }
+        error("Missing failure")
+    } catch (_: IOException) {
+        check(manual.keyedPending(args))
+        check(!manual.keyedPending(args + ("task_id" to "4444")))
+        check(!manual.keyedPending(args + ("reward_tomatoes" to "true")))
+    }
+    manual.submitKeyed(args) {
+        check(lost != null && it.toMap()["client_record_id"] == lost)
+        receipt
+    }
+    check(!manual.keyedPending(args))
+    check(linkArgs(99, null)!!.toMap() == mapOf(
+        "edit_item_id" to "99", "link_only" to "true", "clear_task" to "true",
+    ))
+    val timer = PhoneTimer(RunState.STOPPED, RunState.RUNNING, Stage.WORK, null, null, 100L, null, true,
+        countUpSessionId = "up-1")
+    check(timer.session(TimerMode.UP) == "up-1" && timer.session(TimerMode.DOWN) == null)
+    val pause = timerArgs("pause", TimerMode.UP)
+    check(timer.guard(pause, TimerMode.UP, emptySet()) == pause)
+    check(timer.guard(pause, TimerMode.UP, setOf("pomodoro.expected_session_id"))!!
+        .toMap()["expected_session_id"] == "up-1")
+    check(!timer.copy(countUpSessionId = "up-2").allowsCommand(timer, TimerMode.UP, TimerMode.UP, "pause"))
+}
+
+private suspend fun linkedRetryChecks(scope: CoroutineScope, dir: java.nio.file.Path, linked: LocalFocusRecord) {
+    val sent = mutableListOf<Arguments>()
+    val sync = FocusSync(read = { error("Never convert to a time-based lookup") }, keyedAdd = { args ->
+        sent += args
+        if (sent.size == 1) throw IOException("Saved but reply lost")
+        mapOf("task_id" to JsonPrimitive(14), "record_id" to JsonPrimitive(101), "duplicate" to JsonPrimitive(true))
+    })
+    fun open(present: Boolean) = DesktopFocusStore(
+        scope, { "phone" }, FocusFile(dir.resolve("linked.json")), sync, { setOf(RECORD_KEY) },
+        taskMatches = { check(present) { "Prior task need not remain active" }; true },
+    )
+    suspend fun until(done: () -> Boolean) = withTimeout(6000L) { while (!done()) delay(10) }
+    val initial = open(true)
+    until { initial.journal != null }
+    initial.add(linked)
+    check(initial.flush())
+    val id = initial.journal!!.entries.single().id
+    initial.send(id, withTask = true)
+    until { initial.sending.isEmpty() }
+    check(id in initial.failed && sent.single().toMap()["task_id"] == "14")
+    val reopened = open(false)
+    until { reopened.journal != null }
+    check(reopened.journal!!.entries.single().retryWithTask == true)
+    reopened.send(id, withTask = false)
+    check(reopened.sending.isEmpty() && sent.size == 1)
+    reopened.send(id, withTask = true)
+    until { reopened.sending.isEmpty() }
+    check(reopened.journal!!.entries.single().synced && sent.size == 2 && sent[0] == sent[1])
+    check(reopened.flush())
 }

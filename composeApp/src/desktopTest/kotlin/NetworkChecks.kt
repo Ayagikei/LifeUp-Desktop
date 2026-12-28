@@ -5,12 +5,25 @@ import com.sun.net.httpserver.HttpServer
 import net.lifeupapp.app.base.OkHttpClientHolder
 import net.lifeupapp.app.ui.view.IconMemory
 import okhttp3.Request
+import kotlinx.serialization.json.*
+import net.lifeupapp.app.datasource.ApiServiceImpl
+import net.lifeupapp.app.datasource.net.ApiError
+import net.lifeupapp.app.datasource.net.HttpException
+import net.lifeupapp.app.ui.page.save.SaveStore
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import java.nio.file.Files
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import kotlin.concurrent.thread
 import java.util.concurrent.ConcurrentHashMap
 
 internal suspend fun networkChecks() {
+    providerChecks()
+    transferChecks()
     val hits = ConcurrentHashMap<String, Int>()
     val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     server.createContext("/") { exchange ->
@@ -114,4 +127,93 @@ internal suspend fun networkChecks() {
     cached(1, "second")
     cached(2)
     check(decodes == 5)
+}
+
+private suspend fun providerChecks() {
+    val received = CopyOnWriteArrayList<String>()
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext("/api/contentprovider") { exchange ->
+        exchange.use {
+            val body = it.requestBody.bufferedReader().use { reader -> reader.readText() }
+            received.add(body)
+            val status = when {
+                it.requestMethod != "POST" || it.requestURI.rawQuery != null -> 400
+                it.requestHeaders.getFirst("Authorization") != "test-session" -> 401
+                it.requestHeaders.getFirst("Content-Type")?.substringBefore(';') != "application/json" -> 415
+                received.size == 1 -> 200
+                else -> 503
+            }
+            if (status == 503) it.responseHeaders.set("Retry-After", "0")
+            val reply = """{"code":200,"message":"ok","data":[{"url":"lifeup://api/edit_task","result":{"api_result":true,"task_id":12}}]}""".toByteArray()
+            it.sendResponseHeaders(status, reply.size.toLong())
+            it.responseBody.write(reply)
+        }
+    }
+    server.start()
+    try {
+        val origin = checkNotNull(net.lifeupapp.app.ui.connectionUrl("127.0.0.1", server.address.port.toString()))
+        OkHttpClientHolder.connect(origin, "test-session")
+        val fields = listOf("id" to "12", "notes" to "阅读 & + ? # %\n".repeat(150),
+            "skills" to "2", "skills" to "7", "words" to "")
+        val updated = ApiServiceImpl.callApiWithResult("edit_task", fields)
+        check(updated.rawData.getValue("task_id").jsonPrimitive.long == 12L)
+        val payload = Json.parseToJsonElement(received.single()).jsonObject
+        check(payload == buildJsonObject { put("url", ApiServiceImpl.buildLifeUpUrl("edit_task", fields)) })
+        val purchase = ApiServiceImpl.callApi("purchase_item", listOf("id" to "1"))
+        check(purchase.exceptionOrNull() is IOException && received.size == 2) { "A command must only be sent once" }
+    } finally {
+        server.stop(0)
+    }
+}
+
+private suspend fun transferChecks() = coroutineScope {
+    val attempts = ConcurrentHashMap<String, Int>()
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext("/") { exchange ->
+        exchange.use {
+            val path = it.requestURI.path
+            val attempt = attempts.merge(path, 1, Int::plus)
+            it.requestBody.use { body -> body.readBytes() }
+            val status = when {
+                path == "/skills" -> 401
+                path == "/data/import" && attempt == 1 -> 422
+                path == "/data/import" && attempt == 3 -> 200
+                else -> 503
+            }
+            val data = when (path) {
+                "/files/upload" -> """["content://provider/saved"]"""
+                "/data/export" -> """{"backup_file_uri":"content://provider/saved"}"""
+                "/skills" -> "[]"
+                else -> JsonPrimitive("received").toString()
+            }
+            val body = """{"code":200,"message":"ok","data":$data}""".toByteArray()
+            it.sendResponseHeaders(status, body.size.toLong())
+            it.responseBody.write(body)
+        }
+    }
+    server.start()
+    val sample = Files.createTempFile("transfer-check-", ".lfbak")
+    try {
+        Files.writeString(sample, "sample")
+        val origin = checkNotNull(net.lifeupapp.app.ui.connectionUrl("127.0.0.1", server.address.port.toString()))
+        OkHttpClientHolder.connect(origin, "test-session")
+        val store = SaveStore(this)
+        suspend fun upload(): SaveStore.Status {
+            store.onImportBackup(sample.toFile())
+            store.onImportBackup(sample.toFile())
+            withTimeout(5_000) { while (store.status == SaveStore.Status.Busy) delay(5) }
+            return store.status
+        }
+        check(upload() == SaveStore.Status.CannotOpen) { "A rejected handoff must not be reported as sent" }
+        check(upload() == SaveStore.Status.Failed)
+        check(upload() == SaveStore.Status.Sent)
+        val denied = runCatching { ApiServiceImpl.getSkills() }.exceptionOrNull()
+        check((denied as? HttpException)?.error == ApiError.AuthenticationError)
+        check(runCatching { ApiServiceImpl.exportDataToDir(false) }.isFailure)
+        check(runCatching { ApiServiceImpl.uploadFilesToUris(listOf(sample.toFile())) }.isFailure)
+        check(attempts == mapOf("/data/import" to 3, "/skills" to 1, "/data/export" to 1, "/files/upload" to 1))
+    } finally {
+        Files.deleteIfExists(sample)
+        server.stop(0)
+    }
 }

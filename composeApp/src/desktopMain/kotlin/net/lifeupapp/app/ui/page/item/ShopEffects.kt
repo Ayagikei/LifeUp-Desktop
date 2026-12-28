@@ -39,6 +39,7 @@ internal data class Effect(
     val webView: Boolean = false,
     val soundName: String? = null,
     val rewards: List<Reward> = emptyList(),
+    val soundFile: java.io.File? = null,
 ) {
     val coins get() = type in listOf(2, 3, 11)
     val experience get() = type in listOf(4, 5, 12)
@@ -75,7 +76,7 @@ internal data class Effect(
             stock && (target ?: 0) > 0)
     }
 
-    fun json(): JsonObject = buildJsonObject {
+    fun json(upload: String? = null): JsonObject = buildJsonObject {
         put("type", type)
         putJsonObject("info") {
             when (type) {
@@ -99,7 +100,7 @@ internal data class Effect(
                     put("use_web_view", webView)
                 }
                 16 -> {
-                    put("file_name", text)
+                    if (upload != null) put("uri", upload) else put("file_name", text)
                     soundName?.let { put("display_name", it) }
                 }
                 1, 10 -> Unit

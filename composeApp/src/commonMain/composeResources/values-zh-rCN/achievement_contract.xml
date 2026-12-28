@@ -1,0 +1,9 @@
+<resources>
+    <string name="ach_hidden">秘密成就</string>
+    <string name="ach_hidden_help">解锁后可查看详情。你可以在手机上编辑这项成就。</string>
+    <string name="ach_unclaimed_count">待领取 %1$d 次</string>
+    <string name="ach_changed_conditions">未改动的条件会保留进度和快捷指令。修改过的条件会从零开始，需要重新设置快捷指令。删除条件后，对应的进度和快捷指令也会失效。</string>
+    <string name="ach_auto_use">在手机上领取时自动使用奖励物品</string>
+    <string name="ach_write_feeling">在手机上领取时提醒我记录感想</string>
+    <string name="ach_skill_or_zero">请至少选择一个属性，或将经验奖励设为 0。</string>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="journal_edit_conflict">This entry changed on your phone. Copy your edits before closing, then reopen the refreshed entry to compare.</string>
+    <string name="journal_usage_count">Times used</string>
+    <string name="journal_usage_invalid">Enter a whole number greater than zero.</string>
+    <string name="journal_legacy_images">Saving replaces all photos on this older version. If you added photos on your phone, refresh before editing again.</string>
+    <string name="journal_delete_conflict">This entry changed on your phone. Refresh and review it before deleting.</string>
+</resources>

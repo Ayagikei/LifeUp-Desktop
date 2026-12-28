@@ -74,7 +74,7 @@ private fun ExperiencePill(reward: Rewards, catalog: RewardCatalog) {
         RewardPill(xp, palette.reward) { Glyph(Mark.Stats, modifier = Modifier.size(16.dp)) }
         return
     }
-    val skills = ids.map { catalog.skills[it] }
+    val skills = ids.map { catalog.skillLabels[it] }
     val missing = stringResource(Res.string.desk_reward_unavailable)
     val separator = stringResource(Res.string.desk_reward_separator)
     val names = skills.joinToString(if (separator == ",") ", " else separator) {

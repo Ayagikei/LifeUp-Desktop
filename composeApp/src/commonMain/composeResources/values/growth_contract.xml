@@ -1,0 +1,12 @@
+<resources>
+    <string name="skill_hidden">Hidden skills</string>
+    <string name="skill_hidden_empty">No skills are hidden.</string>
+    <string name="skill_restore_visibility">Show skill</string>
+    <string name="level_preview_builtin">Built-in rules preview</string>
+    <string name="level_preview_custom">Saved custom rules preview</string>
+    <string name="level_preview_empty">No custom rules have been saved.</string>
+    <string name="level_preview_range">Levels %1$s–%2$s require %3$s EXP per level.</string>
+    <string name="level_preview_confirm">Apply these saved rules to all skills? Total EXP stays the same, but levels may change.</string>
+    <string name="skill_hidden_xp">%1$s EXP in total</string>
+    <string name="level_preview_single">Level %1$s requires %2$s EXP.</string>
+</resources>

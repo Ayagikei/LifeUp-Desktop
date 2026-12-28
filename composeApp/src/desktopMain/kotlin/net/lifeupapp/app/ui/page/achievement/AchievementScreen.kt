@@ -13,6 +13,8 @@ import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.AppStore
+import net.lifeupapp.app.ui.CloudChange
+import net.lifeupapp.app.ui.OnCloudChange
 import net.lifeupapp.app.ui.component.*
 import net.lifeupapp.app.ui.page.list.Dialog
 import net.lifeupapp.app.ui.page.status.*
@@ -25,11 +27,17 @@ fun AchievementScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val store = remember { AchievementStore(scope, global) }
     val data = store.data
-    val catalog = rememberRewardCatalog(needItems = data?.achievements?.any { it.rewards().items.isNotEmpty() } == true)
+    val claimOnly = "achievement.claim_only" in rememberApiCapabilities()
+    val catalog = rememberRewardCatalog(
+        needSkills = data?.achievements?.any { !it.skills.isNullOrEmpty() } == true,
+        needItems = data?.achievements?.any { it.rewards().items.isNotEmpty() } == true
+    )
     var expanded by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf(false) }
     var editor by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Achievement?>(null) }
+    OnCloudChange(CloudChange.Achievements, busy = editor || manage || store.actions.busy ||
+        store.claims.busy || store.state == net.lifeupapp.app.ui.view.PageState.Loading) { store.reload() }
     fun open(item: Achievement?) {
         if (store.claims.busy) return
         store.claims.clear()
@@ -42,7 +50,7 @@ fun AchievementScreen(modifier: Modifier = Modifier) {
         AchievementContent(
             catalog = catalog,
             claims = store.claims,
-            onClaim = store::claimAll,
+            onClaim = { store.claimAll(claimOnly) },
             categoryExpanded = expanded,
             items = data?.achievements.orEmpty(),
             categories = data?.categories.orEmpty(),
@@ -58,7 +66,7 @@ fun AchievementScreen(modifier: Modifier = Modifier) {
         )
     }
     if (manage) CategoryForm(store.actions, data?.current?.takeIf { it.type == AchievementCategory.AchievementType.USER.type }) { manage = false }
-    if (editor && data != null) AchievementForm(selected, data, catalog, store.actions, store.claims) { editor = false }
+    if (editor && data != null) AchievementForm(selected, data, catalog, store.actions, store.claims, claimOnly) { editor = false }
 }
 
 @Composable
@@ -87,7 +95,8 @@ private fun CategoryForm(actions: GrowthActions, current: AchievementCategory?, 
 
 @Composable
 private fun AchievementForm(
-    item: Achievement?, data: AchievementStore.State, catalog: RewardCatalog, actions: GrowthActions, claims: AchievementClaims, close: () -> Unit,
+    item: Achievement?, data: AchievementStore.State, catalog: RewardCatalog, actions: GrowthActions,
+    claims: AchievementClaims, claimOnly: Boolean, close: () -> Unit,
 ) {
     var editing by remember { mutableStateOf(item == null) }
     val title = when {
@@ -127,7 +136,7 @@ private fun AchievementForm(
             if (item != null && !editing) {
                 AchievementDetails(item, original, options, catalog, actions, close, ::dismiss, claim = {
                     val category = data.current?.id ?: item.categoryId
-                    claims.collect(category, listOf(item))
+                    claims.collect(category, listOf(item), claimOnly)
                     dismiss()
                 }) { editing = true }
             } else {
@@ -181,6 +190,9 @@ private fun AchievementActions(item: Achievement, manual: Boolean?, actions: Gro
     item.unlockedTime?.takeIf { it > 0 }?.let { Text(Localization.dateTimeFormatter.format(it)) }
     if (item.status == 0 && manual == false) Text(stringResource(Res.string.desk_automated))
     if (item.status == 2) Text(stringResource(Res.string.desk_claimed))
+    if (item.status == 1 && (item.unclaimedCount ?: 0) > 1) {
+        Text(stringResource(Res.string.ach_unclaimed_count, item.unclaimedCount ?: 0))
+    }
     fun change(key: String, value: Boolean) {
         actions.send("achievement", listOf("edit_id" to item.id.toString(), key to value.toString()), close)
     }
@@ -202,8 +214,12 @@ private fun AchievementActions(item: Achievement, manual: Boolean?, actions: Gro
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        DeskTextButton({ change("secret", true) }, enabled = !actions.busy) { Text(stringResource(Res.string.achievement_secret)) }
-        DeskTextButton({ change("secret", false) }, enabled = !actions.busy) { Text(stringResource(Res.string.achievement_unsecret)) }
+        if (item.secret != true) DeskTextButton({ change("secret", true) }, enabled = !actions.busy) {
+            Text(stringResource(Res.string.achievement_secret))
+        }
+        if (item.secret != false) DeskTextButton({ change("secret", false) }, enabled = !actions.busy) {
+            Text(stringResource(Res.string.achievement_unsecret))
+        }
     }
     Divider(color = LocalAppPalette.current.border)
     DeskTextButton({ confirm = "delete" }, enabled = !actions.busy) {

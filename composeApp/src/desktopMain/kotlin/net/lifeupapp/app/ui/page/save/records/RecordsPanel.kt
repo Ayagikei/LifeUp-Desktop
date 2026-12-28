@@ -111,7 +111,10 @@ internal fun RecordsPanel() {
                 return@AppCard
             }
         }
-        val request = ReportRequest(kind, range, zone)
+        val includeStart = "pomodoro.include_start" in net.lifeupapp.app.ui.component.rememberApiCapabilities()
+        val request = remember(kind, range, zone, revision, includeStart) {
+            ReportRequest(kind, range, zone, includeFocusStart = includeStart)
+        }
         key(request, revision) { ReportBrowser(request) { exporting = it } }
     }
 }

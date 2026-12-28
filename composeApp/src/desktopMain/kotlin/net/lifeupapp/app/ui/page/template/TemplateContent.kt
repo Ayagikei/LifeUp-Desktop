@@ -24,6 +24,9 @@ import net.lifeupapp.app.ui.AppStore
 @Composable
 fun TemplateContent(modifier: Modifier = Modifier) {
     val globalStore = AppStore.current
+    val capabilities = rememberApiCapabilities()
+    val patch = "task_template.patch" in capabilities
+    val phoneCreation = supportsPhoneCreation(capabilities)
     val scope = rememberCoroutineScope()
     val store = remember { TemplateStore(scope, globalStore) }
     val state by store.state.collectAsState()
@@ -39,7 +42,7 @@ fun TemplateContent(modifier: Modifier = Modifier) {
     )
     val action = store.action
     val busy = action.busy || state.loading
-    val visible = remember(state.items, query, catalog.items, catalog.skills) {
+    val visible = remember(state.items, query, catalog.items, catalog.skillLabels) {
         val q = query.trim()
         state.items.filter { item ->
             val draft = drafts.getValue(item.id)
@@ -71,7 +74,7 @@ fun TemplateContent(modifier: Modifier = Modifier) {
                         Text(stringResource(if (query.isBlank()) Res.string.desk_ui_new_template else Res.string.taskx_no_match))
                     }
                     cardRows(visible, columns) { item ->
-                        TemplateCard(item, drafts.getValue(item.id), catalog, !busy, { action.clear(); use = item },
+                        TemplateCard(item, drafts.getValue(item.id), catalog, !busy, patch, { action.clear(); use = item },
                             { action.clear(); rename = item }, { delete = item })
                     }
                 }
@@ -81,30 +84,36 @@ fun TemplateContent(modifier: Modifier = Modifier) {
     if (create || rename != null) {
         val target = rename
         var name by remember { mutableStateOf(target?.name.orEmpty()) }
-        var todo by remember { mutableStateOf("") }
-        var notes by remember { mutableStateOf("") }
-        val title = stringResource(if (create) Res.string.template_create else Res.string.taskx_rename)
+        var todo by remember(target) { mutableStateOf(target?.draft()?.name.orEmpty()) }
+        var notes by remember(target) { mutableStateOf(target?.draft()?.notes.orEmpty()) }
+        val title = stringResource(when {
+            create -> Res.string.template_create
+            patch -> Res.string.template_edit
+            else -> Res.string.taskx_rename
+        })
+        val fields = templateChangeFields(target, patch, name, todo, notes)
         val close = { create = false; rename = null }
         Dialog(title, { if (!action.busy) close() }) {
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Field(Res.string.template_name, name) { name = it }
-                if (target == null) {
+                if (target == null || patch) {
                     Field(Res.string.task_details_name, todo) { todo = it }
                     Field(Res.string.task_details_notes, notes, multiline = true) { notes = it }
                     TagEditor(notes, { notes = it })
                 }
                 TaskNotice(action)
-                DeskButton({
-                    val fields = if (target == null) listOf("method" to "create", "todo" to todo, "notes" to notes)
-                    else listOf("method" to "update", "id" to target.id.toString())
-                    store.change(fields + ("name" to name), close)
-                }, Modifier.align(Alignment.End), enabled = !busy && name.isNotBlank() && (target != null || todo.isNotBlank())) {
+                DeskButton({ store.change(fields, close) }, Modifier.align(Alignment.End),
+                    enabled = !busy && fields.isNotEmpty()) {
                     Text(title)
                 }
             }
         }
     }
     use?.let { item ->
+        if (phoneCreation) {
+            PhoneTemplateDialog(item, action, catalog) { use = null }
+            return@let
+        }
         val draft = remember(item) {
             val original = item.forCreation()
             original.copy(category = original.category?.takeIf { id -> state.categories.any { it.id == id } }
@@ -128,14 +137,16 @@ fun TemplateContent(modifier: Modifier = Modifier) {
 
 @Composable
 private fun TemplateCard(
-    item: TaskTemplate, draft: TaskDraft, catalog: RewardCatalog, enabled: Boolean, use: () -> Unit, rename: () -> Unit, delete: () -> Unit
+    item: TaskTemplate, draft: TaskDraft, catalog: RewardCatalog, enabled: Boolean, patch: Boolean,
+    use: () -> Unit, rename: () -> Unit, delete: () -> Unit
 ) {
     val colors = LocalAppPalette.current
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Glyph(Mark.Templates, modifier = Modifier.size(21.dp), tint = colors.accentInk)
             Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.subtitle1)
-            EditActions(stringResource(Res.string.taskx_rename), stringResource(Res.string.template_delete),
+            EditActions(stringResource(if (patch) Res.string.template_edit else Res.string.taskx_rename),
+                stringResource(Res.string.template_delete),
                 rename, delete, enabled)
         }
         Column(Modifier.padding(vertical = 10.dp).heightIn(min = 50.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

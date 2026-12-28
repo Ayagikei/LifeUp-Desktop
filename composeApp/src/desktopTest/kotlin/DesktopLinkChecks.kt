@@ -21,6 +21,17 @@ internal fun desktopLinkChecks() {
     check(config.select("mobile", "1234").apiToken == "first")
     check(config.select("mobile", "1234", fromQr = true).apiToken.isEmpty())
     check(config.select("mobile", "5678").apiToken.isEmpty())
+    val pasted = config.editAddress(" 192.168.1.7:13277 ")
+    check(pasted.endpoint?.port == 13277 && pasted.apiToken.isEmpty())
+    check(pasted.finishAddress().let { it.port == "13277" && it.address == "192.168.1.7" })
+    val v6 = config.editAddress("[fd00::31]:13278").finishAddress()
+    check(v6.address == "fd00::31" && v6.port == "13278")
+    check(v6.endpoint.toString() == "http://[fd00::31]:13278/")
+    check(config.editAddress("fd00::31").finishAddress().port == config.port)
+    check(config.editAddress("mobile").apiToken == "first")
+    for (value in listOf("address:0", "192.168.1.7:65536", "user@address:1122", "host:4321/path", "[bad]:1234")) {
+        check(config.editAddress(value).endpoint == null) { value }
+    }
     val switched = config.select("new-phone", "1234")
     check(switched.selected && switched.endpoint != config.endpoint && switched.apiToken.isEmpty() && !switched.isDialogShowing)
     val source = "📚 查看[今日笔记]($note)，然后阅读（$web）。"

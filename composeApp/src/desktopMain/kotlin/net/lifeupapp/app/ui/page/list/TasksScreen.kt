@@ -17,6 +17,8 @@ import net.lifeupapp.app.ui.page.list.add.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import net.lifeupapp.app.ui.AppStore
+import net.lifeupapp.app.ui.CloudChange
+import net.lifeupapp.app.ui.OnCloudChange
 
 @Composable
 fun TasksScreen(modifier: Modifier = Modifier) {
@@ -42,7 +44,10 @@ fun TasksScreen(modifier: Modifier = Modifier) {
         val label = stringResource(view.label)
         TaskCategory.builder { setId(view.key); setName(label) }
     }
-    val busy = state.loading || action.busy
+    val busy = state.loading || action.busy || model.freezeConfirmation != null
+    OnCloudChange(CloudChange.Tasks, busy = busy || adding || lists || archive != null || state.editing != null) {
+        model.onRefresh(reloadLists = CloudChange.Recheck in it || state.categories.isEmpty())
+    }
     Column(modifier) {
         if (!adding && !lists && state.editing == null) TaskNotice(action)
         if (state.loading && state.pageState != net.lifeupapp.app.ui.view.PageState.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -54,7 +59,7 @@ fun TasksScreen(modifier: Modifier = Modifier) {
             categories = views + state.categories,
             selectedCategory = current ?: views.find { it.id == state.currentCategoryId },
             onItemClicked = { id -> if (!busy) model.open(state.items.find { it.id == id }) },
-            onItemDoneChanged = model::complete,
+            onItemDoneChanged = { model.complete(it) },
             busy = busy,
             onCategoryClicked = { menu = false; model.onRefresh(it, false) },
             onCategoryExpended = { menu = true },
@@ -107,5 +112,12 @@ fun TasksScreen(modifier: Modifier = Modifier) {
     }
     state.editing?.let { item ->
         key(item.id) { TaskDetailsViewDialog(item, model, rewardCatalog) }
+    }
+    if (model.freezeConfirmation != null) {
+        ConfirmDialog(
+            stringResource(Res.string.taskx_complete), stringResource(Res.string.desk_legacy_freeze),
+            onConfirm = { model.confirmCompletion(true) },
+            onDismiss = { model.confirmCompletion(false) }
+        )
     }
 }

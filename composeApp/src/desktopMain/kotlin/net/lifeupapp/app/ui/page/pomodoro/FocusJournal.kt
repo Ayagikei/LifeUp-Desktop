@@ -17,13 +17,23 @@ import java.nio.channels.FileChannel
 import java.nio.channels.OverlappingFileLockException
 import java.util.UUID
 
+// An absent field belongs to a previous desktop that may have lost the phone's reply.
+internal enum class FocusDelivery { LEGACY, UNSENT, TIME_ONLY, LINKED }
+
 @Serializable
 internal data class FocusEntry(
     val record: LocalFocusRecord,
     val id: String = UUID.randomUUID().toString(),
     val synced: Boolean = false,
     val taskUnverified: Boolean = false,
-)
+    val delivery: FocusDelivery = FocusDelivery.LEGACY,
+) {
+    val retryWithTask: Boolean? get() = when (delivery) {
+        FocusDelivery.LINKED -> true
+        FocusDelivery.TIME_ONLY -> false
+        else -> null
+    }
+}
 
 @Serializable
 internal data class FocusJournal(
@@ -55,7 +65,11 @@ internal class FocusFile(
         val added = next.entries.filter { it.id !in oldIds && it.id !in saved }
         val existing = disk.entries.filter { it.id !in oldIds || it.id in local }.map {
             val updated = local[it.id]
-            if (!it.synced && updated?.synced == true) updated else it
+            when {
+                it.synced || updated == null -> it
+                updated.synced || it.delivery == FocusDelivery.UNSENT -> updated
+                else -> it
+            }
         }
         return FocusJournal(if (next.timer != previous.timer) next.timer else disk.timer, added + existing)
     }
@@ -66,8 +80,10 @@ internal class FocusFile(
         try {
             FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
                 channel.lock().use {
-                    replace(merge(read(), value))
+                    val merged = merge(read(), value)
+                    replace(merged)
                     previous = value
+                    merged
                 }
             }
         } catch (e: OverlappingFileLockException) {
@@ -99,15 +115,24 @@ internal fun LocalFocusRecord.syncArgs(): Arguments? {
     }
 }
 
-// The phone has no idempotency token. A previous request can have succeeded despite a lost response.
+// Phones without client_record_id still require a lookup after a lost response.
 internal class FocusSync(
     private val read: suspend (String) -> List<PomodoroRecord> = { ApiServiceImpl.read(it) },
     private val add: suspend (Arguments) -> Unit = { ApiServiceImpl.callApiWithResult("add_pomodoro", it) },
+    private val keyedAdd: suspend (Arguments) -> Reply = {
+        ApiServiceImpl.callApiWithResult("add_pomodoro", it).rawData
+    },
 ) {
     suspend fun sync(
-        record: LocalFocusRecord, onExisting: () -> Unit = {}, sameConnection: () -> Boolean,
+        record: LocalFocusRecord, onExisting: () -> Unit = {}, clientId: String? = null,
+        sameConnection: () -> Boolean,
     ): Boolean {
         val args = record.syncArgs() ?: return false
+        if (clientId != null) {
+            if (!sameConnection()) return false
+            val reply = keyedAdd(args + ("client_record_id" to clientId))
+            return sameConnection() && reply.confirmsRecord(record.taskId)
+        }
         when (lookup(record, sameConnection)) {
             Lookup.INCOMPLETE -> return false
             Lookup.FOUND -> {
@@ -143,6 +168,10 @@ internal class DesktopFocusStore(
     private val endpoint: () -> String?,
     private val file: FocusFile = FocusFile(),
     private val sync: FocusSync = FocusSync(),
+    private val capabilities: () -> Set<String> = { emptySet() },
+    private val taskMatches: suspend (LocalFocusRecord) -> Boolean = { record ->
+        ApiServiceImpl.getAllTasks().any { it.id == record.taskId && it.name == record.taskName }
+    },
 ) {
     var journal by mutableStateOf<FocusJournal?>(null)
         private set
@@ -205,10 +234,11 @@ internal class DesktopFocusStore(
     suspend fun flush(): Boolean = writing.withLock {
         while (true) {
             val current = journal ?: break
-            if (current === stored) break
+            if (current == stored) break
             try {
-                file.write(current)
-                stored = current
+                val saved = file.write(current)
+                if (journal === current) journal = saved
+                stored = saved
                 writeFailed = false
             } catch (_: IOException) {
                 writeFailed = true
@@ -249,7 +279,7 @@ internal class DesktopFocusStore(
     fun finish(previous: DesktopTimer, next: DesktopTimer, record: LocalFocusRecord?) {
         val current = journal ?: return
         if (!previous.active || current.timer != previous) return
-        val entry = record?.let { FocusEntry(it, id = "timer-${it.startTime}") }
+        val entry = record?.let { FocusEntry(it, id = "timer-${it.startTime}", delivery = FocusDelivery.UNSENT) }
         update(current.copy(timer = next, entries = if (entry == null) current.entries else listOf(entry) + current.entries))
         // A linked record may complete a timed task. The user reviews those syncs individually.
         if (entry != null && record.taskId == null && autoTarget != null && autoTarget == endpoint()) send(entry.id)
@@ -258,7 +288,7 @@ internal class DesktopFocusStore(
     fun add(record: LocalFocusRecord) {
         val current = journal ?: return
         val local = if (record.taskId != null) record.copy(source = endpoint()) else record
-        update(current.copy(entries = listOf(FocusEntry(local)) + current.entries))
+        update(current.copy(entries = listOf(FocusEntry(local, delivery = FocusDelivery.UNSENT)) + current.entries))
     }
 
     fun remove(id: String) {
@@ -268,29 +298,52 @@ internal class DesktopFocusStore(
         failed = failed - id
     }
 
+    fun onOriginalPhone(record: LocalFocusRecord) = record.source != null && record.source == endpoint()
+
     fun canLink(record: LocalFocusRecord, tasks: List<net.lifeupapp.app.ui.component.PickerOption>): Boolean =
-        record.taskId != null && record.source != null && record.source == endpoint() &&
+        record.taskId != null && onOriginalPhone(record) &&
             record.taskName.isNotBlank() && tasks.any { it.id == record.taskId && it.name == record.taskName }
 
     fun send(id: String, withTask: Boolean = false) {
         val target = endpoint() ?: return
-        val entry = journal?.entries?.find { it.id == id } ?: return
+        val current = journal ?: return
+        val entry = current.entries.find { it.id == id } ?: return
         if (entry.synced || id in sending || entry.record.syncArgs() == null) return
         val record = if (withTask) entry.record else entry.record.copy(taskId = null)
         if (withTask && (record.taskId == null || record.source != target || record.taskName.isBlank())) return
-        if (journal?.entries?.any { it.id in sending &&
+        if (entry.retryWithTask != null && entry.retryWithTask != withTask) return
+        val delivery = when {
+            entry.delivery != FocusDelivery.UNSENT -> entry.delivery
+            RECORD_KEY !in capabilities() -> FocusDelivery.LEGACY
+            withTask -> FocusDelivery.LINKED
+            else -> FocusDelivery.TIME_ONLY
+        }
+        val keyed = delivery != FocusDelivery.LEGACY
+        if (!keyed && current.entries.any { it.id in sending &&
                 it.record.startTime == record.startTime && it.record.endTime == record.endTime &&
-                it.record.duration == record.duration } == true) return
+                it.record.duration == record.duration }) return
         sending = sending + id
         failed = failed - id
         scope.launch {
             try {
                 var taskUnverified = false
-                val ok = flush() && request {
-                    val matches = !withTask || ApiServiceImpl.getAllTasks().any {
-                        it.id == record.taskId && it.name == record.taskName
+                val ok = request {
+                    // A confirmed choice survives a lost reply even if the phone has since completed the task.
+                    if (withTask && entry.retryWithTask == null && !taskMatches(record)) return@request false
+                    if (target != endpoint() || keyed && RECORD_KEY !in capabilities()) return@request false
+                    val snapshot = journal ?: return@request false
+                    if (entry.delivery == FocusDelivery.UNSENT) {
+                        update(snapshot.copy(entries = snapshot.entries.map {
+                            if (it.id == id) it.copy(delivery = delivery) else it
+                        }))
                     }
-                    matches && sync.sync(record, onExisting = { taskUnverified = withTask }) { target == endpoint() }
+                    if (!flush()) return@request false
+                    val saved = journal?.entries?.find { it.id == id } ?: return@request false
+                    if (saved.synced) return@request true
+                    if (saved.delivery != delivery || keyed && RECORD_KEY !in capabilities()) return@request false
+                    sync.sync(
+                        record, onExisting = { taskUnverified = withTask }, clientId = if (keyed) id else null,
+                    ) { target == endpoint() }
                 }.getOrNull() == true
                 if (ok) {
                     val current = journal ?: return@launch

@@ -19,7 +19,13 @@ data class Achievement(
     val itemId: Long?,
     val itemAmount: Int?,
     val unlockedTime: Long?,
-    val items: List<RewardItem>?
+    val items: List<RewardItem>?,
+    val secret: Boolean? = null,
+    val secretMasked: Boolean? = null,
+    val skills: List<Long>? = null,
+    val autoUseItem: Boolean? = null,
+    val writeFeeling: Boolean? = null,
+    val unclaimedCount: Int? = null,
 ) {
     class Builder {
         private var id: Long? = null

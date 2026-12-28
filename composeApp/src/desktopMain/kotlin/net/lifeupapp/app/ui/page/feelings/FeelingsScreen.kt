@@ -22,6 +22,8 @@ import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 import net.lifeupapp.app.ui.page.save.showDirectoryChooser
 import net.lifeupapp.app.ui.AppStore
+import net.lifeupapp.app.ui.CloudChange
+import net.lifeupapp.app.ui.OnCloudChange
 import net.lifeupapp.app.ui.page.feelings.add.FeelingsInputDialog
 import net.lifeupapp.app.ui.component.DeskCheckbox
 import net.lifeupapp.app.ui.text.StringText
@@ -31,13 +33,18 @@ fun FeelingsScreen(modifier: Modifier = Modifier) {
     val globalStore = AppStore.current
     val model = remember { FeelingsStore(coroutineScope, globalStore) }
     val state = model.state
+    val capabilities = net.lifeupapp.app.ui.component.rememberApiCapabilities()
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    OnCloudChange(CloudChange.Feelings, busy = model.fetching || state.saving || state.showAddedDialog ||
+        state.showingDialog || state.exported != null || listState.canScrollBackward) { model.onRefresh() }
     FeelingsContent(
+        listState = listState,
         modifier = modifier,
         items = state.feelings,
         onItemClicked = model::onEdit,
         onFavoriteClicked = model::toggleFavorite,
-        onDeleteClicked = model::deleteFeeling,
+        onDeleteClicked = { model.deleteFeeling(it, capabilities) },
         onExportClicked = { model.showExport(true) },
         onRefreshClick = model::onRefresh,
         onAttachmentClicked = model::openAttachment,
@@ -49,6 +56,10 @@ fun FeelingsScreen(modifier: Modifier = Modifier) {
 
     if (state.showAddedDialog) {
         FeelingsInputDialog(
+            original = state.editingFeeling,
+            editFields = "feeling.edit_fields" in capabilities,
+            imagePatch = "feeling.image_patch" in capabilities,
+            conflict = state.conflict,
             initialContent = state.editingFeeling?.content.orEmpty(),
             initialLinkTitle = state.editingFeeling?.takeIf { it.type != 2 }?.title.orEmpty(),
             initialTimeMillis = state.editingFeeling?.time,
@@ -56,12 +67,14 @@ fun FeelingsScreen(modifier: Modifier = Modifier) {
             initialAttachments = state.editingFeeling?.attachments.orEmpty(),
             saving = state.saving,
             failed = state.failed,
-            onSubmit = model::saveFeeling
+            onSubmit = { content, time, kept, files, type, target, count ->
+                model.saveFeeling(content, time, kept, files, type, target, count, capabilities)
+            }
         )
     }
 
     val snack = net.lifeupapp.app.ui.ScaffoldState.current.snackbarHostState
-    val failure = stringResource(Res.string.desk_error)
+    val failure = stringResource(if (state.conflict) Res.string.journal_delete_conflict else Res.string.desk_error)
     val saved = state.saved?.let { stringResource(Res.string.desk_saved, it.absolutePath) }
     LaunchedEffect(saved, state.failed, state.showAddedDialog) {
         if (!state.showAddedDialog && (saved != null || state.failed)) {

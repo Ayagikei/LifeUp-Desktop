@@ -24,10 +24,13 @@ import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.data.ShopCategory
 import net.lifeupapp.app.datasource.data.ShopItem
 import net.lifeupapp.app.ui.AppStore
+import net.lifeupapp.app.ui.CloudChange
+import net.lifeupapp.app.ui.OnCloudChange
 import net.lifeupapp.app.ui.ScaffoldState
 import net.lifeupapp.app.ui.component.AppCard
 import net.lifeupapp.app.ui.component.NamePicker
 import net.lifeupapp.app.ui.component.PickerOption
+import net.lifeupapp.app.ui.component.rememberApiCapabilities
 import net.lifeupapp.app.ui.page.list.Dialog
 import net.lifeupapp.app.ui.theme.AppDimens
 import org.jetbrains.compose.resources.StringResource
@@ -38,6 +41,7 @@ import java.math.BigInteger
 internal sealed interface ShopDialog {
     data class Edit(val item: ShopItem?, val category: Long) : ShopDialog
     data class Trade(val item: ShopItem, val buy: Boolean) : ShopDialog
+    data class Relist(val item: ShopItem) : ShopDialog
     data object Lists : ShopDialog
 }
 
@@ -48,11 +52,17 @@ fun ShopScreen(modifier: Modifier = Modifier) {
     val host = ScaffoldState.current.snackbarHostState
     val store = remember(global) { ShopStore(scope, global) }
     var dialog by remember { mutableStateOf<ShopDialog?>(null) }
-    LaunchedEffect(store) { store.refresh() }
+    OnCloudChange(CloudChange.Shop, busy = dialog != null || store.loading) { store.refresh() }
+    val capabilities = rememberApiCapabilities()
+    LaunchedEffect(store, capabilities) {
+        store.capabilities = capabilities
+        store.refresh()
+    }
     ShopContent(modifier, store, onOpen = { dialog = it })
     val current = dialog ?: return
     val title = when (current) {
         ShopDialog.Lists -> Res.string.shopx_lists
+        is ShopDialog.Relist -> Res.string.market_relist
         is ShopDialog.Trade -> if (current.buy) Res.string.btn_purchase else Res.string.btn_use
         is ShopDialog.Edit -> if (current.item == null) Res.string.item_add else Res.string.shopx_edit
     }
@@ -91,6 +101,12 @@ fun ShopScreen(modifier: Modifier = Modifier) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let { Text(stringResource(it), Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colors.error) }
             when (current) {
+                is ShopDialog.Relist -> {
+                    Text(stringResource(Res.string.market_relist_confirm, current.item.name))
+                    DeskButton({ submit { store.relist(current.item) } }, enabled = !busy) {
+                        Text(stringResource(Res.string.market_relist))
+                    }
+                }
                 ShopDialog.Lists -> ListEditor(store.categories, busy) { list, name, hidden, inventory ->
                     submit {
                         store.category(list, name, hidden, inventory)
@@ -139,6 +155,9 @@ private fun TradeEditor(trade: ShopDialog.Trade, busy: Boolean, store: ShopStore
             val total = BigInteger.valueOf(item.price) * BigInteger.valueOf(count.toLong())
             Text(stringResource(Res.string.shopx_total, total.toString()), Modifier.padding(top = AppDimens.space12),
                 style = MaterialTheme.typography.subtitle1)
+        }
+        if (trade.buy && item.purchaseLimitType != null) {
+            Text(stringResource(Res.string.market_buy_left, limit))
         }
     }
     DeskButton({ submit(count) }, enabled = !busy && count in 1..limit) {
@@ -193,7 +212,7 @@ private fun EffectPreview(effect: Effect, store: ShopStore) {
         val directory = store.skillDirectory
         LaunchedEffect(directory) { directory.request() }
         effect.skills.distinct().forEach { id ->
-            val skill = directory.byId[id]
+            val skill = directory.labels[id]
             Row(Modifier.padding(start = 42.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val icon = Modifier.size(26.dp).clip(CircleShape).clearAndSetSemantics {}

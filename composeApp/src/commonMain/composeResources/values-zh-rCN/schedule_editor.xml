@@ -5,4 +5,6 @@
     <string name="schedule_count">重复周期数</string>
     <string name="schedule_never">永不结束</string>
     <string name="schedule_clear_phone">如需取消结束条件，请在手机上编辑任务。</string>
+    <string name="schedule_rule_kept">手机会保留原结束条件。恢复按周期重复后，该条件会再次生效。</string>
+    <string name="schedule_unlimited_rule">选择“无限制”后，原结束条件仍会生效。如需取消，请在手机上编辑任务。</string>
 </resources>

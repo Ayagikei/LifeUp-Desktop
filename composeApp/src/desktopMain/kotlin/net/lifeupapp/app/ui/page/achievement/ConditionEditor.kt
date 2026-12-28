@@ -66,6 +66,16 @@ internal val conditionLabels = mapOf(
     524 to Res.string.growthx_c524,
 )
 
+// 仅当前条件可保留已隐藏的属性，换掉后不再提供该选项。
+internal fun ConditionRow.conditionChoices(
+    options: Map<Relation, List<PickerOption>>, skillLabels: Map<Long, Skill>,
+): List<PickerOption> {
+    val choices = options[relation].orEmpty()
+    if (relation != Relation.SKILL || related == null) return choices
+    val skill = skillLabels[related] ?: return choices
+    return if (skill.status == 1) choices + PickerOption(related, skill.name) else choices
+}
+
 @Composable
 internal fun ConditionEditor(
     rows: List<ConditionRow>,
@@ -80,7 +90,7 @@ internal fun ConditionEditor(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FormLabel(Res.string.editor_condition_type)
                 NamePicker(types, row.type.toLong(), { type ->
-                    if (type != null && type.toInt() != row.type) update(ConditionRow(type.toInt(), target = row.target))
+                    if (type != null && type.toInt() != row.type) update(row.copy(type = type.toInt(), related = null))
                 }, allowClear = false)
             }
             Field(row.target, Res.string.growthx_target, Modifier.weight(0.5f), row.validTarget) {
@@ -95,7 +105,7 @@ internal fun ConditionEditor(
                 color = MaterialTheme.colors.error, style = MaterialTheme.typography.caption)
         }
         if (row.relation != Relation.NONE) {
-            val choices = options[row.relation].orEmpty()
+            val choices = row.conditionChoices(options, catalog.skillLabels)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FormLabel(when (row.relation) {
                     Relation.TASK -> Res.string.editor_task
@@ -126,9 +136,10 @@ internal fun ConditionSummary(
     close: () -> Unit,
 ) {
     val label = stringResource(conditionLabels[condition.type] ?: Res.string.growthx_condition_unknown)
-    val relation = condition.toRow().relation
-    val subject = if (relation == Relation.NONE) null else options[relation]?.find { it.id == condition.relatedId }?.name
-        ?: stringResource(Res.string.growthx_missing)
+    val row = condition.toRow()
+    val relation = row.relation
+    val subject = if (relation == Relation.NONE) null else row.conditionChoices(options, catalog.skillLabels)
+        .find { it.id == condition.relatedId }?.name ?: stringResource(Res.string.growthx_missing)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(label, style = MaterialTheme.typography.subtitle2)
@@ -156,7 +167,7 @@ private fun ConditionIcon(relation: Relation, id: Long, catalog: RewardCatalog) 
     val icon = Modifier.size(26.dp).clearAndSetSemantics {}
     when (relation) {
         Relation.ITEM -> catalog.items[id]?.let { MerchandiseArt(it.name, it.icon, 26.dp, icon) }
-        Relation.SKILL -> catalog.skills[id]?.let { key(id, it.icon) { SkillIcon(it, icon) } }
+        Relation.SKILL -> catalog.skillLabels[id]?.let { key(id, it.icon) { SkillIcon(it, icon) } }
         else -> Unit
     }
 }

@@ -19,7 +19,8 @@ internal suspend fun rewardChecks() = withContext(Dispatchers.Main) {
         listOf(Skill.builder { setId(1); setLevel(19); setOrder(3) },
             Skill.builder { setId(2); setLevel(22); setOrder(4) },
             Skill.builder { setId(3); setLevel(19); setOrder(1) },
-            Skill.builder { setId(4); setLevel(1); setExp(6000) })
+            Skill.builder { setId(4); setLevel(1); setExp(6000) },
+            Skill.builder { setId(5); setLevel(100); setName("Hidden skill") }.copy(status = 1))
     }, { now })
     val rewards = RewardCatalog(this, directory = directory)
     val session = directory.request()
@@ -28,6 +29,8 @@ internal suspend fun rewardChecks() = withContext(Dispatchers.Main) {
     opening.complete(Unit)
     session.await().getOrThrow()
     check(loads == 1 && rewards.skills.size == 4)
+    check(5L !in rewards.skills && rewards.skillLabels[5L]?.name == "Hidden skill")
+    check(rewards.matches(Rewards(3, listOf(5L), 0, 0, emptyList()), "hidden"))
     check(directory.highest.map { it.id } == listOf(2L, 3L, 1L))
     check(directory.request() === session)
     now = 61_000_000_000L
@@ -37,7 +40,7 @@ internal suspend fun rewardChecks() = withContext(Dispatchers.Main) {
     directory.request().await().getOrThrow()
     check(loads == 3)
     directory.disconnect()
-    check(directory.highest.isEmpty() && rewards.skills.isEmpty())
+    check(directory.highest.isEmpty() && rewards.skills.isEmpty() && rewards.skillLabels.isEmpty())
     val old = CompletableDeferred<Unit>()
     var calls = 0
     val late = SkillDirectory(this, {

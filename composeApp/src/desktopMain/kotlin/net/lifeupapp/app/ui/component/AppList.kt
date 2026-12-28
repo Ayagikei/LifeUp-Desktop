@@ -27,10 +27,10 @@ fun AppList(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(start = pageGutter, end = pageGutter, bottom = 28.dp, top = 4.dp),
     onNearEnd: (() -> Unit)? = null,
+    listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
     Box(modifier.fillMaxSize()) {
-        val listState = rememberLazyListState()
         val nearEnd = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { index ->
             index >= listState.layoutInfo.totalItemsCount - 3 && listState.layoutInfo.totalItemsCount > 0
         } == true

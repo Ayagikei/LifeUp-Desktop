@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.*
 import net.lifeupapp.app.datasource.ApiServiceImpl
+import net.lifeupapp.app.datasource.readStatusBatch
 import net.lifeupapp.app.datasource.data.Skill
 import net.lifeupapp.app.datasource.data.SkillGroup
 import net.lifeupapp.app.ui.AppStoreImpl
@@ -24,20 +25,30 @@ internal class StatusStore(scope: CoroutineScope, global: AppStoreImpl) :
     init { reload() }
 
     override suspend fun load(): State = coroutineScope {
-        val wallet = global.refreshWallet()
+        val status = if ("cloud.batch_results" in global.cloudInfo?.capabilities.orEmpty()) {
+            async { request { ApiServiceImpl.readStatusBatch() } }
+        } else null
+        val wallet = if (status == null) global.refreshWallet() else global.refreshWallet {
+            request { status.await().getOrThrow().balance.getOrThrow() }
+        }
         val groups = async { request { ApiServiceImpl.getSkillGroups() } }
         val settings = async {
             request {
-                ApiServiceImpl.callApiWithResult("shop_settings", listOf("query" to "true")).rawData
-                    .mapNotNull { (key, value) -> (value as? JsonPrimitive)?.contentOrNull?.let { key to it } }.toMap()
+                val fields = if (status == null) {
+                    ApiServiceImpl.callApiWithResult("shop_settings", listOf("query" to "true")).rawData
+                } else status.await().getOrThrow().settings.getOrThrow()
+                fields.mapNotNull { (key, value) -> (value as? JsonPrimitive)?.contentOrNull?.let { key to it } }.toMap()
             }
         }
         val skills = global.skillDirectory.request(refresh = true).await().getOrThrow()
         State(skills, wallet.await().getOrNull(), settings.await().getOrNull().orEmpty(),
             groups.await().getOrNull().orEmpty().sortedBy { it.order },
-            listOf(wallet.await(), settings.await(), groups.await()).firstNotNullOfOrNull { it.exceptionOrNull()?.message })
+            statusError(listOf(wallet.await(), settings.await(), groups.await())))
     }
 }
+
+internal fun statusError(requests: List<Result<*>>): String? =
+    requests.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { it.message.orEmpty() }
 
 internal fun validSetting(key: String, value: String) = when (key) {
     "line_of_credit" -> value.toLongOrNull()?.let { it in 0L..999999L } == true

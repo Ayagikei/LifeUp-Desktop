@@ -8,6 +8,9 @@ import java.nio.file.Path
 import kotlinx.coroutines.*
 import net.lifeupapp.app.base.OkHttpClientHolder
 import net.lifeupapp.app.datasource.ApiServiceImpl
+import net.lifeupapp.app.datasource.BackupSelection
+import net.lifeupapp.app.datasource.net.ApiError
+import net.lifeupapp.app.datasource.net.HttpException
 
 internal class SaveStore(private val scope: CoroutineScope) {
     sealed interface Status {
@@ -15,6 +18,7 @@ internal class SaveStore(private val scope: CoroutineScope) {
         data object Busy : Status
         data object Failed : Status
         data object Sent : Status
+        data object CannotOpen : Status
         data class Saved(val file: File) : Status
     }
 
@@ -35,8 +39,8 @@ internal class SaveStore(private val scope: CoroutineScope) {
         }
     }
 
-    fun onExportToDir(dir: File, withMedia: Boolean) = transfer {
-        val url = ApiServiceImpl.exportDataToDir(withMedia)
+    fun onExportToDir(dir: File, selection: BackupSelection) = transfer {
+        val url = ApiServiceImpl.exportBackup(selection)
         Status.Saved(writeBackup(dir.toPath()) { temp ->
             OkHttpClientHolder.readFile(url) { input ->
                 Files.newOutputStream(temp).use { input.copyTo(it) }
@@ -45,8 +49,12 @@ internal class SaveStore(private val scope: CoroutineScope) {
     }
 
     fun onImportBackup(file: File) = transfer {
-        ApiServiceImpl.importData(file)
-        Status.Sent
+        try {
+            ApiServiceImpl.importData(file)
+            Status.Sent
+        } catch (error: HttpException) {
+            if (error.error == ApiError.UnknownError(422)) Status.CannotOpen else throw error
+        }
     }
 }
 

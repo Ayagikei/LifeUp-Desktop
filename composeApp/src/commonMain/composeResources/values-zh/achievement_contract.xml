@@ -1,0 +1,9 @@
+<resources>
+    <string name="ach_hidden">秘密成就</string>
+    <string name="ach_hidden_help">解鎖後即可查看詳情。你可以在手機上編輯這項成就。</string>
+    <string name="ach_unclaimed_count">待領取 %1$d 次</string>
+    <string name="ach_changed_conditions">未變更的條件會保留進度和捷徑。修改過的條件會從零開始，需要重新設定捷徑。刪除條件後，對應的進度和捷徑也會失效。</string>
+    <string name="ach_auto_use">在手機上領取時自動使用獎勵物品</string>
+    <string name="ach_write_feeling">在手機上領取時提醒我記錄感想</string>
+    <string name="ach_skill_or_zero">請至少選擇一個屬性，或將經驗獎勵設為 0。</string>
+</resources>

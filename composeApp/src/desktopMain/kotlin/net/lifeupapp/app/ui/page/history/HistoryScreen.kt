@@ -25,15 +25,26 @@ import net.lifeupapp.app.ui.theme.LocalAppPalette
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import net.lifeupapp.app.ui.AppStore
+import net.lifeupapp.app.ui.CloudChange
+import net.lifeupapp.app.ui.OnCloudChange
+import net.lifeupapp.app.ui.view.StateLayout
+import java.time.LocalTime
 
 @Composable
 fun HistoryScreen(modifier: Modifier = Modifier) {
     val globalStore = AppStore.current
     val scope = rememberCoroutineScope()
-    val store = remember { HistoryStore(scope, globalStore) }
+    val store = remember(globalStore) { HistoryStore(scope, globalStore::refreshRewards) }
     val state by store.state.collectAsState()
     var query by remember { mutableStateOf("") }
     var showRewards by remember { mutableStateOf(false) }
+    val remote = "history.search" in rememberApiCapabilities()
+    var dates by remember { mutableStateOf(HistorySearch()) }
+    val filter = if (remote) dates.copy(query = query.trim(), rewards = showRewards && query.isNotBlank()) else null
+    val online = globalStore.isReadyToCall
+    LaunchedEffect(store, filter, online, globalStore.ip, globalStore.port) {
+        store.search(filter, online)
+    }
     val catalog = rememberRewardCatalog(
         needSkills = showRewards && state.items.any { task ->
             task.skillIds.isNotEmpty() && (task.exp != 0 || task.subTasks.any { it.exp != 0 })
@@ -43,11 +54,15 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
         }
     )
     var pending by remember { mutableStateOf<Pair<Task, HistoryCommand>?>(null) }
-    val visible = remember(state.items, query, showRewards, catalog.items, catalog.skills) {
+    val visible = remember(remote, state.items, query, showRewards, catalog.items, catalog.skillLabels) {
         val q = query.trim()
-        state.items.filter { it.matchesQuery(q) || showRewards && catalog.matches(it, q) }
+        if (remote) state.items else state.items.filter { it.matchesQuery(q) || showRewards && catalog.matches(it, q) }
     }
     val busy = store.action.busy || state.loading
+    val listState = key(filter) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    OnCloudChange(CloudChange.History, busy = busy || pending != null || listState.canScrollBackward) {
+        store.load()
+    }
     Column(modifier) {
         TaskNotice(store.action)
         PageScaffold(
@@ -56,36 +71,57 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
             actions = { DeskIconButton({ if (showRewards) catalog.refresh(); store.load() }, enabled = !busy) {
                 Icon(Icons.Default.Refresh, stringResource(Res.string.taskx_refresh))
             } },
-            pageState = state.pageState,
-            emptyText = stringResource(Res.string.empty_history)
         ) {
             Column {
                 val date = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL) }
                 val time = remember { DateTimeFormatter.ofPattern("HH:mm") }
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = pageGutter).padding(bottom = 10.dp)) {
-                    val narrow = maxWidth < 470.dp * LocalDensity.current.fontScale
+                    val minimumWidth = when {
+                        !remote -> 470.dp
+                        dates == HistorySearch() -> 620.dp
+                        else -> 870.dp
+                    }
+                    val narrow = maxWidth < minimumWidth * LocalDensity.current.fontScale
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         DesktopSearch(query, { query = it }, if (narrow) Modifier.fillMaxWidth() else Modifier.weight(1f),
-                            stringResource(if (showRewards) Res.string.desk_find_history_rewards else Res.string.taskx_search_history))
+                            stringResource(when {
+                                remote && showRewards -> Res.string.history_search_rewards
+                                remote -> Res.string.history_search_all
+                                showRewards -> Res.string.desk_find_history_rewards
+                                else -> Res.string.taskx_search_history
+                            }))
                         DeskCheckbox(stringResource(Res.string.desk_reward_config), showRewards) { showRewards = it }
+                        if (remote) HistoryDates(dates) { dates = it }
                     }
                 }
-                AppList(onNearEnd = { if (query.isBlank() && !busy && !state.moreError) store.load(true) }) {
-                    if (showRewards && (catalog.itemError || catalog.skillError)) item { RewardRetry(catalog) }
-                    if (visible.isEmpty()) item { Text(stringResource(Res.string.taskx_no_match)) }
-                    itemsIndexed(visible, key = { index, task -> task.id ?: "record-$index" }) { index, task ->
-                        val end = task.endTime.realDate()?.let { localDateTime(it) }
-                        val previous = visible.getOrNull(index - 1)?.endTime?.realDate()?.let { localDateTime(it) }
-                        if (end != null && previous?.toLocalDate() != end.toLocalDate()) {
-                            Text(date.format(end), Modifier.padding(top = 8.dp, bottom = 10.dp),
-                                style = MaterialTheme.typography.subtitle1)
+                if (!remote && online && query.isNotBlank()) {
+                    Text(stringResource(Res.string.history_upgrade), Modifier.padding(horizontal = pageGutter),
+                        style = MaterialTheme.typography.caption)
+                }
+                val filtered = query.isNotBlank() || remote && dates != HistorySearch()
+                StateLayout(state.pageState, Modifier.weight(1f).fillMaxWidth(),
+                    stringResource(if (filtered) Res.string.taskx_no_match else Res.string.empty_history)) {
+                    AppList(listState = listState, onNearEnd = {
+                        if ((remote || query.isBlank()) && !busy && !state.moreError) store.load(true)
+                    }) {
+                        if (showRewards && (catalog.itemError || catalog.skillError)) item { RewardRetry(catalog) }
+                        if (visible.isEmpty()) item {
+                            Text(stringResource(if (state.hasMore) Res.string.history_no_loaded_match else Res.string.taskx_no_match))
                         }
-                        HistoryRow(task, end?.format(time), busy, catalog.takeIf { showRewards }, query.trim()) { pending = task to it }
-                    }
-                    if (state.hasMore) item {
-                        if (state.moreError) Text(stringResource(Res.string.taskx_refresh_failed), color = MaterialTheme.colors.error)
-                        DeskTextButton({ store.load(true) }, enabled = !busy) {
-                            Text(stringResource(if (state.loading) Res.string.state_loading else Res.string.load_more))
+                        itemsIndexed(visible, key = { index, task -> task.id ?: "record-$index" }) { index, task ->
+                            val end = task.endTime.realDate()?.let { localDateTime(it) }
+                            val previous = visible.getOrNull(index - 1)?.endTime?.realDate()?.let { localDateTime(it) }
+                            if (end != null && previous?.toLocalDate() != end.toLocalDate()) {
+                                Text(date.format(end), Modifier.padding(top = 8.dp, bottom = 10.dp),
+                                    style = MaterialTheme.typography.subtitle1)
+                            }
+                            HistoryRow(task, end?.format(time), busy, catalog.takeIf { showRewards }, query.trim()) { pending = task to it }
+                        }
+                        if (state.hasMore) item {
+                            if (state.moreError) Text(stringResource(Res.string.taskx_refresh_failed), color = MaterialTheme.colors.error)
+                            DeskTextButton({ store.load(true) }, enabled = !busy) {
+                                Text(stringResource(if (state.loading) Res.string.state_loading else Res.string.load_more))
+                            }
                         }
                     }
                 }
@@ -109,6 +145,31 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
                         Text(stringResource(command.title))
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryDates(value: HistorySearch, apply: (HistorySearch) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(Res.string.history_dates)
+    val times = listOfNotNull(value.start?.let { "≥ " + formatTime(it) }, value.end?.let { "≤ " + formatTime(it) })
+    DeskTextButton({ open = true }) { Text(times.joinToString("  ").ifEmpty { label }) }
+    if (open) Dialog(label, { open = false }) {
+        var start by remember { mutableStateOf(value.start) }
+        var end by remember { mutableStateOf(value.end) }
+        val valid = (start ?: Long.MIN_VALUE) <= (end ?: Long.MAX_VALUE)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TaskDate(Res.string.recx_from, start, LocalTime.MIDNIGHT, placeholder = Res.string.history_unbounded) { start = it }
+            TaskDate(Res.string.recx_to, end, placeholder = Res.string.history_unbounded) { end = it }
+            if (!valid) Text(stringResource(Res.string.history_invalid_range), color = MaterialTheme.colors.error)
+            FlowRow {
+                DeskTextButton({ open = false }) { Text(stringResource(Res.string.cancel)) }
+                DeskButton({
+                    apply(HistorySearch(start = start, end = end?.let { Math.floorDiv(it, 60000L) * 60000L + 59999 }))
+                    open = false
+                }, enabled = valid) { Text(stringResource(Res.string.confirm)) }
             }
         }
     }

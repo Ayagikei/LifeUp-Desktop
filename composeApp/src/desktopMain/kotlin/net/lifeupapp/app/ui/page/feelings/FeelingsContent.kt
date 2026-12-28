@@ -85,7 +85,8 @@ internal fun FeelingsContent(
     onAddClicked: () -> Unit,
     onLoadMore: () -> Unit = {},
     hasMore: Boolean = false,
-    pageState: PageState
+    pageState: PageState,
+    listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
 ) {
     var query by remember { mutableStateOf("") }
     var favorites by remember { mutableStateOf(false) }
@@ -114,11 +115,11 @@ internal fun FeelingsContent(
                 SegmentedChoice(listOf(stringResource(Res.string.desk_all), stringResource(Res.string.desk_fav)),
                     if (favorites) 1 else 0, { favorites = it == 1 })
             }
-            AppList(onNearEnd = onLoadMore) {
+            AppList(onNearEnd = onLoadMore, listState = listState) {
                 if (visible.isEmpty() && !hasMore) item {
                     Text(stringResource(Res.string.desk_no_match), color = MaterialTheme.colors.unimportantText)
                 }
-                itemsIndexed(visible, key = { _, item -> item.id ?: item.hashCode() }) { index, item ->
+                itemsIndexed(visible, key = { index, item -> item.id ?: "anonymous-$index" }) { index, item ->
                     val time = Instant.ofEpochMilli(item.time).atZone(zone)
                     val previousDay = visible.getOrNull(index - 1)?.let { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
                     if (previousDay != time.toLocalDate()) {
@@ -170,6 +171,7 @@ private fun FeelingRow(
                 onEdit, { confirmDelete = true }
             )
             if (confirmDelete) {
+                net.lifeupapp.app.ui.DeferCloudRefresh()
                 net.lifeupapp.app.ui.component.ConfirmDialog(
                     title = stringResource(Res.string.feelings_delete),
                     message = stringResource(Res.string.confirm_delete),

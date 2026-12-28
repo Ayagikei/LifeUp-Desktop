@@ -40,8 +40,17 @@ fun recordChecks() {
     check(RecordRange.parse("2026-02-02", "2026-02-01", zone) == null)
     val args = "time_range_start=${spring.start}&time_range_end=${spring.end}"
     check(ReportRequest(RecordKind.Overview, spring).path(0, 1) == "/statistics?$args")
+    check(ReportRequest(RecordKind.Overview, spring, includeFocusStart = true).path(0, 1) ==
+        "/statistics?$args&include_start=true")
     check(ReportRequest(RecordKind.Levels, spring).path(0, 1) == "/level_defines")
-    check(ReportRequest(RecordKind.Overview, null).path(0, 1) == "/statistics")
+    // The phone defaults to the first task date or the last 30 days when both bounds are omitted.
+    val before = System.currentTimeMillis()
+    val all = ReportRequest(RecordKind.Overview, null)
+    val allPath = all.path(0, 1)
+    val prefix = "/statistics?time_range_start=${Long.MIN_VALUE}&time_range_end="
+    check(allPath.startsWith(prefix)) { "All time must include records before the first task" }
+    check(allPath.removePrefix(prefix).toLong() in before..System.currentTimeMillis())
+    check(all.path(0, 20) == allPath) { "Preview and export must use the same end time" }
     mapOf(
         RecordKind.Coins to "/coin_records", RecordKind.Experience to "/exp_records",
         RecordKind.Steps to "/step_records", RecordKind.Inventory to "/inventory_records",

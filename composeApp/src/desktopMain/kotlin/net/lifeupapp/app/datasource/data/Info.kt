@@ -7,7 +7,8 @@ data class Info(
     val appVersion: Int,
     val appVersionName: String,
     val apiVersion: Int,
-    val cloudVersionName: String? = null
+    val cloudVersionName: String? = null,
+    val capabilities: Set<String> = emptySet()
 ) {
     class Builder {
         private var appVersion: Int = 0

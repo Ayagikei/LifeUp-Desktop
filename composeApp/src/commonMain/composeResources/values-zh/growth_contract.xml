@@ -1,0 +1,12 @@
+<resources>
+    <string name="skill_hidden">已隱藏的屬性</string>
+    <string name="skill_hidden_empty">沒有隱藏的屬性。</string>
+    <string name="skill_restore_visibility">恢復顯示</string>
+    <string name="level_preview_builtin">預覽內建規則</string>
+    <string name="level_preview_custom">預覽已儲存的自訂規則</string>
+    <string name="level_preview_empty">尚未儲存自訂規則。</string>
+    <string name="level_preview_range">第 %1$s 至 %2$s 級，每級需要 %3$s 經驗。</string>
+    <string name="level_preview_confirm">要為所有屬性啟用這份自訂規則嗎？總經驗值不變，等級可能改變。</string>
+    <string name="skill_hidden_xp">累計 %1$s 經驗</string>
+    <string name="level_preview_single">第 %1$s 級需要 %2$s 經驗。</string>
+</resources>

@@ -21,15 +21,25 @@ internal data class LevelRange(
     }
 }
 
-internal data class LevelBook(val custom: Boolean, val rows: List<LevelRange>) {
+internal data class LevelBook(
+    val custom: Boolean,
+    val rows: List<LevelRange>,
+    val activeCustom: Boolean = custom,
+) {
     fun fields() = listOf("levels" to JsonArray(rows.map { it.encode() }).toString())
 
     fun sameRules(other: LevelBook) = custom == other.custom &&
         rows.map { Triple(it.start, it.end, it.exp) } == other.rows.map { Triple(it.start, it.end, it.exp) }
 }
 
-internal fun readLevelBook(raw: Map<String, JsonElement>): LevelBook {
+internal fun readLevelBook(raw: Map<String, JsonElement>, source: String? = null): LevelBook {
     val custom = raw.getValue("custom").jsonPrimitive.boolean
+    val active = raw["activeCustom"]?.jsonPrimitive?.boolean
+    if (source != null) {
+        require(active != null && custom == (source == "custom"))
+    } else {
+        require(active == null || active == custom)
+    }
     val value = raw.getValue("levels")
     val data = if (value is JsonPrimitive) Json.parseToJsonElement(value.content) else value
     val rows = data.jsonArray.map { element ->
@@ -38,11 +48,19 @@ internal fun readLevelBook(raw: Map<String, JsonElement>): LevelBook {
         LevelRange(number("levelStart", "level_start"), number("levelEnd", "level_end"),
             number("perLevelExp", "per_level_exp"), obj)
     }.sortedBy { it.start.toInt() }
-    return LevelBook(custom, rows)
+    return LevelBook(custom, rows, active ?: custom)
 }
 
-internal suspend fun currentLevels() = readLevelBook(
-    ApiServiceImpl.callApiWithResult("level_define", listOf("query" to "true")).rawData
+internal fun levelQuery(source: String?) = buildList {
+    add("query" to "true")
+    if (source != null) {
+        require(source == "builtin" || source == "custom")
+        add("source" to source)
+    }
+}
+
+internal suspend fun currentLevels(source: String? = null) = readLevelBook(
+    ApiServiceImpl.callApiWithResult("level_define", levelQuery(source)).rawData, source
 )
 
 internal enum class RuleIssue { INVALID, GAP, LIMIT, EMPTY }
@@ -61,7 +79,6 @@ internal fun planLevels(rows: List<LevelRange>, target: Int? = null): LevelPlan 
         val end = row.end.toIntOrNull() ?: 0
         val exp = row.exp.toIntOrNull() ?: 0
         if (start < 1 || end < start || exp <= 0) return LevelPlan(count, RuleIssue.INVALID, null)
-        // Gaps can stall the phone generator when it reuses a range ending before the cursor.
         if (start.toLong() != expected) return LevelPlan(count, RuleIssue.GAP, null)
         val width = end.toLong() - start + 1
         val usable = if (count == start - 1L) minOf(width, (Int.MAX_VALUE - 5001L - total) / exp) else 0L

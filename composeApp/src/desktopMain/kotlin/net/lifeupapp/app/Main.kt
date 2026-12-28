@@ -43,8 +43,12 @@ import net.lifeupapp.app.base.navcontroller.NavigationHost
 import net.lifeupapp.app.base.navcontroller.composable
 import net.lifeupapp.app.base.navcontroller.rememberNavController
 import net.lifeupapp.app.ui.component.DesktopShortcuts
+import net.lifeupapp.app.ui.component.LocalApiCapabilities
 import net.lifeupapp.app.ui.component.LocalDesktopShortcuts
 import net.lifeupapp.app.ui.AppStore
+import net.lifeupapp.app.ui.CloudEvents
+import net.lifeupapp.app.ui.LocalCloudEvents
+import net.lifeupapp.app.ui.ObserveCloudEvents
 import net.lifeupapp.app.ui.AppStoreImpl
 import net.lifeupapp.app.ui.ScaffoldState
 import net.lifeupapp.app.ui.page.Screen
@@ -137,6 +141,8 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
         CompositionLocalProvider(
             LocalDesktopShortcuts provides shortcuts,
             AppStore provides globalStore,
+            LocalCloudEvents provides remember(net.lifeupapp.app.base.OkHttpClientHolder.generation) { CloudEvents() },
+            LocalApiCapabilities provides globalStore.cloudInfo?.capabilities.orEmpty(),
             ScaffoldState provides scaffoldState,
         ) {
             val destinations = listOf(
@@ -217,6 +223,7 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
                     val compact = maxWidth < 856.dp
                     val shortWindow = maxHeight < 820.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
                     val showGrowth = !compact && !collapsed && globalStore.isReadyToCall
+                    ObserveCloudEvents(showGrowth)
                     LaunchedEffect(showGrowth, selectedItem) {
                         if (showGrowth && selectedItem != 2) globalStore.skillDirectory.request()
                     }

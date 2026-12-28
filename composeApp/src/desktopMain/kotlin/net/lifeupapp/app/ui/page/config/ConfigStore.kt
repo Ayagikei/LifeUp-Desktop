@@ -9,6 +9,8 @@ import net.lifeupapp.app.ui.view.DesktopLink
 import java.net.URI
 import java.net.URISyntaxException
 
+private val cloudAddress = Regex("""(\[[0-9a-fA-F.:]+]|[a-zA-Z0-9._-]+):([0-9]+)""")
+
 internal class ConfigStore(
     private val globalStore: AppStoreImpl
 ) {
@@ -30,7 +32,20 @@ internal class ConfigStore(
         val apiToken: String,
         val selected: Boolean = false
     ) {
-        val endpoint get() = connectionUrl(address, port)
+        private val combined get() = cloudAddress.matchEntire(address.trim())?.destructured?.let { (host, value) ->
+            connectionUrl(host, value)
+        }
+        val endpoint get() = combined ?: connectionUrl(address, port)
+
+        fun editAddress(value: String) = copy(
+            address = value, selected = false, apiToken = if (value == address) apiToken else ""
+        )
+
+        // Split a copied IP:port when editing ends so typing a port does not move the cursor mid-entry.
+        fun finishAddress(): ConfigState {
+            val value = combined ?: return this
+            return copy(address = value.host, port = value.port.toString())
+        }
 
         fun select(host: String, portText: String, fromQr: Boolean = false) = copy(
             isDialogShowing = false,
@@ -46,7 +61,7 @@ internal class ConfigStore(
     }
 
     fun connect() {
-        updateState { copy(selected = false) }
+        updateState { finishAddress().copy(selected = false) }
         globalStore.connect(state.address, state.port, state.apiToken)
     }
 }

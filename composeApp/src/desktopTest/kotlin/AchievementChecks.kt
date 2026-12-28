@@ -8,6 +8,27 @@ import java.io.IOException
 
 internal suspend fun achievementChecks() {
     claimChecks()
+    check(claimParams(4) == listOf("id" to "4", "claim_only" to "true"))
+    val existing = listOf(ConditionRow(20, target = "10", id = 77))
+    check(existing.conditionJson(true) == """[{"id":77,"type":20,"target":10}]""")
+    check(existing.conditionJson(false) == """[{"type":20,"target":10}]""")
+    check(achievementSkillParams(8, setOf(4L, 5L), setOf(4L, 5L)) == emptyList<Pair<String, String>>())
+    check(achievementSkillParams(8, emptySet(), emptySet(), 0) == null)
+    check(achievementSkillParams(8, emptySet(), setOf(5L), 8) == null)
+    check(achievementSkillParams(8, emptySet(), emptySet(), 8)?.isEmpty() == true)
+    check(achievementSkillParams(0, emptySet(), setOf(5L), 8) == listOf("skills" to "[]"))
+    val secret = Achievement.builder {
+        setName("answer")
+        setDesc("details")
+        setIconUri("picture")
+        setItemId(3L)
+        setCoin(42)
+    }.copy(secret = true, skills = listOf(5L))
+    val hidden = secret.forDisplay()
+    check(hidden.name == "???" && hidden.desc.isEmpty() && hidden.iconUri.isEmpty())
+    check(hidden.secretMasked == true && hidden.rewardLines().isEmpty() && hidden.coin == 0L && hidden.skills == null)
+    check(secret.copy(status = 1).forDisplay().name == "answer")
+    check(secret.copy(secret = null).forDisplay().name == "answer")
     check(achievementSkillParams(8, emptySet()) == null)
     check(achievementSkillParams(8, null)?.isEmpty() == true)
     check(achievementSkillParams(8, setOf(3L, 7L, 3L)) == listOf("skills" to "3", "skills" to "7"))
@@ -45,6 +66,31 @@ private suspend fun claimChecks() = withContext(Dispatchers.Main) {
         response(id)
     }) { reloads++ }
     suspend fun awaitEnd(batch: AchievementClaims) = withTimeout(3000) { while(batch.busy) delay(5) }
+    val strict = AchievementClaims(this, load = { fresh }, claim = { id ->
+        buildJsonObject {
+            put("id", id)
+            put("status", 2)
+            put("claimedCount", if (id == 2L) 3 else 0)
+        }
+    }) {}
+    strict.collect(4, visible, claimOnly = true)
+    awaitEnd(strict)
+    check(strict.outcome == ClaimOutcome(1, 3, 0))
+    strict.collect(4, visible, claimOnly = false)
+    awaitEnd(strict)
+    check(strict.outcome == ClaimOutcome(1, 3, 0))
+    var reads = 0
+    val claimed = mutableListOf<Long>()
+    val changed = AchievementClaims(this, load = {
+        if (reads++ == 0) fresh else listOf(row(2, 2), row(7, 0))
+    }, claim = { id -> claimed.add(id); response(id) }) {}
+    changed.collect(4, visible)
+    awaitEnd(changed)
+    check(reads == 2 && claimed == listOf(2L) && changed.outcome == ClaimOutcome(1, 3, 0))
+    val incomplete = AchievementClaims(this, { fresh }, { response(it) }) {}
+    incomplete.collect(4, visible, claimOnly = true)
+    awaitEnd(incomplete)
+    check(incomplete.outcome == ClaimOutcome(0, 2, 2))
     queue.collect(4, visible)
     queue.collect(4, visible)
     check(queue.busy && calls.isEmpty())
@@ -52,10 +98,10 @@ private suspend fun claimChecks() = withContext(Dispatchers.Main) {
     awaitEnd(queue)
     check(calls == listOf(2L, 7L) && reloads == 1 && queue.outcome == ClaimOutcome(1, 2, 1))
     var session = 4L
-    val switched = AchievementClaims(this, load = { visible }, claim = {
+    val switched = AchievementClaims(this, load = { visible }, claim = { id ->
         session++
-        calls.add(it)
-        response(it)
+        calls.add(id)
+        response(id)
     }, generation = { session }) { error("Old connection refreshed") }
     switched.collect(4, visible)
     awaitEnd(switched)
@@ -64,7 +110,7 @@ private suspend fun claimChecks() = withContext(Dispatchers.Main) {
     missing.collect(4, visible)
     awaitEnd(missing)
     check(missing.outcome == ClaimOutcome(0, 0, 4))
-    val ok = AchievementClaims(this, { visible }, { response(it) }) { reloads++ }
+    val ok = AchievementClaims(this, { visible }, { id -> response(id) }) { reloads++ }
     ok.collect(4, visible)
     awaitEnd(ok)
     check(ok.outcome == ClaimOutcome(4, 0, 0) && reloads == 2)

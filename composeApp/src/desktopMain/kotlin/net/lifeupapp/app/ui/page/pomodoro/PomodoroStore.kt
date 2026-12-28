@@ -26,9 +26,29 @@ internal class ManualAddsByPhone(private val sync: FocusSync = FocusSync()) {
     fun forPhone(host: String, port: String) = phones.getOrPut(host to port) { ManualAdds(sync) }
 }
 
-// Keep the submitted span even if the user changes the task or reward before retrying.
+// Older phones only expose the time span. Newer ones can distinguish task and reward intent.
 internal class ManualAdds(private val sync: FocusSync = FocusSync()) {
     private val pending = mutableStateMapOf<LocalFocusRecord, FocusSync.Lookup>()
+
+    private data class Submission(val record: LocalFocusRecord, val reward: Boolean)
+    private val pendingIds = mutableStateMapOf<Submission, String>()
+
+    private fun submission(args: Arguments): Submission {
+        val fields = args.toMap()
+        return Submission(span(args).copy(taskId = fields["task_id"]?.toLongOrNull()),
+            fields["reward_tomatoes"].toBoolean())
+    }
+
+    fun keyedPending(args: Arguments) = submission(args) in pendingIds
+
+    suspend fun submitKeyed(args: Arguments, add: suspend (Arguments) -> Reply): Reply {
+        val key = submission(args)
+        val id = pendingIds.getOrPut(key) { java.util.UUID.randomUUID().toString() }
+        val reply = add(args + ("client_record_id" to id))
+        if (!reply.confirmsRecord(args.toMap()["task_id"]?.toLongOrNull())) throw java.io.IOException()
+        pendingIds.remove(key)
+        return reply
+    }
 
     private fun span(args: Arguments): LocalFocusRecord {
         val values = args.toMap()
@@ -55,6 +75,7 @@ internal class ManualAdds(private val sync: FocusSync = FocusSync()) {
 internal class PomodoroStore(
     private val scope: CoroutineScope,
     private val globalStore: AppStoreImpl,
+    val capabilities: Set<String> = emptySet(),
 ) {
     private val api = ApiServiceImpl
     val manualAdds = globalStore.manualAdds.forPhone(globalStore.ip, globalStore.port)
@@ -142,6 +163,16 @@ internal class PomodoroStore(
             readBalance()
         }
         readTasks()
+    }
+
+    fun refreshFromEvent(status: Boolean, records: Boolean, tasks: Boolean) {
+        if (!online || authFailed || sending) return
+        if (status) pollStatus()
+        if (tasks && tasksJob?.isActive != true) readTasks()
+        if (records && phoneVisible) {
+            if (recordsJob?.isActive != true) loadRecords()
+            if (balanceJob?.isActive != true) readBalance()
+        }
     }
 
     fun loadTasks() {
@@ -255,7 +286,7 @@ internal class PomodoroStore(
     fun command(shown: PhoneTimer, mode: TimerMode, args: Arguments) {
         val action = args.first { it.first == "action" }.second
         if (timer?.allowsCommand(shown, selectedMode, mode, action) != true) return
-        send("pomodoro_timer", args)
+        send("pomodoro_timer", shown.guard(args, mode, capabilities) ?: return)
     }
 
     fun send(method: String, args: Arguments, done: () -> Unit = {}) {
@@ -268,7 +299,11 @@ internal class PomodoroStore(
             try {
                 request {
                     if (method == "add_pomodoro") {
-                        manualAdds.submit(args, { phoneVisible && !authFailed }) {
+                        if (RECORD_KEY in capabilities && manualAdds.status(args) == null) {
+                            manualAdds.submitKeyed(args) { api.callApiWithResult(method, it).rawData }
+                        } else if (manualAdds.keyedPending(args)) {
+                            throw java.io.IOException()
+                        } else manualAdds.submit(args, { phoneVisible && !authFailed }) {
                             api.callApiWithResult(method, args).rawData
                         }
                     } else api.callApiWithResult(method, args).rawData

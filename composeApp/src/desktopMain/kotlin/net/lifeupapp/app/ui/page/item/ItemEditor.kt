@@ -119,7 +119,7 @@ internal fun ItemEditorContent(
     EditorPane(
         page = tab,
         header = { SegmentedChoice(tabs.map { stringResource(it) }, tab, { tab = it }) },
-        footer = { SaveItem(old, draft, busy, cancel, submit, tab, tabs) { tab = it } }
+        footer = { SaveItem(old, draft, busy, cancel, submit, tab, tabs, store.capabilities) { tab = it } }
     ) {
         when (tab) {
             0 -> BasicEditor(draft, old, lists) { draft = it }
@@ -127,7 +127,7 @@ internal fun ItemEditorContent(
                 if (index in originals.indices) originals = originals.filterIndexed { i, _ -> i != index }
                 draft = draft.copy(effects = draft.effects?.filterIndexed { i, _ -> i != index })
             }) { draft = draft.copy(effects = it) }
-            else -> MoreEditor(draft, old) { draft = it }
+            else -> MoreEditor(draft, old, "item.upload_media" in store.capabilities) { draft = it }
         }
     }
 }
@@ -135,15 +135,16 @@ internal fun ItemEditorContent(
 @Composable
 private fun SaveItem(
     old: ItemDraft, draft: ItemDraft, busy: Boolean, cancel: () -> Unit, submit: (ItemDraft, ItemDraft) -> Unit,
-    tab: Int, tabs: List<StringResource>, openTab: (Int) -> Unit,
+    tab: Int, tabs: List<StringResource>, capabilities: Set<String>, openTab: (Int) -> Unit,
 ) {
-    val valid = draft.valid(old)
+    val clearDesc = "item.clear_desc" in capabilities
+    val valid = draft.valid(old, clearDesc)
     if (!valid && draft != old) {
         val (target, issue) = when {
             draft.effects != old.effects && draft.effects?.validEffects() != true -> 1 to Res.string.shopx_effect_error
             draft.limits?.values?.any { (it.toIntOrNull() ?: 0) <= 0 } == true -> 2 to Res.string.shopx_limit_error
             draft.name.isBlank() -> 0 to Res.string.shopx_name_error
-            old.desc.isNotBlank() && draft.desc.isBlank() -> 0 to Res.string.shopx_desc_error
+            !clearDesc && old.desc.isNotBlank() && draft.desc.isBlank() -> 0 to Res.string.shopx_desc_error
             draft.icon != old.icon && !validItemIcon(draft.icon) -> 2 to Res.string.shopx_icon_error
             draft.invalidOrder(old) -> 2 to Res.string.shopx_basic_error
             else -> 0 to Res.string.shopx_basic_error
@@ -178,9 +179,6 @@ private fun BasicEditor(d: ItemDraft, old: ItemDraft, lists: List<PickerOption>,
         if (links.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
             links.forEach { ClickableTextWithUrl(it, style = MaterialTheme.typography.body2) }
         }
-        if (old.desc.isNotBlank() && d.desc.isBlank()) {
-            Text(stringResource(Res.string.shopx_desc_error), color = MaterialTheme.colors.error)
-        }
         Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
             Text(stringResource(Res.string.shopx_list), style = MaterialTheme.typography.subtitle2)
             NamePicker(lists, d.category, { it?.let { id -> update(d.copy(category = id)) } }, allowClear = false)
@@ -210,7 +208,7 @@ private fun ItemDraft.invalidOrder(old: ItemDraft) =
     order.toIntOrNull() == null && (old.order.isNotEmpty() || order.isNotEmpty())
 
 @Composable
-private fun MoreEditor(d: ItemDraft, old: ItemDraft, update: (ItemDraft) -> Unit) {
+private fun MoreEditor(d: ItemDraft, old: ItemDraft, upload: Boolean, update: (ItemDraft) -> Unit) {
     MarketSection(stringResource(Res.string.shopx_limits), Mark.Calendar) {
         val limits = d.limits
         if (limits == null) {
@@ -266,17 +264,18 @@ private fun MoreEditor(d: ItemDraft, old: ItemDraft, update: (ItemDraft) -> Unit
         if (changingIcon) {
             val invalid = d.icon != old.icon && !validItemIcon(d.icon)
             Field(Res.string.shopx_icon, d.icon.takeIf { it != old.icon }.orEmpty(), invalid = invalid) {
-                update(d.copy(icon = it.ifBlank { old.icon }))
+                update(d.copy(icon = it.ifBlank { old.icon }, iconFile = null))
             }
             if (invalid) Text(stringResource(Res.string.shopx_icon_error), color = MaterialTheme.colors.error)
         }
+        if (upload) MarketFilePicker(d.iconFile, sound = false) { update(d.copy(icon = old.icon, iconFile = it)) }
         if (old.icon.isNotEmpty()) {
-            if (d.icon.isEmpty()) Text(stringResource(Res.string.shopx_removed_icon))
+            if (d.icon.isEmpty() && d.iconFile == null) Text(stringResource(Res.string.shopx_removed_icon))
             DeskTextButton({
                 changingIcon = !changingIcon
-                update(d.copy(icon = old.icon))
+                update(d.copy(icon = old.icon, iconFile = null))
             }) { Text(stringResource(if (changingIcon) Res.string.shopx_keep_icon else Res.string.shopx_replace)) }
-            if (d.icon.isNotEmpty()) DeskTextButton({ update(d.copy(icon = "")) }) {
+            if (d.icon.isNotEmpty()) DeskTextButton({ update(d.copy(icon = "", iconFile = null)) }) {
                 Text(stringResource(Res.string.shopx_clear_icon), color = MaterialTheme.colors.error)
             }
         }

@@ -9,8 +9,12 @@ import net.lifeupapp.app.datasource.data.Achievement
 import net.lifeupapp.app.ui.page.status.request
 
 internal fun List<Achievement>.pendingIds(): Set<Long> = mapNotNullTo(linkedSetOf()) {
-    if (it.isNormalAchievement() && it.status == 1) it.id?.takeIf { id -> id > 0 } else null
+    if (it.isNormalAchievement() && it.status == 1 && (it.unclaimedCount ?: 1) > 0) {
+        it.id?.takeIf { id -> id > 0 }
+    } else null
 }
+
+internal fun claimParams(id: Long) = listOf("id" to id.toString(), "claim_only" to "true")
 
 internal data class ClaimOutcome(val confirmed: Int, val skipped: Int, val unconfirmed: Int)
 
@@ -18,7 +22,7 @@ internal class AchievementClaims(
     private val scope: CoroutineScope,
     private val load: suspend (Long) -> List<Achievement> = ApiServiceImpl::getAchievement,
     private val claim: suspend (Long) -> Map<String, JsonElement> = { id ->
-        ApiServiceImpl.callApiWithResult("complete_achievement", listOf("id" to id.toString())).rawData
+        ApiServiceImpl.callApiWithResult("complete_achievement", claimParams(id)).rawData
     },
     private val generation: () -> Long = { OkHttpClientHolder.generation },
     private val refresh: () -> Unit,
@@ -32,7 +36,7 @@ internal class AchievementClaims(
 
     fun clear() { if (!busy) outcome = null }
 
-    fun collect(category: Long, shown: List<Achievement>) {
+    fun collect(category: Long, shown: List<Achievement>, claimOnly: Boolean = false) {
         if (busy) return
         val requested = shown.pendingIds()
         if (requested.isEmpty()) return
@@ -54,10 +58,26 @@ internal class AchievementClaims(
                     for (id in eligible) {
                         ensureActive()
                         if (session != generation()) return@launch
+                        // Legacy phones also unlock manual achievements. Recheck after each earlier claim.
+                        if (!claimOnly && attempted) {
+                            val remaining = request { load(category).pendingIds() }.getOrNull() ?: break
+                            if (session != generation()) return@launch
+                            if (id !in remaining) {
+                                skipped++
+                                continue
+                            }
+                        }
                         attempted = true
                         val data = request { claim(id) }.getOrNull() ?: break
-                        if ((data["id"] as? JsonPrimitive)?.longOrNull == id &&
-                            (data["status"] as? JsonPrimitive)?.intOrNull == 2) confirmed++
+                        if ((data["id"] as? JsonPrimitive)?.longOrNull == id) {
+                            val count = (data["claimedCount"] as? JsonPrimitive)?.intOrNull
+                            when {
+                                count == 0 -> skipped++
+                                count != null && count > 0 -> confirmed++
+                                !claimOnly && "claimedCount" !in data &&
+                                    (data["status"] as? JsonPrimitive)?.intOrNull == 2 -> confirmed++
+                            }
+                        }
                         checked++
                     }
                 }

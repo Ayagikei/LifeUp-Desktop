@@ -32,6 +32,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.ui.component.AppCard
+import net.lifeupapp.app.datasource.BackupSelection
+import net.lifeupapp.app.datasource.backupExtensions
+import net.lifeupapp.app.ui.component.rememberApiCapabilities
 import net.lifeupapp.app.ui.component.AppList
 import net.lifeupapp.app.ui.component.ConfirmDialog
 import net.lifeupapp.app.ui.page.save.records.RecordsPanel
@@ -62,7 +65,13 @@ fun SaveScreen(modifier: Modifier = Modifier) {
             onDismiss = { pending = null },
             onConfirm = { pending = null; saveStore.onImportBackup(file) })
     }
+    val capabilities = rememberApiCapabilities()
+    val options = "backup.options" in capabilities
+    val extensions = backupExtensions(capabilities)
+    val formats = extensions.joinToString(", ") { ".$it" }
     var includeMedia by remember { mutableStateOf(true) }
+    var includeAccount by remember(options) { mutableStateOf(false) }
+    var includeEmoji by remember(options) { mutableStateOf(false) }
 
     val backups = remember { BringIntoViewRequester() }
     PageScaffold(
@@ -86,6 +95,8 @@ fun SaveScreen(modifier: Modifier = Modifier) {
                         SaveStore.Status.Idle -> Unit
                         SaveStore.Status.Busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
                         SaveStore.Status.Sent -> Text(stringResource(Res.string.desk_imported))
+                        SaveStore.Status.CannotOpen -> Text(stringResource(Res.string.desk_cannot_open_backup),
+                            color = MaterialTheme.colors.error)
                         SaveStore.Status.Failed -> Text(stringResource(Res.string.desk_backup_failed), color = MaterialTheme.colors.error)
                         is SaveStore.Status.Saved -> Text(stringResource(Res.string.desk_saved, status.file.absolutePath))
                     }
@@ -97,6 +108,17 @@ fun SaveScreen(modifier: Modifier = Modifier) {
                         DeskCheckbox(stringResource(Res.string.save_include_media_files), includeMedia, enabled = !busy) {
                             includeMedia = it
                         }
+                        if (options) {
+                            if (includeMedia) DeskCheckbox(stringResource(Res.string.desk_emoji_backup), includeEmoji,
+                                enabled = !busy) { includeEmoji = it }
+                            DeskCheckbox(stringResource(Res.string.desk_account_backup), includeAccount,
+                                enabled = !busy) { includeAccount = it }
+                        }
+                        if (!options || includeAccount) {
+                            Text(stringResource(if (options) Res.string.desk_private_backup else Res.string.desk_legacy_backup),
+                                style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText)
+                            Spacer(Modifier.height(12.dp))
+                        }
                         DeskButton(
                             enabled = !busy,
                             onClick = {
@@ -107,7 +129,9 @@ fun SaveScreen(modifier: Modifier = Modifier) {
                                         getString(Res.string.save_choose_directory_for_backup)
                                     )
                                     selectedDir?.let { dir ->
-                                        saveStore.onExportToDir(dir, withMedia = includeMedia)
+                                        val selection = if (options) BackupSelection(includeMedia, includeAccount, includeEmoji)
+                                            else BackupSelection(includeMedia)
+                                        saveStore.onExportToDir(dir, selection)
                                     }
                                 }
                             }
@@ -134,25 +158,28 @@ fun SaveScreen(modifier: Modifier = Modifier) {
                                         override fun onDrop(event: DragAndDropEvent): Boolean {
                                             val files = event.awtTransferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>
                                             val file = files?.singleOrNull() as? File ?: return false
-                                            if (busy || !file.extension.equals("lfbak", true)) return false
+                                            if (busy || file.extension.lowercase() !in extensions) return false
                                             pending = file
                                             return true
                                         }
                                     }
                                 )
                         ) {
-                            Text(
-                                stringResource(Res.string.desk_drop),
-                                modifier = Modifier.align(Alignment.Center),
-                                textAlign = TextAlign.Center
-                            )
+                            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(stringResource(Res.string.desk_drop), textAlign = TextAlign.Center)
+                                Spacer(Modifier.height(6.dp))
+                                Text(formats, style = MaterialTheme.typography.caption,
+                                    color = MaterialTheme.colors.unimportantText)
+                            }
                         }
                         Spacer(Modifier.height(12.dp))
                         DeskOutline(
                             enabled = !busy,
                             onClick = {
                                 coroutineScope.launch {
-                                    val files = showBackupFileChooser(getString(Res.string.save_select_backup_file))
+                                    val files = showBackupFileChooser(
+                                        getString(Res.string.save_select_backup_file), extensions
+                                    )
                                     if (files.isNotEmpty()) {
                                         pending = File(files.first())
                                     }
@@ -195,7 +222,8 @@ suspend fun showDirectoryChooser(
 }
 
 suspend fun showBackupFileChooser(
-    dialogTitle: String
+    dialogTitle: String,
+    extensions: List<String> = listOf("lfbak"),
 ): List<String> = withContext(Dispatchers.Main) {
     suspendCancellableCoroutine { continuation ->
         EventQueue.invokeLater {
@@ -204,11 +232,13 @@ suspend fun showBackupFileChooser(
                     fileSelectionMode = JFileChooser.FILES_ONLY
                     isMultiSelectionEnabled = false
                     this.dialogTitle = dialogTitle
-                    fileFilter = FileNameExtensionFilter("Backup files", "lfbak")
+                    isAcceptAllFileFilterUsed = false
+                    fileFilter = FileNameExtensionFilter(extensions.joinToString(", ") { "*.$it" }, *extensions.toTypedArray())
                 }
 
                 val result = fileChooser.showOpenDialog(null)
-                val files = if (result == JFileChooser.APPROVE_OPTION) {
+                val files = if (result == JFileChooser.APPROVE_OPTION &&
+                    fileChooser.selectedFile.extension.lowercase() in extensions) {
                     listOf(fileChooser.selectedFile.absolutePath)
                 } else {
                     emptyList()

@@ -15,6 +15,8 @@ import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.AppStore
+import net.lifeupapp.app.ui.CloudChange
+import net.lifeupapp.app.ui.OnCloudChange
 import net.lifeupapp.app.ui.component.*
 import net.lifeupapp.app.ui.page.item.MerchandiseArt
 import net.lifeupapp.app.ui.page.item.MarketSection
@@ -44,6 +46,8 @@ fun SynthesisScreen(modifier: Modifier = Modifier) {
     var manage by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var available by remember { mutableStateOf(false) }
+    OnCloudChange(CloudChange.Synthesis, busy = editor || manage || actions.busy ||
+        store.state == PageState.Loading) { store.reload() }
     fun edit(item: Synthesis?) {
         actions.clear()
         if (item == null && lists.isEmpty() && store.data?.categoryError == null && categories.isNotEmpty()) {
@@ -117,6 +121,7 @@ fun SynthesisScreen(modifier: Modifier = Modifier) {
 private fun FormulaCard(formula: Synthesis, category: String?, actions: GrowthActions, edit: () -> Unit) {
     var times by remember(formula) { mutableStateOf("1") }
     var confirm by remember { mutableStateOf(false) }
+    if (confirm || times != "1") net.lifeupapp.app.ui.DeferCloudRefresh()
     val title = formula.name.ifBlank { formula.output.joinToString(", ") { it.itemName } }
     val count = times.toIntOrNull() ?: 0
     val valid = formula.canCraft(count)
@@ -217,7 +222,9 @@ private fun FormulaEditor(
         Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
             val catalog = rememberRewardCatalog(needItems = true)
             RewardRetry(catalog)
-            FormulaEditorContent(item, default, lists, catalog.items.values.toList(), actions.busy, cancel = ::dismiss) { params ->
+            val metadata = "synthesis_formula.metadata" in rememberApiCapabilities()
+            FormulaEditorContent(item, default, lists, catalog.items.values.toList(), actions.busy,
+                metadata = metadata, cancel = ::dismiss) { params ->
                 actions.send("synthesis_formula", params, close)
             }
             Feedback(actions)
@@ -228,41 +235,55 @@ private fun FormulaEditor(
 @Composable
 internal fun FormulaEditorContent(
     item: Synthesis?, default: Long?, lists: List<SynthesisCategory>, options: List<ShopItem>, busy: Boolean,
-    cancel: () -> Unit = {}, save: (List<Pair<String, String>>) -> Unit,
+    cancel: () -> Unit = {}, metadata: Boolean = false, save: (List<Pair<String, String>>) -> Unit,
 ) {
-    var category by remember { mutableStateOf(item?.categoryId ?: default ?: lists.firstOrNull()?.id) }
+    var name by remember(item) { mutableStateOf(item?.name.orEmpty()) }
+    var desc by remember(item) { mutableStateOf(item?.desc.orEmpty()) }
+    var category by remember(item) {
+        mutableStateOf(if (item == null) default ?: lists.firstOrNull()?.id else item.categoryId)
+    }
     fun List<SynthesisItemInfo>?.lines() = this?.map { ItemLine(it.itemId, it.amount.toString()) } ?: emptyList()
     var input by remember { mutableStateOf(item?.input.lines()) }
     var review by remember { mutableStateOf(false) }
     var output by remember { mutableStateOf(item?.output.lines()) }
+    val inputOptions = remember(item, options) { formulaChoices(options, item?.input.orEmpty()) }
+    val outputOptions = remember(item, options) { formulaChoices(options, item?.output.orEmpty()) }
+    val valid = input.isNotEmpty() && output.isNotEmpty() && input.validLines() && output.validLines() &&
+        input.all { row -> inputOptions.any { it.id == row.id } } &&
+        output.all { row -> outputOptions.any { it.id == row.id } }
+    val params = remember(valid, item, category, input, output, metadata, name, desc) {
+        if (valid) formulaParams(item, category, input, output, metadata, name, desc) else emptyList()
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
         MarketSection(stringResource(Res.string.shopui_recipe_list), Mark.List) {
+            if (metadata) {
+                Field(name, Res.string.market_formula_name) { name = it }
+                Field(desc, Res.string.market_formula_desc, multiline = true) { desc = it }
+            }
             if (lists.isEmpty()) {
                 Text(stringResource(Res.string.desk_formula_default))
             } else NamePicker(lists.map { PickerOption(requireNotNull(it.id), it.name) }, category, { category = it }, allowClear = false)
         }
-        FormulaLines(Res.string.growthx_inputs, input, options) { input = it }
-        FormulaLines(Res.string.growthx_outputs, output, options) { output = it }
-        val valid = input.isNotEmpty() && output.isNotEmpty() && input.validLines() && output.validLines() &&
-            (input + output).all { row -> options.any { it.id == row.id } }
+        FormulaLines(Res.string.growthx_inputs, input, inputOptions) { input = it }
+        FormulaLines(Res.string.growthx_outputs, output, outputOptions) { output = it }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppDimens.space12, Alignment.End)) {
             DeskTextButton(cancel, enabled = !busy) { Text(stringResource(Res.string.cancel)) }
             DeskButton({
-                if (item != null && (item.name.isNotBlank() || item.desc.isNotBlank())) review = true
-                else save(formulaParams(item?.id, category, input, output))
-            }, enabled = valid && !busy) {
+                if (!metadata && item != null && (item.name.isNotBlank() || item.desc.isNotBlank())) review = true
+                else save(params)
+            }, enabled = params.isNotEmpty() && !busy) {
                 Text(stringResource(Res.string.growthx_save))
             }
         }
     }
-    if (review && item != null) {
+    if (review && item != null && params.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { review = false },
             title = { Text(stringResource(Res.string.desk_formula_review)) },
             text = { Text(stringResource(Res.string.desk_formula_lost_text)) },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeskTextButton({ review = false; save(formulaParams(item.id, category, input, output)) }) {
+                    DeskTextButton({ review = false; save(params) }) {
                         Text(stringResource(Res.string.desk_formula_overwrite), color = MaterialTheme.colors.error)
                     }
                     DeskOutline({ review = false }) { Text(stringResource(Res.string.cancel)) }

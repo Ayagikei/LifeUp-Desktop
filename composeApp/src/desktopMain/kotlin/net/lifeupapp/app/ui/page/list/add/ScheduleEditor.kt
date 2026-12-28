@@ -29,17 +29,48 @@ import java.util.Locale
 
 @Composable
 internal fun Schedule(draft: TaskDraft, old: TaskDraft?, update: (TaskDraft) -> Unit) {
+    val capabilities = rememberApiCapabilities()
+    val canClearReminder = old?.hasReminder != true || "edit_task.clear_reminder" in capabilities
+    val canChangeOffset = "task.relative_reminder" in capabilities
+    val storedReminder = if (canChangeOffset) null else old?.relativeReminderLabel()
+    val canClear = !draft.team && "edit_task.clear_repeat_end" in capabilities
     TaskSection {
-        Frequency(draft, update)
+        if (!draft.team) Frequency(draft, update)
+        else Text(stringResource(Res.string.desk_shared_schedule), color = LocalAppPalette.current.muted)
         EditorGrid {
-            TaskDate(Res.string.task_deadline, draft.deadline, modifier = Modifier.weight(1f),
+            if (!draft.team) TaskDate(Res.string.task_deadline, draft.deadline, modifier = Modifier.weight(1f),
                 placeholder = Res.string.desk_due_none) { update(draft.copy(deadline = it)) }
-            TaskDate(Res.string.taskx_reminder, draft.reminder, LocalTime.of(9, 0), old?.reminder == null,
-                Modifier.weight(1f), Res.string.desk_reminder_none) { update(draft.copy(reminder = it)) }
+            when {
+                canChangeOffset -> ReminderChoice(draft, canClearReminder, Modifier.weight(1f), update)
+                storedReminder != null && old != null -> StoredReminder(
+                    storedReminder, draft, old, canClearReminder, Modifier.weight(1f), update
+                )
+                else -> TaskDate(Res.string.taskx_reminder, draft.reminder, LocalTime.of(9, 0),
+                    canClearReminder, Modifier.weight(1f), Res.string.desk_reminder_none) {
+                    update(draft.copy(reminder = it))
+                }
+            }
         }
-        StartTime(draft, old, update)
+        if (storedReminder != null && !canClearReminder) {
+            Text(stringResource(Res.string.desk_reminder_preserved),
+                style = MaterialTheme.typography.caption, color = LocalAppPalette.current.muted)
+        }
+        if (!draft.team) StartTime(draft, old, update)
+        if (old?.hasEndRule == true && draft.frequency in listOf(0, -1)) {
+            val message = when {
+                !draft.hasEndRule -> Res.string.desk_end_removed
+                draft.frequency == 0 -> Res.string.schedule_rule_kept
+                canClear -> Res.string.desk_stored_end
+                else -> Res.string.schedule_unlimited_rule
+            }
+            Text(stringResource(message), style = MaterialTheme.typography.caption, color = LocalAppPalette.current.muted)
+            if (canClear) DeskTextButton({
+                update(if (draft.hasEndRule) draft.withoutEnd()
+                else draft.copy(cycles = old.cycles, end = old.end, freezeAtEnd = old.freezeAtEnd))
+            }) { Text(stringResource(if (draft.hasEndRule) Res.string.desk_remove_end else Res.string.desk_restore_end)) }
+        }
     }
-    if (draft.canEnd) TaskSection {
+    if (draft.canEnd && !draft.team) TaskSection {
         RepeatEnd(draft, old, update)
     }
 }
@@ -47,22 +78,32 @@ internal fun Schedule(draft: TaskDraft, old: TaskDraft?, update: (TaskDraft) -> 
 @Composable
 private fun StartTime(draft: TaskDraft, old: TaskDraft?, update: (TaskDraft) -> Unit) {
     var adjusting by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val label = draft.start?.let { stringResource(Res.string.schedule_starts, formatTime(it)) }
-            ?: stringResource(Res.string.desk_start_auto)
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.body2, color = LocalAppPalette.current.muted)
-        DeskTextButton({ adjusting = true }) { Text(stringResource(Res.string.desk_start_adjust)) }
+    val automatic = draft.start == null && !draft.startAtDeadline
+    val oldAutomatic = old?.start == null && old?.startAtDeadline != true
+    val changed = draft.start != old?.start || draft.startAtDeadline != (old?.startAtDeadline == true)
+    val canReset = !oldAutomatic && !automatic && draft.frequency != -3 &&
+        "edit_task.auto_start" in rememberApiCapabilities()
+    val label = when {
+        draft.startAtDeadline -> stringResource(Res.string.desk_start_on_due)
+        draft.start != null -> stringResource(Res.string.schedule_starts, formatTime(draft.start))
+        else -> stringResource(Res.string.desk_start_auto)
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppDimens.space4)) {
+        Text(label, style = MaterialTheme.typography.body2, color = LocalAppPalette.current.muted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+            DeskOutline({ adjusting = true }) { Text(stringResource(Res.string.desk_start_adjust)) }
+            if (canReset) DeskTextButton({ update(draft.copy(start = null, startAtDeadline = false)) }) {
+                Text(stringResource(Res.string.desk_start_reset))
+            }
+            if (changed) DeskTextButton({
+                update(draft.copy(start = old?.start, startAtDeadline = old?.startAtDeadline == true))
+            }) {
+                Text(stringResource(if (oldAutomatic) Res.string.desk_start_reset else Res.string.desk_start_restore))
+            }
+        }
     }
     if (adjusting) TaskDateDialog(draft.start, LocalTime.MIDNIGHT, { adjusting = false }) {
-        update(draft.copy(start = it))
-    }
-    if (draft.start != old?.start) {
-        DeskTextButton({
-            update(draft.copy(start = old?.start))
-            adjusting = false
-        }) {
-            Text(stringResource(if (old?.start == null) Res.string.desk_start_reset else Res.string.desk_start_restore))
-        }
+        update(draft.copy(start = it, startAtDeadline = false))
     }
 }
 
@@ -125,12 +166,14 @@ private fun WeekdayButtons(days: Set<Int>, change: (Set<Int>) -> Unit) {
     }
 }
 
+private fun TaskDraft.withoutEnd() = copy(cycles = "", end = null, freezeAtEnd = false)
+
 private enum class EndMode { NONE, COUNT, DATE }
 
 @Composable
 private fun RepeatEnd(draft: TaskDraft, old: TaskDraft?, update: (TaskDraft) -> Unit) {
     var editing by remember { mutableStateOf(EndMode.NONE) }
-    val existing = old?.hasEnd == true
+    val existing = old?.hasEndRule == true && (draft.team || "edit_task.clear_repeat_end" !in rememberApiCapabilities())
     val mode = when {
         draft.end != null -> EndMode.DATE
         draft.cycles.isNotEmpty() -> EndMode.COUNT
@@ -147,9 +190,11 @@ private fun RepeatEnd(draft: TaskDraft, old: TaskDraft?, update: (TaskDraft) -> 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
         Glyph(Mark.Calendar, tint = LocalAppPalette.current.accentInk)
         Text(stringResource(Res.string.schedule_end), style = MaterialTheme.typography.subtitle1)
+        draft.cycle?.takeIf { it > 1 }?.let { Text(stringResource(Res.string.desk_cycle_number, it),
+            style = MaterialTheme.typography.caption, color = LocalAppPalette.current.muted) }
     }
     Choice(Res.string.desk_repeat_rule, options, mode) {
-        if (it == EndMode.NONE) update(draft.copy(cycles = "", end = null, freezeAtEnd = false))
+        if (it == EndMode.NONE) update(draft.withoutEnd())
         else editing = it
     }
     if (draft.hasEnd) DeskCheckbox(stringResource(Res.string.taskx_freeze_end), draft.freezeAtEnd) {
