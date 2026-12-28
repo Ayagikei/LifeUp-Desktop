@@ -176,24 +176,27 @@ private fun ShopTools(
 }
 
 @Composable
-private fun ColumnScope.Merchandise(
+internal fun ColumnScope.Merchandise(
     item: ShopItem, section: ShopSection, compact: Boolean, canRelist: Boolean, onOpen: (ShopDialog) -> Unit,
 ) {
     val inventory = section == ShopSection.INVENTORY
     val preview = if (inventory) remember(item) { item.usePreview() } else null
+    val relist: (() -> Unit)? = if (inventory && item.unlist && canRelist && item.id != null) {
+        { onOpen(ShopDialog.Relist(item)) }
+    } else null
     if (compact) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
             MerchandiseArt(item.name, item.icon, 68.dp, Modifier.size(88.dp))
-            Column(Modifier.weight(1f)) { ProductDetails(item, preview) }
-            EditProduct(item, canRelist, onOpen)
+            Column(Modifier.weight(1f)) { ProductDetails(item, preview, relist) }
+            EditProduct(item, onOpen)
         }
     } else {
         Box {
             MerchandiseArt(item.name, item.icon, 86.dp, Modifier.fillMaxWidth().height(104.dp))
-            Box(Modifier.align(Alignment.TopEnd)) { EditProduct(item, canRelist, onOpen) }
+            Box(Modifier.align(Alignment.TopEnd)) { EditProduct(item, onOpen) }
         }
         Spacer(Modifier.height(AppDimens.space12))
-        ProductDetails(item, preview)
+        ProductDetails(item, preview, relist)
     }
     Spacer(Modifier.weight(1f))
     val trade = section.trade(item, preview)
@@ -215,21 +218,16 @@ private fun ColumnScope.Merchandise(
 }
 
 @Composable
-private fun EditProduct(item: ShopItem, canRelist: Boolean, onOpen: (ShopDialog) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (item.unlist && canRelist && item.id != null) {
-            DeskTextButton({ onOpen(ShopDialog.Relist(item)) }) { Text(stringResource(Res.string.market_relist)) }
-        }
-        DeskIconButton({ onOpen(ShopDialog.Edit(item, item.categoryId)) }, enabled = item.id != null) {
-            Icon(Icons.Default.Edit, stringResource(Res.string.shopx_edit), Modifier.size(17.dp),
-                tint = MaterialTheme.colors.unimportantText)
-        }
+private fun EditProduct(item: ShopItem, onOpen: (ShopDialog) -> Unit) {
+    DeskIconButton({ onOpen(ShopDialog.Edit(item, item.categoryId)) }, enabled = item.id != null) {
+        Icon(Icons.Default.Edit, stringResource(Res.string.shopx_edit), Modifier.size(17.dp),
+            tint = MaterialTheme.colors.unimportantText)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProductDetails(item: ShopItem, preview: UsePreview?) {
+private fun ProductDetails(item: ShopItem, preview: UsePreview?, relist: (() -> Unit)?) {
     val inventory = preview != null
     val custom = item.titleColorString?.removePrefix("#")?.let { raw ->
         raw.toLongOrNull(16)?.let { hex -> Color(if (raw.length == 6) hex or 0xff000000L else hex) }
@@ -267,6 +265,13 @@ private fun ProductDetails(item: ShopItem, preview: UsePreview?) {
         MetaChip(stringResource(Res.string.shopx_owned, item.ownNumber),
             color = if (item.ownNumber > 0) LocalAppPalette.current.accentInk else MaterialTheme.colors.unimportantText)
         if (label != null) MetaChip(label, color = MaterialTheme.colors.unimportantText)
-        if (item.unlist) MetaChip(stringResource(Res.string.market_unlisted), color = MaterialTheme.colors.unimportantText)
+    }
+    if (item.unlist) Row(
+        Modifier.padding(top = AppDimens.space4),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)
+    ) {
+        MetaChip(stringResource(Res.string.market_unlisted), color = MaterialTheme.colors.unimportantText)
+        if (relist != null) DeskTextButton(relist) { Text(stringResource(Res.string.market_relist)) }
     }
 }

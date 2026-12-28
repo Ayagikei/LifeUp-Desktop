@@ -1,7 +1,9 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
 package net.lifeupapp.app
 
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asComposeCanvas
 import androidx.compose.ui.platform.PlatformContext
@@ -21,6 +23,9 @@ import net.lifeupapp.app.ui.component.*
 import net.lifeupapp.app.ui.theme.AppTheme
 import net.lifeupapp.app.datasource.data.Skill
 import net.lifeupapp.app.datasource.data.ShopItem
+import net.lifeupapp.app.ui.page.item.Merchandise
+import net.lifeupapp.app.ui.page.item.ShopDialog
+import net.lifeupapp.app.ui.page.item.ShopSection
 import net.lifeupapp.app.ui.page.list.TaskAction
 import net.lifeupapp.app.ui.page.list.add.*
 import org.jetbrains.compose.resources.getString
@@ -247,6 +252,34 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         frame()
         click(reminder)
         check(none !in labels())
+
+        val unlisted = ShopItem.builder { setId(7); setName("Tea"); setOwnNumber(2) }.copy(unlist = true)
+        var opened: ShopDialog? = null
+        var relisting by mutableStateOf(false)
+        scene.setContent {
+            AppTheme {
+                Row(Modifier.width(220.dp).height(IntrinsicSize.Max)) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Merchandise(unlisted, ShopSection.INVENTORY, false, relisting) { opened = it }
+                    }
+                }
+            }
+        }
+        frame()
+        val relist = getString(Res.string.market_relist)
+        check(relist !in visibleLabels())
+        relisting = true
+        frame()
+        fun labelBounds(label: String) = roots.flatMap { it.semanticsOwner.unmergedRootSemanticsNode.descendants() }
+            .single { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }
+            .boundsInRoot
+        check(labelBounds(relist).top > labelBounds("Tea").bottom) { "Keep the relist action below the artwork" }
+        val use = getString(Res.string.btn_use)
+        check(labelBounds(use).height >= labelBounds(relist).height && labelBounds(use).top > labelBounds(relist).bottom)
+        click(relist)
+        check(opened == ShopDialog.Relist(unlisted))
+        click(getString(Res.string.btn_use))
+        check(opened == ShopDialog.Trade(unlisted, buy = false))
     } finally {
         scene.close()
         surface.close()

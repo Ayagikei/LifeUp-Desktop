@@ -96,16 +96,25 @@ fun ShopScreen(modifier: Modifier = Modifier) {
             }
         }
     }
-    Dialog(stringResource(title), ::close, scrollContent = current !is ShopDialog.Edit) {
+    val height = when (current) {
+        is ShopDialog.Relist -> 236.dp
+        is ShopDialog.Trade -> if (current.buy) 470.dp else 570.dp
+        else -> null
+    }
+    Dialog(stringResource(title), ::close, scrollContent = current !is ShopDialog.Edit, preferredHeight = height) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let { Text(stringResource(it), Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colors.error) }
             when (current) {
                 is ShopDialog.Relist -> {
-                    Text(stringResource(Res.string.market_relist_confirm, current.item.name))
-                    DeskButton({ submit { store.relist(current.item) } }, enabled = !busy) {
-                        Text(stringResource(Res.string.market_relist))
+                    AppCard {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
+                            MerchandiseArt(current.item.name, current.item.icon, 48.dp, Modifier.size(64.dp))
+                            Text(stringResource(Res.string.market_relist_confirm, current.item.name), Modifier.weight(1f))
+                        }
                     }
+                    TradeActions(title, valid = true, busy = busy, close = ::close) { submit { store.relist(current.item) } }
                 }
                 ShopDialog.Lists -> ListEditor(store.categories, busy) { list, name, hidden, inventory ->
                     submit {
@@ -116,11 +125,11 @@ fun ShopScreen(modifier: Modifier = Modifier) {
                 is ShopDialog.Edit -> ItemEditor(current, store, busy, ::close) { old, new ->
                     submit { store.save(old, new) }
                 }
-                is ShopDialog.Trade -> TradeEditor(current, busy, store) { count ->
+                is ShopDialog.Trade -> TradeEditor(current, busy, store, ::close) { count ->
                     submit { store.transact(current.item, current.buy, count) }
                 }
             }
-            if (current !is ShopDialog.Edit) {
+            if (current == ShopDialog.Lists) {
                 DeskTextButton(onClick = ::close, enabled = !busy) { Text(stringResource(Res.string.cancel)) }
             }
         }
@@ -128,7 +137,18 @@ fun ShopScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TradeEditor(trade: ShopDialog.Trade, busy: Boolean, store: ShopStore, submit: (Int) -> Unit) {
+private fun TradeActions(label: StringResource, valid: Boolean, busy: Boolean, close: () -> Unit, submit: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppDimens.space12, Alignment.End)) {
+        DeskTextButton(close, enabled = !busy) { Text(stringResource(Res.string.cancel)) }
+        DeskButton(submit, enabled = valid && !busy) { Text(stringResource(label)) }
+    }
+}
+
+@Composable
+private fun TradeEditor(
+    trade: ShopDialog.Trade, busy: Boolean, store: ShopStore, close: () -> Unit, submit: (Int) -> Unit
+) {
     val item = trade.item
     var quantity by remember { mutableStateOf("1") }
     val count = quantity.toIntOrNull() ?: 0
@@ -160,8 +180,8 @@ private fun TradeEditor(trade: ShopDialog.Trade, busy: Boolean, store: ShopStore
             Text(stringResource(Res.string.market_buy_left, limit))
         }
     }
-    DeskButton({ submit(count) }, enabled = !busy && count in 1..limit) {
-        Text(stringResource(if (trade.buy) Res.string.btn_purchase else Res.string.btn_use))
+    TradeActions(if (trade.buy) Res.string.btn_purchase else Res.string.btn_use, count in 1..limit, busy, close) {
+        submit(count)
     }
 }
 
