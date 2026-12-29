@@ -24,12 +24,12 @@
     <string name="lvl_start">这会将该属性设为 %1$s 级的起始经验，级内进度归零。</string>
     <string name="lvl_custom">正在使用自定义规则。</string>
     <string name="lvl_default">正在使用内置规则。</string>
-    <string name="lvl_ranges">每行表示在该区间内每升一级所需的经验值。最后一行的结束等级留空表示不设固定上限。</string>
+    <string name="lvl_ranges">每行表示在该区间内每升一级所需的经验值。最后一行的结束等级留空表示不设固定上限。未填写的等级沿用上一段的经验值。</string>
     <string name="lvl_from">起始等级</string>
     <string name="lvl_to">结束等级</string>
     <string name="lvl_cost">每级经验</string>
     <string name="lvl_add">添加等级区间</string>
-    <string name="lvl_gap">请从 1 级开始，区间之间不能留空或重叠。</string>
+    <string name="lvl_gap">请从 1 级开始按顺序填写，区间不能重叠。</string>
     <string name="lvl_invalid">请填写正整数，结束等级不能小于起始等级。</string>
     <string name="lvl_empty">请添加有效区间，并确保每级经验值能生成至少一个等级。</string>
     <string name="lvl_limit">手机端最多可生成 10,000 个自定义等级。请降低结束等级或提高每级经验值。</string>

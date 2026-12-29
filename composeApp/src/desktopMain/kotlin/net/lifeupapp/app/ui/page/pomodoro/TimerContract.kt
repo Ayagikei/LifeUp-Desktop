@@ -67,7 +67,8 @@ internal data class PhoneTimer(
                 reply.text("selected_task_id")?.toLongOrNull()?.takeIf { it > 0 },
                 reply.text("can_start_in_background")?.toBooleanStrictOrNull(),
                 TimerMode.entries.find { it.token == reply.text("mode") },
-                reply.text("countdown_session_id"),
+                // Legacy Cloud can stringify a null Bundle value.
+                reply.text("countdown_session_id")?.takeUnless { it == "null" },
                 reply.text("count_up_session_id"),
             )
         }
@@ -92,7 +93,8 @@ internal const val RECORD_KEY = "pomodoro.client_record_id"
 
 internal fun PhoneTimer.guard(args: Arguments, mode: TimerMode, capabilities: Set<String>): Arguments? {
     if ("pomodoro.expected_session_id" !in capabilities) return args
-    val session = session(mode) ?: return null
+    // An idle countdown has no session ID. Never infer one for a paused or running timer.
+    val session = session(mode) ?: if (mode == TimerMode.DOWN && down == RunState.STOPPED) "idle" else return null
     val modeArg = if (args.any { it.first == "mode" }) emptyList() else listOf("mode" to mode.token)
     return args + modeArg + ("expected_session_id" to session)
 }

@@ -17,6 +17,13 @@ fun timerChecks() {
         put("can_start_in_background", false)
     }
     val status = checkNotNull(PhoneTimer.parse(reply))
+    for (id in listOf(JsonNull, JsonPrimitive("null"))) {
+        val stopped = checkNotNull(PhoneTimer.parse(reply + ("countdown_session_id" to id)))
+        check(stopped == status)
+        val start = timerArgs("start", TimerMode.DOWN)
+        check(stopped.guard(start, TimerMode.DOWN, setOf("pomodoro.expected_session_id"))!!
+            .toMap()["expected_session_id"] == "idle")
+    }
     check(!status.taskLocked && status.taskId == null && status.background == false)
     check(status.up == RunState.PAUSED && durationText(status.elapsed) == "1:05")
     check(status.copy(down = RunState.RUNNING).taskLocked)

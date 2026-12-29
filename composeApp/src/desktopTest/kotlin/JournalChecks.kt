@@ -27,6 +27,11 @@ internal fun journalChecks() = runBlocking {
     check(journalImageUpdate(kept, emptyList(), added, true) == JournalImageUpdate(added, true, kept))
     check(journalImageUpdate(kept + kept, kept, emptyList(), true) == JournalImageUpdate(null, true, kept))
     check(journalImageUpdate(kept, emptyList(), emptyList(), true) == JournalImageUpdate(null, true, kept))
+    val photos = listOf("A", "B", "A")
+    check(journalImageUpdate(photos, listOf("A", "B"), added, true) ==
+        JournalImageUpdate(listOf("A", "B") + added, false))
+    check(journalImageUpdate(photos, listOf("B", "A"), emptyList(), true) ==
+        JournalImageUpdate(null, true, listOf("A")))
     val current = Feelings(1L, "note", false, "same", 123L, kept, 3, 42L, 7, revision = "r")
     val flags = setOf("feeling.edit_fields")
     val achievement = Achievement.builder { setId(42L) }

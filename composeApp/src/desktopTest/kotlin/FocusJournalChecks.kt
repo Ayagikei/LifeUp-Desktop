@@ -171,6 +171,12 @@ private suspend fun keyedFocusChecks(record: LocalFocusRecord) {
     val timer = PhoneTimer(RunState.STOPPED, RunState.RUNNING, Stage.WORK, null, null, 100L, null, true,
         countUpSessionId = "up-1")
     check(timer.session(TimerMode.UP) == "up-1" && timer.session(TimerMode.DOWN) == null)
+    val capabilities = setOf("pomodoro.expected_session_id")
+    val start = timerArgs("start", TimerMode.DOWN)
+    val idle = timer.copy(up = RunState.STOPPED)
+    check(idle.guard(start, TimerMode.DOWN, capabilities)!!.toMap()["expected_session_id"] == "idle")
+    check(idle.copy(down = RunState.PAUSED).guard(start, TimerMode.DOWN, capabilities) == null)
+    check(idle.guard(start, TimerMode.DOWN, emptySet()) == start)
     val pause = timerArgs("pause", TimerMode.UP)
     check(timer.guard(pause, TimerMode.UP, emptySet()) == pause)
     check(timer.guard(pause, TimerMode.UP, setOf("pomodoro.expected_session_id"))!!

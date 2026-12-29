@@ -24,7 +24,14 @@ internal fun journalImageUpdate(
                 false
             } else true
         }
-        if (next == kept.size) JournalImageUpdate(uploaded.ifEmpty { null }, true, removed)
+        // The phone removes the first matching occurrences. For A,B,A → A,B that would leave B,A.
+        val pending = removed.groupingBy { it }.eachCount().toMutableMap()
+        val afterRemoval = original.filter { uri ->
+            val remaining = pending[uri] ?: return@filter true
+            if (remaining == 1) pending.remove(uri) else pending[uri] = remaining - 1
+            false
+        }
+        if (afterRemoval == kept) JournalImageUpdate(uploaded.ifEmpty { null }, true, removed)
         else JournalImageUpdate(kept + uploaded, false)
     }
     else -> JournalImageUpdate(kept + uploaded, append = false)

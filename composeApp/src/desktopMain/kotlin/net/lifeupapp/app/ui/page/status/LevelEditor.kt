@@ -243,7 +243,7 @@ private fun RulesInput(
     else Text(stringResource(Res.string.lvl_possible, plan.count.toString()))
     val save = stringResource(Res.string.lvl_rules_confirm, plan.count.toString())
     val edited = remember(plan, rows) { if (plan.issue == null) plan.forSubmission(rows) else null }
-    val adjusted = if (edited != null && edited.rows != rows) {
+    val adjusted = if (edited != null && rows.last().end.toLong() > plan.count) {
         stringResource(Res.string.desk_level_effective, plan.count.toString())
     } else null
     if (adjusted != null) Text(adjusted, style = MaterialTheme.typography.body2)

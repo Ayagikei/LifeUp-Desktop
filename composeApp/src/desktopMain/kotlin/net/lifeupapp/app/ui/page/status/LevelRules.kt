@@ -67,6 +67,12 @@ internal enum class RuleIssue { INVALID, GAP, LIMIT, EMPTY }
 
 internal data class LevelPlan(val count: Long, val issue: RuleIssue?, val startExp: Int?)
 
+// Android carries the previous cost through a gap. Send continuous rows to older phones, too.
+private fun List<LevelRange>.effectiveEnd(index: Int, end: Int): Long {
+    val nextStart = getOrNull(index + 1)?.start?.toIntOrNull() ?: return end.toLong()
+    return maxOf(end.toLong(), nextStart.toLong() - 1)
+}
+
 // Android stops before Int.MAX_VALUE - 5000, even when the final range is open-ended.
 // Evaluate whole segments instead of iterating over every level.
 internal fun planLevels(rows: List<LevelRange>, target: Int? = null): LevelPlan {
@@ -74,13 +80,13 @@ internal fun planLevels(rows: List<LevelRange>, target: Int? = null): LevelPlan 
     var total = 0L
     var expected = 1L
     var startExp: Int? = null
-    for (row in rows) {
+    for ((index, row) in rows.withIndex()) {
         val start = row.start.toIntOrNull() ?: 0
         val end = row.end.toIntOrNull() ?: 0
         val exp = row.exp.toIntOrNull() ?: 0
         if (start < 1 || end < start || exp <= 0) return LevelPlan(count, RuleIssue.INVALID, null)
-        if (start.toLong() != expected) return LevelPlan(count, RuleIssue.GAP, null)
-        val width = end.toLong() - start + 1
+        if (start.toLong() < expected || (index == 0 && start != 1)) return LevelPlan(count, RuleIssue.GAP, null)
+        val width = rows.effectiveEnd(index, end) - start + 1
         val usable = if (count == start - 1L) minOf(width, (Int.MAX_VALUE - 5001L - total) / exp) else 0L
         if (target != null && target >= start && target < start + usable) {
             startExp = (total + (target - start).toLong() * exp).toInt()
@@ -97,12 +103,11 @@ internal fun planLevels(rows: List<LevelRange>, target: Int? = null): LevelPlan 
     return LevelPlan(count, issue, startExp)
 }
 
-// The built-in tail may end at Int.MAX_VALUE. Android's custom editor allocates
-// a row for each declared level, even for levels the phone cannot generate.
 internal fun LevelPlan.forSubmission(rows: List<LevelRange>): LevelBook {
     require(issue == null)
-    val reachable = rows.takeWhile { it.start.toLong() <= count }.map { row ->
-        if (row.end.toLong() <= count) row else row.copy(end = count.toString())
+    val reachable = rows.takeWhile { it.start.toLong() <= count }.mapIndexed { index, row ->
+        val end = minOf(rows.effectiveEnd(index, row.end.toInt()), count)
+        if (end == row.end.toLong()) row else row.copy(end = end.toString())
     }
     return LevelBook(true, reachable)
 }
