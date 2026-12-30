@@ -1,20 +1,16 @@
 package net.lifeupapp.app.ui.page.achievement
 
 import net.lifeupapp.app.ui.theme.LocalAppPalette
-import net.lifeupapp.app.ui.component.DeskButton
+import net.lifeupapp.app.ui.component.HeaderAdd
+import net.lifeupapp.app.ui.component.HeaderRefresh
 import net.lifeupapp.app.ui.component.DeskTextButton
-import net.lifeupapp.app.ui.component.DeskIconButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.Icon
 import androidx.compose.foundation.Image
 import androidx.compose.material.LinearProgressIndicator
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -33,7 +29,7 @@ import net.lifeupapp.app.datasource.data.Achievement
 import net.lifeupapp.app.datasource.data.AchievementCategory
 import net.lifeupapp.app.ui.component.AppCard
 import net.lifeupapp.app.ui.component.AppList
-import net.lifeupapp.app.ui.component.CategoryMenuTitle
+import net.lifeupapp.app.ui.component.CategoryPicker
 import net.lifeupapp.app.ui.component.CategoryOption
 import net.lifeupapp.app.ui.component.PageSearch
 import net.lifeupapp.app.ui.component.RewardStrip
@@ -59,14 +55,11 @@ internal fun AchievementContent(
     claims: AchievementClaims,
     onClaim: () -> Unit,
     modifier: Modifier = Modifier,
-    categoryExpanded: Boolean,
     items: List<Achievement>,
     categories: List<AchievementCategory>,
     selectedCategory: AchievementCategory?,
     onItemClicked: (id: Long) -> Unit,
     onCategoryClicked: (Long) -> Unit,
-    onCategoryExpended: () -> Unit,
-    onCategoryDismissed: () -> Unit,
     onRefreshClick: () -> Unit,
     onAddClicked: () -> Unit,
     onAddCategoryClicked: () -> Unit,
@@ -83,25 +76,15 @@ internal fun AchievementContent(
     }
     PageScaffold(
         modifier = modifier,
-        title = {
-            CategoryMenuTitle(
-                selectedId = selectedCategory?.id,
-                label = selectedCategory?.name ?: StringText.module_achievements,
-                expanded = categoryExpanded,
-                options = categories.mapNotNull { c -> c.id?.let { CategoryOption(it, c.name) } },
-                onExpand = { if (!claims.busy) onCategoryExpended() },
-                onDismiss = onCategoryDismissed,
-                onSelect = onCategoryClicked
-            )
-        },
+        categories = CategoryPicker(
+            selectedCategory?.name ?: StringText.module_achievements, selectedCategory?.id,
+            categories.mapNotNull { c -> c.id?.let { CategoryOption(it, c.name) } },
+            enabled = !claims.busy, onSelect = onCategoryClicked,
+        ),
         actions = {
-            DeskButton(onAddClicked, enabled = !claims.busy && selectedCategory?.type == AchievementCategory.AchievementType.USER.type) {
-                Icon(Icons.Default.Add, null, Modifier.size(AppDimens.iconSm))
-                Spacer(Modifier.width(AppDimens.space4))
-                Text(stringResource(Res.string.achievement_add))
-            }
             DeskTextButton(onAddCategoryClicked, enabled = !claims.busy) { Text(stringResource(Res.string.growthx_lists)) }
-            DeskIconButton(onRefreshClick, enabled = !claims.busy) { Icon(Icons.Default.Refresh, stringResource(Res.string.growthx_refresh)) }
+            HeaderRefresh(stringResource(Res.string.growthx_refresh), onRefreshClick, enabled = !claims.busy)
+            HeaderAdd(stringResource(Res.string.achievement_add), onAddClicked, enabled = !claims.busy && selectedCategory?.type == AchievementCategory.AchievementType.USER.type)
         },
         pageState = pageState,
         emptyText = stringResource(Res.string.empty_achievements)

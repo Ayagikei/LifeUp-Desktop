@@ -41,11 +41,11 @@ internal fun SidebarGrowth(balance: String, skills: List<Skill>, dense: Boolean,
             .pointerHoverIcon(PointerIcon.Hand)
             .clickable(source, indication = null, role = Role.Button,
                 onClickLabel = stringResource(Res.string.desk_sidebar_open), onClick = open)
-            .padding(horizontal = 11.dp, vertical = if (dense) 8.dp else 12.dp),
+            .padding(horizontal = AppDimens.sidebarInset, vertical = if (dense) 8.dp else 12.dp),
         verticalArrangement = Arrangement.spacedBy(if (dense) 6.dp else 10.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CoinAmount(balance, Modifier.weight(1f), iconSize = 22.dp)
+            CoinAmount(balance, Modifier.weight(1f), iconSize = AppDimens.sidebarIcon)
             Glyph(Mark.Next, modifier = Modifier.size(15.dp), tint = if (hover) colors.accentInk else colors.muted)
         }
         if (skills.isNotEmpty()) {
@@ -88,7 +88,7 @@ private fun LevelBadge(skill: Skill, value: String, stacked: Boolean, modifier: 
     }, delayMillis = 350) {
         val semantics = Modifier.clearAndSetSemantics { contentDescription = label }
         val badge: @Composable () -> Unit = {
-            val icon = Modifier.size(21.dp).clip(CircleShape)
+            val icon = Modifier.size(AppDimens.sidebarIcon).clip(CircleShape)
             if (skill.type == Skill.SkillType.USER.type && skill.icon.isBlank()) {
                 val tone = if (skill.color == 0) colors.accentInk else Color(skill.color).copy(alpha = 1f)
                 val fill = lerp(colors.page, tone, .12f)

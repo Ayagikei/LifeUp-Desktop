@@ -8,6 +8,7 @@ sealed class Screen(val route: String) {
     data object Status : Screen("status")
 
     data object Shop : Screen("shop")
+    data object Inventory : Screen("inventory")
 
     data object Feelings : Screen("feelings")
 

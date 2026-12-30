@@ -8,13 +8,7 @@ import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -27,17 +21,6 @@ import androidx.compose.ui.window.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import lifeupdesktop.composeapp.generated.resources.*
-import lifeupdesktop.composeapp.generated.resources.Res
-import lifeupdesktop.composeapp.generated.resources.desk_data
-import lifeupdesktop.composeapp.generated.resources.module_history
-import lifeupdesktop.composeapp.generated.resources.module_synthesis
-import lifeupdesktop.composeapp.generated.resources.module_pomodoro
-import lifeupdesktop.composeapp.generated.resources.module_templates
-import lifeupdesktop.composeapp.generated.resources.connection_online
-import lifeupdesktop.composeapp.generated.resources.desk_ui_no_phone
-import lifeupdesktop.composeapp.generated.resources.desk_balance_previous
-import lifeupdesktop.composeapp.generated.resources.desk_connection_issue
-import lifeupdesktop.composeapp.generated.resources.coins_count
 import net.lifeupapp.app.base.navcontroller.NavController
 import net.lifeupapp.app.base.navcontroller.NavigationHost
 import net.lifeupapp.app.base.navcontroller.composable
@@ -57,8 +40,11 @@ import net.lifeupapp.app.ui.page.config.ConfigScreen
 import net.lifeupapp.app.ui.page.feelings.FeelingsScreen
 import net.lifeupapp.app.ui.page.history.HistoryScreen
 import net.lifeupapp.app.ui.page.item.ShopScreen
+import net.lifeupapp.app.ui.page.item.ShopSection
+import net.lifeupapp.app.ui.shell.SidebarPage
 import net.lifeupapp.app.ui.page.list.TasksScreen
 import net.lifeupapp.app.ui.page.pomodoro.PomodoroScreen
+import net.lifeupapp.app.ui.page.pomodoro.Stage
 import net.lifeupapp.app.ui.page.save.SaveScreen
 import net.lifeupapp.app.ui.page.status.StatusScreen
 import net.lifeupapp.app.ui.page.synthesis.SynthesisScreen
@@ -119,13 +105,16 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
         val scaffoldState: ScaffoldState = rememberScaffoldState()
         val timer = globalStore.desktopFocus.journal?.timer
         var wasRunning by remember { mutableStateOf(false) }
-        val timerDone = stringResource(Res.string.desk_focus_finished)
-        LaunchedEffect(timer?.running) {
-            if (wasRunning && timer?.active == false && globalStore.desktopFocus.completedCountdown) {
-                wasRunning = false
-                scaffoldState.snackbarHostState.showSnackbar(timerDone)
-            }
+        val phaseMessage = stringResource(when {
+            timer?.active != true -> Res.string.desk_focus_finished
+            timer.stage == Stage.SHORT -> Res.string.cycle_short_started
+            timer.stage == Stage.LONG -> Res.string.cycle_long_started
+            else -> Res.string.cycle_work_started
+        })
+        LaunchedEffect(timer?.running, timer?.startedAt) {
+            val completed = wasRunning && globalStore.desktopFocus.completedCountdown
             wasRunning = timer?.running == true
+            if (completed) scaffoldState.snackbarHostState.showSnackbar(phaseMessage)
         }
 
         val navController by rememberNavController(
@@ -136,7 +125,7 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
                     Screen.Config.route
                 }
         )
-        var selectedItem by remember { mutableStateOf(if (globalStore.ip.isNotBlank()) 0 else 10) }
+        val selectedItem = SidebarPage.entries.first { it.screen.route == navController.currentScreen.value }
 
         CompositionLocalProvider(
             LocalDesktopShortcuts provides shortcuts,
@@ -145,78 +134,31 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
             LocalApiCapabilities provides globalStore.cloudInfo?.capabilities.orEmpty(),
             ScaffoldState provides scaffoldState,
         ) {
-            val destinations = listOf(
-                StringText.module_tasks,
-                stringResource(Res.string.module_history),
-                StringText.module_status,
-                StringText.module_shop,
-                StringText.module_achievements,
-                stringResource(Res.string.module_synthesis),
-                StringText.module_feelings,
-                stringResource(Res.string.module_pomodoro),
-                stringResource(Res.string.module_templates),
-                stringResource(Res.string.desk_data),
-                StringText.module_settings
-            )
-            val disconnected = stringResource(lifeupdesktop.composeapp.generated.resources.Res.string.desk_opening)
-            fun go(index: Int) {
-                if (index != 10 && index != 7 && !globalStore.isReadyToCall) {
+            val disconnected = stringResource(Res.string.desk_opening)
+            fun go(page: SidebarPage) {
+                if (!page.availableOffline && !globalStore.isReadyToCall) {
                     coroutineScope.launch { scaffoldState.snackbarHostState.showSnackbar(disconnected) }
                     navController.navigate(Screen.Config.route)
-                    selectedItem = 10
                     return
                 }
-                selectedItem = index
-                when (index) {
-                    0 -> navController.navigate(Screen.Tasks.route)
-                    1 -> navController.navigate(Screen.History.route)
-                    2 -> navController.navigate(Screen.Status.route)
-                    3 -> navController.navigate(Screen.Shop.route)
-                    4 -> navController.navigate(Screen.Achievements.route)
-                    5 -> navController.navigate(Screen.Synthesis.route)
-                    6 -> navController.navigate(Screen.Feelings.route)
-                    7 -> navController.navigate(Screen.Pomodoro.route)
-                    8 -> navController.navigate(Screen.Templates.route)
-                    9 -> navController.navigate(Screen.Save.route)
-                    10 -> navController.navigate(Screen.Config.route)
-                }
+                navController.navigate(page.screen.route)
+            }
+            // Window preview also receives shortcuts before a page has a focused child.
+            val navigate by rememberUpdatedState(::go)
+            DisposableEffect(shortcuts) {
+                shortcuts.navigate = { navigate(it) }
+                onDispose { shortcuts.navigate = null }
             }
             LaunchedEffect(globalStore.connecting, globalStore.isReadyToCall, selectedItem) {
-                if (selectedItem != 7 && !globalStore.isReadyToCall && !globalStore.connecting) go(10)
-                if (globalStore.isReadyToCall && selectedItem !in setOf(2, 3, 7, 10)) globalStore.refreshWalletOnNavigation()
+                if (!selectedItem.availableOffline && !globalStore.isReadyToCall && !globalStore.connecting) go(SidebarPage.Settings)
+                if (globalStore.isReadyToCall && !selectedItem.availableOffline && !selectedItem.loadsWallet) {
+                    globalStore.refreshWalletOnNavigation()
+                }
             }
             Scaffold(
                 scaffoldState = scaffoldState,
                 backgroundColor = MaterialTheme.colors.background,
-                modifier = Modifier.onPreviewKeyEvent { event ->
-                    if (event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    if (shortcuts.handle(event)) return@onPreviewKeyEvent true
-                    val key = event.key
-                    val digit = when (key) {
-                        androidx.compose.ui.input.key.Key.One -> 0
-                        androidx.compose.ui.input.key.Key.Two -> 1
-                        androidx.compose.ui.input.key.Key.Three -> 2
-                        androidx.compose.ui.input.key.Key.Four -> 3
-                        androidx.compose.ui.input.key.Key.Five -> 4
-                        androidx.compose.ui.input.key.Key.Six -> 5
-                        androidx.compose.ui.input.key.Key.Seven -> 6
-                        androidx.compose.ui.input.key.Key.Eight -> 7
-                        androidx.compose.ui.input.key.Key.Nine -> 8
-                        androidx.compose.ui.input.key.Key.Zero -> 9
-                        else -> null
-                    }
-                    when {
-                        (event.isCtrlPressed || event.isMetaPressed) && digit != null -> {
-                            go(digit)
-                            true
-                        }
-                        (event.isCtrlPressed || event.isMetaPressed) && (key == androidx.compose.ui.input.key.Key.Comma) -> {
-                            go(10)
-                            true
-                        }
-                        else -> false
-                    }
-                }
+                modifier = Modifier.onPreviewKeyEvent(shortcuts::handle),
             ) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     var collapsed by remember { mutableStateOf(false) }
@@ -225,7 +167,7 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
                     val showGrowth = !compact && !collapsed && globalStore.isReadyToCall
                     ObserveCloudEvents(showGrowth)
                     LaunchedEffect(showGrowth, selectedItem) {
-                        if (showGrowth && selectedItem != 2) globalStore.skillDirectory.request()
+                        if (showGrowth && selectedItem != SidebarPage.Status) globalStore.skillDirectory.request()
                     }
                     Row(Modifier.fillMaxSize()) {
                         AppSidebar(
@@ -236,7 +178,6 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
                             collapsed = compact || collapsed,
                             onCollapse = if (compact) null else ({ collapsed = !collapsed }),
                             title = StringText.appName,
-                            items = destinations,
                             selectedItem = selectedItem,
                             coinValue = globalStore.coinValue,
                             highlights = globalStore.skillDirectory.highest,
@@ -250,11 +191,11 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
                                 stringResource(if (globalStore.connectionIssue) Res.string.desk_balance_previous
                                     else Res.string.coins_count, it)
                             } ?: "—",
-                            onItemSelected = { index -> go(index) }
+                            onItemSelected = ::go
                         )
                         Box(Modifier.fillMaxSize()) {
-                            if (selectedItem == 10 || selectedItem == 7 || globalStore.isReadyToCall) {
-                                CustomNavigationHost(navController) { go(7) }
+                            if (selectedItem.availableOffline || globalStore.isReadyToCall) {
+                                CustomNavigationHost(navController) { go(SidebarPage.Pomodoro) }
                             } else {
                                 androidx.compose.material.CircularProgressIndicator(Modifier.align(Alignment.Center))
                             }
@@ -280,7 +221,13 @@ fun CustomNavigationHost(
         composable(Screen.Tasks.route) { TasksScreen() }
         composable(Screen.History.route) { HistoryScreen() }
         composable(Screen.Status.route) { StatusScreen() }
-        composable(Screen.Shop.route) { ShopScreen() }
+        // Switching between the shop and inventory keeps the same live catalog and in-flight requests.
+        val section = when (navController.currentScreen.value) {
+            Screen.Shop.route -> ShopSection.SHOP
+            Screen.Inventory.route -> ShopSection.INVENTORY
+            else -> null
+        }
+        if (section != null) ShopScreen(section = section, openShop = { navController.navigate(Screen.Shop.route) })
         composable(Screen.Achievements.route) { AchievementScreen() }
         composable(Screen.Synthesis.route) { SynthesisScreen() }
         composable(Screen.Feelings.route) { FeelingsScreen() }

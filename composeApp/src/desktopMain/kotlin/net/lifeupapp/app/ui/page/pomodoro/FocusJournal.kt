@@ -187,6 +187,7 @@ internal class DesktopFocusStore(
         private set
     var completedCountdown = false
         private set
+    private var runningPhone: String? = null
     private var wakeup: Job? = null
     private var saving: Job? = null
     private val writing = Mutex()
@@ -211,9 +212,15 @@ internal class DesktopFocusStore(
             else {
                 stored = value
                 journal = value
-                schedule(value.timer)
+                val expired = value.timer.autoFinish(System.currentTimeMillis(), restoring = true)
+                if (expired == null) schedule(value.timer) else finish(value.timer, expired.first, expired.second)
             }
         }
+    }
+
+    // Reuse the status already observed for this set. Offline timing never waits for a phone.
+    fun observePhone(running: Boolean) {
+        runningPhone = if (running && journal?.timer?.active == true) endpoint() else null
     }
 
     fun setAuto(enabled: Boolean) {
@@ -223,6 +230,7 @@ internal class DesktopFocusStore(
     private fun update(value: FocusJournal) {
         val previous = journal ?: return
         if (previous.timer != value.timer) {
+            if (!value.timer.active) runningPhone = null
             completedCountdown = previous.timer.autoFinish(System.currentTimeMillis()) != null
         }
         journal = value
@@ -259,12 +267,12 @@ internal class DesktopFocusStore(
         wakeup = scope.launch {
             while (journal?.timer == timer) {
                 val now = System.currentTimeMillis()
-                val finished = timer.autoFinish(now)
+                val finished = timer.autoFinish(now, phoneRunning = runningPhone != null && runningPhone == endpoint())
                 if (finished != null) {
                     finish(timer, finished.first, finished.second)
                     break
                 }
-                delay((timer.target - timer.elapsed(now)).coerceIn(250L, 1000L))
+                delay((timer.target - timer.elapsed(now)).coerceIn(1L, 1000L))
             }
         }
     }

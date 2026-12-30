@@ -28,8 +28,8 @@
     <string name="shopx_gain_stock">增加商品库存</string>
     <string name="shopx_hidden">在商店中隐藏</string>
     <string name="shopx_icon">商品图标（表情符号或图片网址）</string>
-    <string name="shopx_inventory">仓库</string>
-    <string name="shopx_inventory_hidden">在仓库中隐藏</string>
+    <string name="shopx_inventory">背包</string>
+    <string name="shopx_inventory_hidden">在背包中隐藏</string>
     <string name="shopx_keep">手机未返回完整的使用效果。保存时会保留原有效果，如需修改请在手机上操作。</string>
     <string name="shopx_keep_limits">保存时会保留原有限制，如需修改请在手机上操作。</string>
     <string name="shopx_left">库存 %1$d 件</string>
@@ -37,6 +37,7 @@
     <string name="shopx_limit_error">请为每项已启用的限额填写正整数。</string>
     <string name="shopx_limits">数量限制</string>
     <string name="shopx_link">要打开的链接</string>
+    <string name="shopx_all_items">全部物品</string>
     <string name="shopx_list">商品清单</string>
     <string name="shopx_lists">管理清单</string>
     <string name="shopx_load">无法读取商店数据，请刷新重试。</string>
@@ -67,7 +68,7 @@
     <string name="shopx_saved">已保存</string>
     <string name="shopx_scope">限制适用于</string>
     <string name="shopx_seconds">时长（秒）</string>
-    <string name="shopx_short">仓库中的商品数量不足。</string>
+    <string name="shopx_short">背包里的物品数量不足。</string>
     <string name="shopx_signed">负数表示扣除。留空最大值时使用固定值。</string>
     <string name="shopx_skills">影响的属性</string>
     <string name="shopx_sold">已售罄</string>

@@ -1,0 +1,22 @@
+<resources>
+    <string name="cycle_rounds_label">Timed intervals</string>
+    <string name="cycle_free_label">No time limit</string>
+    <string name="cycle_title">Focus timer</string>
+    <string name="cycle_up_rule">Start at zero and save the session when you finish.</string>
+    <string name="cycle_work_started">Focus has started.</string>
+    <string name="cycle_short_started">Time for a short break.</string>
+    <string name="cycle_long_started">Time for a long break.</string>
+    <string name="cycle_back">Back to timer</string>
+    <string name="cycle_customize">Customize</string>
+    <string name="cycle_round">Round %1$d of %2$d</string>
+    <string name="cycle_interval">Rounds before a long break</string>
+    <string name="cycle_inputs">Enter minutes or minutes:seconds. Use a positive whole number of rounds.</string>
+    <string name="cycle_minutes">%1$d min</string>
+    <string name="cycle_rule">Focus resumes after each %1$s break. The timer stops after the %2$s long break.</string>
+    <string name="cycle_single_rule">The timer stops after a %1$s long break.</string>
+    <string name="cycle_save">Save and stop</string>
+    <string name="cycle_stop">Stop timer</string>
+    <string name="cycle_skip">Skip break</string>
+    <string name="cycle_task">Linked task (optional)</string>
+    <string name="cycle_discard">Discard this focus session and stop the timer? Earlier sessions will stay in your history.</string>
+</resources>

@@ -2,7 +2,7 @@
     <string name="recx_overview">统计概览</string>
     <string name="recx_coins">金币记录</string>
     <string name="recx_experience">经验记录</string>
-    <string name="recx_inventory">仓库记录</string>
+    <string name="recx_inventory">背包记录</string>
     <string name="recx_steps">步数记录</string>
     <string name="recx_levels">等级规则</string>
     <string name="recx_current">手机当前使用的等级规则</string>

@@ -28,6 +28,7 @@ fun AppList(
     contentPadding: PaddingValues = PaddingValues(start = pageGutter, end = pageGutter, bottom = 28.dp, top = 4.dp),
     onNearEnd: (() -> Unit)? = null,
     listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
+    spacing: Dp = AppDimens.space12,
     content: LazyListScope.() -> Unit,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -40,7 +41,7 @@ fun AppList(
         LazyColumn(
             state = listState,
             contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(AppDimens.space12),
+            verticalArrangement = Arrangement.spacedBy(spacing),
             modifier = Modifier.fillMaxSize(),
             content = content
         )

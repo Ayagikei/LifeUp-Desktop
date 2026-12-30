@@ -9,29 +9,57 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.ui.theme.LocalAppPalette
-import net.lifeupapp.app.ui.view.AsyncImage
+import net.lifeupapp.app.ui.view.rememberLoadedImage
 import net.lifeupapp.app.ui.view.loadImageBitmap
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
-internal fun MerchandiseArt(name: String, icon: String, size: Dp, modifier: Modifier = Modifier) {
+internal fun MerchandiseArt(
+    name: String, icon: String, size: Dp, modifier: Modifier = Modifier, normalize: Boolean = false,
+) {
     Box(modifier.clip(MaterialTheme.shapes.small).background(LocalAppPalette.current.field),
         contentAlignment = Alignment.Center) {
-        key(icon) {
-            AsyncImage(
-                condition = icon.isNotBlank(),
-                load = { loadImageBitmap(icon) },
-                painterFor = { remember(it) { BitmapPainter(it) } },
-                contentDescription = name,
-                modifier = Modifier.size(size),
-                onError = {
-                    Image(painterResource(Res.drawable.ic_default_shop_item), name, Modifier.size(size * .86f))
-                }
-            )
+        key(icon, normalize) {
+            val art = if (icon.isBlank()) null else rememberLoadedImage {
+                val bitmap = loadImageBitmap(icon)
+                bitmap to if (normalize) artworkScale(bitmap) else 1f
+            }
+            if (art == null) {
+                Image(painterResource(Res.drawable.ic_default_shop_item), name, Modifier.size(size * .86f))
+            } else {
+                Image(art.first, name, Modifier.size(size * art.second))
+            }
         }
     }
+}
+
+// App icons include different amounts of transparent padding. Measure a small alpha mask off
+// the UI thread and reserve a little breathing room for edge-to-edge art. Never crop or enlarge.
+internal fun artworkScale(bitmap: ImageBitmap): Float {
+    val side = 32
+    val mask = ImageBitmap(side, side)
+    Canvas(mask).drawImageRect(bitmap, dstSize = IntSize(side, side), paint = Paint())
+    val pixels = IntArray(side * side)
+    mask.readPixels(pixels)
+    var left = side
+    var right = -1
+    var top = side
+    var bottom = -1
+    for (i in pixels.indices) {
+        if ((pixels[i] ushr 24) < 64) continue
+        left = minOf(left, i % side)
+        right = maxOf(right, i % side)
+        top = minOf(top, i / side)
+        bottom = maxOf(bottom, i / side)
+    }
+    val extent = maxOf(right - left, bottom - top) + 1
+    val target = side - 4
+    return if (extent > target) target.toFloat() / extent else 1f
 }

@@ -17,14 +17,18 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.ui.shell.SidebarPage
 import net.lifeupapp.app.ui.theme.*
 import org.jetbrains.compose.resources.stringResource
 
 internal class DesktopShortcuts {
     var search: FocusRequester? = null
+    var navigate: ((SidebarPage) -> Unit)? = null
     var add: (() -> Unit)? = null
 
     fun handle(e: KeyEvent): Boolean {
@@ -32,7 +36,11 @@ internal class DesktopShortcuts {
         when (e.key) {
             Key.F -> (search ?: return false).requestFocus()
             Key.N -> (add ?: return false).invoke()
-            else -> return false
+            else -> {
+                if (e.isAltPressed || e.isShiftPressed) return false
+                val page = SidebarPage.entries.firstOrNull { it.key == e.key } ?: return false
+                (navigate ?: return false).invoke(page)
+            }
         }
         return true
     }
@@ -85,6 +93,58 @@ fun DesktopSearch(
             }
         }),
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun QuantityField(
+    label: String,
+    value: String,
+    maximum: Int,
+    enabled: Boolean,
+    invalid: Boolean,
+    onChange: (String) -> Unit,
+) {
+    val amount = value.toIntOrNull()
+    val less = amount?.takeIf { it > 1 }?.minus(1)
+    val more = (amount ?: 0).takeIf { it in 0 until maximum }?.plus(1)
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val digits = value.length.coerceIn(5, 10)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(AppDimens.space12),
+        verticalArrangement = Arrangement.spacedBy(AppDimens.space4),
+    ) {
+        Text(label, Modifier.align(Alignment.CenterVertically),
+            style = MaterialTheme.typography.body2, color = LocalAppPalette.current.muted)
+        DeskField(
+            value, onChange,
+            Modifier.width(110.dp + 9.dp * digits * scale)
+                .semantics { contentDescription = label }
+                .onPreviewKeyEvent { event ->
+                    if (!enabled || event.type != KeyEventType.KeyDown || event.isCtrlPressed ||
+                        event.isMetaPressed || event.isAltPressed || event.isShiftPressed) return@onPreviewKeyEvent false
+                    val next = when (event.key) {
+                        Key.DirectionUp -> more
+                        Key.DirectionDown -> less
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    if (next != null) onChange(next.toString())
+                    true
+                },
+            enabled = enabled, isError = invalid, singleLine = true,
+            textStyle = MaterialTheme.typography.body2.copy(textAlign = TextAlign.Center),
+            leadingIcon = {
+                DeskIconButton({ less?.let { onChange(it.toString()) } }, Modifier.size(30.dp), enabled && less != null) {
+                    Glyph(Mark.Minus, stringResource(Res.string.desk_quantity_minus, label))
+                }
+            },
+            trailingIcon = {
+                DeskIconButton({ more?.let { onChange(it.toString()) } }, Modifier.padding(end = 8.dp).size(30.dp), enabled && more != null) {
+                    Glyph(Mark.Plus, stringResource(Res.string.desk_quantity_plus, label))
+                }
+            }
+        )
+    }
 }
 
 @Composable

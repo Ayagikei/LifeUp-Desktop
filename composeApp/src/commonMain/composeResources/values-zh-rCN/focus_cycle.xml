@@ -1,0 +1,22 @@
+<resources>
+    <string name="cycle_rounds_label">专注与休息交替</string>
+    <string name="cycle_free_label">不限时长</string>
+    <string name="cycle_title">专注计时</string>
+    <string name="cycle_up_rule">从零开始计时，随时结束并保存。</string>
+    <string name="cycle_work_started">已开始下一轮专注。</string>
+    <string name="cycle_short_started">短休息开始了。</string>
+    <string name="cycle_long_started">长休息开始了。</string>
+    <string name="cycle_back">返回计时</string>
+    <string name="cycle_customize">自定义</string>
+    <string name="cycle_round">第 %1$d 轮，共 %2$d 轮</string>
+    <string name="cycle_interval">长休息间隔（专注次数）</string>
+    <string name="cycle_inputs">时长可填分钟数或分:秒，专注次数请填正整数。</string>
+    <string name="cycle_minutes">%1$d 分钟</string>
+    <string name="cycle_rule">短休 %1$s后自动继续，长休 %2$s后结束。</string>
+    <string name="cycle_single_rule">最后长休 %1$s，随后结束计时。</string>
+    <string name="cycle_save">保存并结束</string>
+    <string name="cycle_stop">结束计时</string>
+    <string name="cycle_skip">跳过休息</string>
+    <string name="cycle_task">关联任务（可选）</string>
+    <string name="cycle_discard">要放弃本轮专注并结束计时吗？本轮不会保存，之前的专注记录会保留。</string>
+</resources>

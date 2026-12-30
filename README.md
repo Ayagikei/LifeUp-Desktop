@@ -37,7 +37,8 @@ Use a trusted local network. Traffic between Desktop and Cloud uses HTTP. Pairin
 - Plan tasks, edit subtasks and rewards, track counts, review history and reuse templates. Each attribute shown beside an XP amount receives the full amount.
 - Find tasks by tag, attribute or reward item. Share a list as Markdown checkboxes or a PNG card, and open links in supported desktop apps.
 - See your balance and highest-level attributes in the sidebar. Open Status to review your wallet and level progress. Set achievement conditions and claim earned rewards.
-- Shop, use inventory items and craft recipes. Configure effects by choosing items and skills by name.
+- Buy items in **Shop** (`Ctrl+4`) and use them in **Inventory** (`Ctrl+B`). On macOS, use Command instead of Ctrl. Each page keeps its own filters and scroll position as you switch between them.
+- Craft recipes and configure item effects by choosing items and skills by name.
 - Write journal entries, attach pictures and export entries or favorites as Markdown. Type a tag and press Enter to add it. Select a tag to rename it. Tags are stored as readable hashtags in notes or journal text.
 - Run a countdown or stopwatch on the computer, even offline. Sync completed focus records later, or control the phone timer when you want the phone to handle rewards.
 - Review and export statistics, balances, experience, inventory changes, step counts and level rules. Save backups on the computer and send a backup to the phone for restoration.

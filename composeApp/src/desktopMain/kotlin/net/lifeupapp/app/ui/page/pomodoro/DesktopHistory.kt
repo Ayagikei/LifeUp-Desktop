@@ -18,32 +18,38 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun DesktopHistory(
-    store: DesktopFocusStore, tasks: List<PickerOption>, connected: Boolean, phoneRunning: Boolean, showPhone: () -> Unit
+internal fun DesktopFocus(
+    store: DesktopFocusStore, tasks: List<PickerOption>, connected: Boolean, phoneRunning: Boolean,
+    history: Boolean, showPhone: () -> Unit,
 ) {
     val data = store.journal
     val palette = LocalAppPalette.current
-    AppList {
-        if (data == null) {
-            item {
-                if (!store.readFailed) LinearProgressIndicator(Modifier.fillMaxWidth())
-                else {
-                    Text(stringResource(Res.string.desk_focus_missing), color = palette.error)
-                    DeskOutline(store::restore) { Text(stringResource(Res.string.tmx_retry)) }
-                }
-            }
-            return@AppList
+    if (data == null) {
+        if (!store.readFailed) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else Column(Modifier.padding(horizontal = pageGutter)) {
+            Text(stringResource(Res.string.desk_focus_missing), color = palette.error)
+            DeskOutline(store::restore) { Text(stringResource(Res.string.tmx_retry)) }
         }
-        if (store.writeFailed) item {
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        if (store.writeFailed) Column(Modifier.padding(horizontal = pageGutter)) {
             Text(stringResource(Res.string.desk_focus_write), color = palette.error)
             DeskOutline(store::retrySave) { Text(stringResource(Res.string.tmx_retry)) }
         }
-        item {
-            val timer = data.timer
-            DesktopTimerPanel(timer, tasks, connected && phoneRunning, showPhone, { store.change(timer, it) }) { next, record ->
-                store.finish(timer, next, record)
-            }
-        }
+        if (history) DesktopHistory(store, data, tasks, connected)
+        else DesktopTimerPanel(data.timer, tasks, connected && phoneRunning, showPhone,
+            onChange = { store.change(data.timer, it) },
+            onFinish = { next, record -> store.finish(data.timer, next, record) })
+    }
+}
+
+@Composable
+private fun DesktopHistory(
+    store: DesktopFocusStore, data: FocusJournal, tasks: List<PickerOption>, connected: Boolean,
+) {
+    val palette = LocalAppPalette.current
+    AppList {
         if (connected) item {
             AppCard {
                 DeskCheckbox(stringResource(Res.string.desk_focus_automatic), store.autoTarget != null, Modifier.fillMaxWidth(), change = store::setAuto)

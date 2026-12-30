@@ -44,11 +44,15 @@ internal fun DeskCheckbox(
     }
 }
 
-private enum class ActionStyle { Primary, Secondary, Text, Icon }
+private enum class ActionStyle { Primary, Secondary, Tonal, Text, Icon }
 
 @Composable
 fun DeskButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
     ActionButton(ActionStyle.Primary, onClick, modifier, enabled, content)
+
+@Composable
+internal fun DeskTonal(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
+    ActionButton(ActionStyle.Tonal, onClick, modifier, enabled, content)
 
 @Composable
 fun DeskOutline(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
@@ -83,6 +87,7 @@ private fun ActionButton(
             val shade = if (palette.onAccent.luminance() > .5f) Color.Black else Color.White
             if (hover || pressed) lerp(palette.buttonFill, shade, if (pressed) .19f else .10f) else palette.buttonFill
         }
+        style == ActionStyle.Tonal -> if (hover || pressed || focus) palette.accentSoft else lerp(palette.page, palette.accentSoft, .58f)
         pressed -> palette.accentSoft
         hover || focus -> palette.hover
         secondary -> palette.page
@@ -92,6 +97,7 @@ private fun ActionButton(
         !enabled -> palette.muted.copy(alpha = 0.65f)
         primary -> palette.onAccent
         hover || focus || style == ActionStyle.Text -> palette.accentInk
+        style == ActionStyle.Tonal -> lerp(palette.accentInk, palette.ink, .32f)
         icon -> palette.muted
         else -> palette.ink
     }
@@ -127,11 +133,13 @@ private fun ActionButton(
 
 @Composable
 fun SegmentedChoice(
-    labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier
+    labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
+    inHeader: Boolean = false,
 ) {
     val palette = LocalAppPalette.current
     FlowRow(
-        modifier = modifier.clip(RoundedCornerShape(10.dp)).background(palette.field).padding(3.dp).selectableGroup(),
+        modifier = modifier.then(if (inHeader) Modifier else Modifier.clip(RoundedCornerShape(10.dp))
+            .background(palette.field).padding(3.dp)).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         labels.forEachIndexed { index, label ->
@@ -142,12 +150,13 @@ fun SegmentedChoice(
             val shape = RoundedCornerShape(7.dp)
             Box(
                 Modifier.clip(shape).background(when {
+                    active && inHeader -> palette.accentSoft
                     active -> palette.page
                     hovered -> palette.hover
                     else -> Color.Transparent
                 }).then(when {
                     focused -> Modifier.border(2.dp, palette.accentInk, shape)
-                    active -> Modifier.border(1.dp, palette.border, shape)
+                    active && !inHeader -> Modifier.border(1.dp, palette.border, shape)
                     else -> Modifier
                 }).pointerHoverIcon(PointerIcon.Hand)
                     .selectable(active, source, null, role = Role.Tab) { onSelect(index) }

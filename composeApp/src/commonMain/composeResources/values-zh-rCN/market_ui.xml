@@ -4,7 +4,7 @@
     <string name="marketui_buy_restricted">商品暂时无法购买，请检查购买开关和购买条件。</string>
     <string name="marketui_use_exp">属性经验不足，无法扣除本次使用所需的经验。</string>
     <string name="marketui_use_coins">金币不足，无法使用这件物品。</string>
-    <string name="marketui_use_stock">这次使用还需要消耗其他物品，仓库里的数量不足。</string>
+    <string name="marketui_use_stock">这次使用还需要消耗其他物品，背包里的数量不足。</string>
     <string name="marketui_use_level">属性等级不符合这件物品的使用条件。</string>
     <string name="marketui_use_time">当前不在可用时段内，请查看物品的使用时间。</string>
     <string name="marketui_use_owned">关联物品的持有数量不在要求的范围内。</string>

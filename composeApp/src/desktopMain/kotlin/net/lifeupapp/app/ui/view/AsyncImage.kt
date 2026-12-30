@@ -36,6 +36,22 @@ fun <T> AsyncImage(
         onError()
         return
     }
+    val image = rememberLoadedImage(load)
+    if (image != null) {
+        Image(
+            painter = painterFor(image),
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier,
+            colorFilter = colorFilter
+        )
+    } else {
+        onError()
+    }
+}
+
+@Composable
+internal fun <T> rememberLoadedImage(load: suspend () -> T): T? {
     val image: T? by produceState<T?>(null) {
         value = withContext(Dispatchers.IO) {
             try {
@@ -49,18 +65,7 @@ fun <T> AsyncImage(
             }
         }
     }
-
-    if (image != null) {
-        Image(
-            painter = painterFor(image!!),
-            contentDescription = contentDescription,
-            contentScale = contentScale,
-            modifier = modifier,
-            colorFilter = colorFilter
-        )
-    } else {
-        onError()
-    }
+    return image
 }
 
 /* Loading from file with java.io API */

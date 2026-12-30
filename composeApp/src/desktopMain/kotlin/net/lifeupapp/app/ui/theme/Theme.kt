@@ -1,12 +1,15 @@
 package net.lifeupapp.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.DefaultContextMenuRepresentation
+import androidx.compose.foundation.LocalContextMenuRepresentation
 import androidx.compose.foundation.LocalScrollbarStyle
 import androidx.compose.foundation.defaultScrollbarStyle
 import androidx.compose.material.Colors
 import androidx.compose.material.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -37,6 +40,9 @@ private fun desktopTypography(): androidx.compose.material.Typography {
         caption = type(13, 18), button = type(14, 20, FontWeight.Medium)
     )
 }
+
+val androidx.compose.material.Typography.wordmark: TextStyle
+    get() = h5.copy(fontSize = 22.sp, lineHeight = 30.sp)
 
 @OptIn(ExperimentalUnitApi::class)
 @get:Composable
@@ -91,7 +97,18 @@ fun AppTheme(
         thickness = 5.dp, shape = RoundedCornerShape(3.dp),
         unhoverColor = palette.muted.copy(.29f), hoverColor = palette.muted.copy(.65f)
     )
-    CompositionLocalProvider(LocalAppPalette provides palette, LocalScrollbarStyle provides scrollbar) {
+    val contextMenu = remember(palette) {
+        DefaultContextMenuRepresentation(
+            backgroundColor = if (palette.isLight) palette.page else palette.field,
+            textColor = palette.ink,
+            itemHoverColor = palette.accentSoft,
+        )
+    }
+    CompositionLocalProvider(
+        LocalAppPalette provides palette,
+        LocalScrollbarStyle provides scrollbar,
+        LocalContextMenuRepresentation provides contextMenu,
+    ) {
         MaterialTheme(
             colors = palette.toColors(),
             content = {

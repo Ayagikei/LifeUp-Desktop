@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -48,11 +49,12 @@ fun PomodoroScreen(modifier: Modifier = Modifier) {
     var phone by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
     val remote = connected && phone
+    var history by remember(remote) { mutableStateOf(false) }
     var showRecord by remember(store) { mutableStateOf(false) }
     var selected by remember(store) { mutableStateOf<PomodoroRecord?>(null) }
     val recordsList = androidx.compose.foundation.lazy.rememberLazyListState()
     OnCloudChange(CloudChange.Timer, CloudChange.Tasks,
-        busy = manual || showRecord || store.sending || store.loading || remote && recordsList.canScrollBackward) { changes ->
+        busy = manual || showRecord || store.sending || store.loading || remote && history && recordsList.canScrollBackward) { changes ->
         val all = CloudChange.Recheck in changes
         store.refreshFromEvent(all || CloudChange.Timer in changes, all || CloudChange.Records in changes,
             all || CloudChange.Tasks in changes)
@@ -65,37 +67,31 @@ fun PomodoroScreen(modifier: Modifier = Modifier) {
     PageScaffold(
         modifier = modifier,
         title = {
-            val mode = if (remote) store.selectedMode else local.journal?.timer?.mode
-            Text(stringResource(if (mode == TimerMode.UP) Res.string.pomodoro_count_up else Res.string.module_pomodoro))
+            Text(stringResource(if (history) Res.string.tmx_history else Res.string.cycle_title))
         },
+        views = if (connected) ({
+            SegmentedChoice(listOf(stringResource(Res.string.desk_focus_here), stringResource(Res.string.desk_focus_phone)),
+                if (remote) 1 else 0, { if (!store.sending) phone = it == 1 }, inHeader = true)
+        }) else null,
         actions = {
-            DeskOutline({ if (remote) edit(null) else manual = true }, enabled = if (remote) !store.sending else local.journal != null) { Text(stringResource(Res.string.tmx_manual)) }
-            if (connected) DeskIconButton(store::refresh, enabled = !store.sending) {
-                Icon(Icons.Default.Refresh, stringResource(Res.string.tmx_refresh))
-            }
+            if (connected) HeaderRefresh(stringResource(Res.string.tmx_refresh), store::refresh, enabled = !store.sending)
+            if (history) DeskOutline({ history = false }) {
+                Glyph(Mark.Focus)
+                Text(stringResource(Res.string.cycle_back))
+            } else HeaderIcon(Mark.History, stringResource(Res.string.tmx_history)) { history = true }
+            if (history) HeaderAdd(stringResource(Res.string.tmx_manual), { if (remote) edit(null) else manual = true },
+                enabled = if (remote) !store.sending else local.journal != null)
         },
     ) {
         Column {
-            Row(Modifier.fillMaxWidth().padding(horizontal = pageGutter).padding(bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (connected) {
-                    SegmentedChoice(listOf(stringResource(Res.string.desk_focus_here), stringResource(Res.string.desk_focus_phone)),
-                        if (remote) 1 else 0, { if (!store.sending) phone = it == 1 })
-                } else {
-                    Glyph(Mark.Focus, tint = LocalAppPalette.current.accentInk)
-                    Text(stringResource(Res.string.desk_focus_offline), style = MaterialTheme.typography.body2)
-                }
-            }
             if (!remote) {
-                DesktopHistory(local, if (connected) store.tasks else emptyList(), connected, store.timer?.running != null) {
+                DesktopFocus(local, if (connected) store.tasks else emptyList(), connected, store.timer?.running != null, history) {
                     phone = true
                 }
                 return@Column
             }
             TimerFeedback(store)
-            AppList(listState = recordsList, onNearEnd = {
-                if (store.pageError == null) store.loadRecords(append = true)
-            }) {
+            if (!history) AppList {
                 item {
                     AppCard {
                         val timer = store.timer
@@ -108,7 +104,9 @@ fun PomodoroScreen(modifier: Modifier = Modifier) {
                     }
                 }
                 item { TomatoPanel(store) }
-                item { Text(stringResource(Res.string.tmx_history), style = MaterialTheme.typography.h6) }
+            } else AppList(listState = recordsList, onNearEnd = {
+                if (store.pageError == null) store.loadRecords(append = true)
+            }) {
                 items(store.page.records) { record ->
                     RecordCard(record, store) { edit(record) }
                 }
@@ -172,7 +170,7 @@ internal fun TimerFeedback(store: PomodoroStore) {
 }
 
 @Composable
-private fun Stage.label() = stringResource(when (this) {
+internal fun Stage.label() = stringResource(when (this) {
     Stage.WORK -> Res.string.tmx_work
     Stage.SHORT -> Res.string.tmx_short
     Stage.LONG -> Res.string.tmx_long
@@ -189,10 +187,7 @@ private fun RunState.label() = stringResource(when (this) {
 private fun TimerPanel(timer: PhoneTimer, store: PomodoroStore) {
     val mode = store.selectedMode
     val active = timer.running
-    SegmentedChoice(
-        listOf(stringResource(Res.string.module_pomodoro), stringResource(Res.string.pomodoro_count_up)),
-        mode.ordinal, { store.selectMode(TimerMode.entries[it]) }
-    )
+    TimerModes(mode, enabled = !store.sending, select = store::selectMode)
     Spacer(Modifier.height(AppDimens.space16))
     val display: @Composable () -> Unit = {
         if (mode == TimerMode.DOWN) CountdownDial(timer) else ElapsedDisplay(timer)
@@ -214,7 +209,9 @@ private fun TimerPanel(timer: PhoneTimer, store: PomodoroStore) {
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 622.dp) {
+        // Keep pause and skip beside the dial in short desktop windows.
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        if (maxWidth >= 488.dp * scale) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space24)) {
                 Box(Modifier.fillMaxWidth(0.4f), contentAlignment = Alignment.Center) { display() }
                 controls()
@@ -247,28 +244,41 @@ private fun CountdownDial(timer: PhoneTimer) {
         (timer.remaining.toFloat() / timer.total).coerceIn(0f, 1f)
     } else null
     val accent = LocalAppPalette.current.accentInk
-    val track = MaterialTheme.colors.accentSoft
     val duration = durationText(timer.remaining)
-    Box(Modifier.size(232.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.matchParentSize().padding(6.dp).semantics {
-            if (remaining != null) progressBarRangeInfo = ProgressBarRangeInfo(remaining, 0f..1f)
-        }) {
-            val stroke = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
-            drawCircle(track, style = stroke)
-            if (remaining != null && remaining > 0f) drawArc(accent, -90f, remaining * 360f, false, style = stroke)
-            repeat(60) { tick ->
-                val major = tick % 5 == 0
-                rotate(tick * 6f) {
-                    drawLine(if (major) accent else track, Offset(center.x, 12.dp.toPx()),
-                        Offset(center.x, (if (major) 19.dp else 15.dp).toPx()), 1.5.dp.toPx())
-                }
-            }
-        }
+    BoxWithConstraints(Modifier.widthIn(max = 232.dp).fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+        val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val textSize = ((maxWidth.value - 4f) / duration.length.coerceAtLeast(5) / fontScale).sp
+        TimerRing(remaining)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(timer.stage.label(), style = MaterialTheme.typography.subtitle2, color = accent)
-            Text(duration, fontSize = (228 / duration.length.coerceAtLeast(5)).sp, fontWeight = FontWeight.SemiBold,
+            Text(duration, fontSize = textSize, lineHeight = textSize, fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.h4, maxLines = 1)
             Text(timer.down.label(), style = MaterialTheme.typography.body2, color = MaterialTheme.colors.unimportantText)
+        }
+    }
+}
+
+@Composable
+internal fun BoxScope.TimerRing(remaining: Float?, elapsed: Long? = null) {
+    val accent = LocalAppPalette.current.accentInk
+    val track = MaterialTheme.colors.accentSoft
+    Canvas(Modifier.matchParentSize().padding(6.dp).semantics {
+        if (remaining != null) progressBarRangeInfo = ProgressBarRangeInfo(remaining, 0f..1f)
+    }) {
+        val stroke = Stroke(width = if (elapsed == null) 8.dp.toPx() else 3.dp.toPx(), cap = StrokeCap.Round)
+        drawCircle(track, style = stroke)
+        if (remaining != null && remaining > 0f) drawArc(accent, -90f, remaining * 360f, false, style = stroke)
+        // A stopwatch has no completion target. Only its seconds hand travels around the dial.
+        if (elapsed != null) rotate(elapsed % 60_000L * .006f) {
+            drawCircle(accent, radius = 5.dp.toPx(), center = Offset(center.x, 0f))
+        }
+        repeat(60) { tick ->
+            val major = tick % 5 == 0
+            rotate(tick * 6f) {
+                val inset = size.minDimension * .046f
+                drawLine(if (major) accent else track, Offset(center.x, inset),
+                    Offset(center.x, inset * if (major) 1.6f else 1.25f), 1.5.dp.toPx())
+            }
         }
     }
 }
@@ -329,7 +339,7 @@ private fun TimerControls(mode: TimerMode, timer: PhoneTimer, store: PomodoroSto
             Text(stringResource(Res.string.timerui_up_hint), style = MaterialTheme.typography.body2,
                 color = MaterialTheme.colors.unimportantText)
         }
-        TimerActionRow {
+        TimerActionRow(minWidth = 128.dp) {
             if (state == RunState.RUNNING) {
                 DeskButton({ store.command(timer, mode, timerArgs("pause", mode)) }, Modifier.weight(1f), enabled = available) {
                     Text(stringResource(Res.string.pomodoro_pause))

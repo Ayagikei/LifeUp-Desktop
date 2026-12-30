@@ -2,7 +2,8 @@ package net.lifeupapp.app.ui.page.feelings
 
 import net.lifeupapp.app.ui.view.ClickableTextWithUrl
 
-import net.lifeupapp.app.ui.component.DeskButton
+import net.lifeupapp.app.ui.component.HeaderAdd
+import net.lifeupapp.app.ui.component.HeaderRefresh
 import net.lifeupapp.app.ui.component.DeskOutline
 import net.lifeupapp.app.ui.component.DeskTextButton
 import net.lifeupapp.app.ui.component.DeskIconButton
@@ -11,12 +12,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.lerp
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -24,20 +26,16 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.Icon
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import net.lifeupapp.app.ui.component.DesktopSearch
+import net.lifeupapp.app.ui.component.PageSearch
 import net.lifeupapp.app.ui.component.SegmentedChoice
-import net.lifeupapp.app.ui.component.pageGutter
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.ApiServiceImpl
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -57,13 +55,13 @@ import lifeupdesktop.composeapp.generated.resources.empty_feelings
 import lifeupdesktop.composeapp.generated.resources.ic_pic_loading_cir
 import net.lifeupapp.app.datasource.data.Feelings
 import net.lifeupapp.app.ui.component.AppCard
+import net.lifeupapp.app.ui.component.CardGroup
 import net.lifeupapp.app.ui.component.AppList
 import net.lifeupapp.app.ui.component.PageScaffold
 import net.lifeupapp.app.ui.page.list.rememberScrollbarAdapter
 import net.lifeupapp.app.ui.text.StringText
 import net.lifeupapp.app.ui.theme.AppDimens
 import net.lifeupapp.app.ui.theme.LocalAppPalette
-import net.lifeupapp.app.ui.theme.important
 import net.lifeupapp.app.ui.theme.unimportantText
 import net.lifeupapp.app.ui.view.AsyncImage
 import net.lifeupapp.app.ui.view.PageState
@@ -95,39 +93,34 @@ internal fun FeelingsContent(
             (it.content.contains(query.trim(), true) || it.title.contains(query.trim(), true)) }
     }
     val zone = ZoneId.systemDefault()
-    val dateFormat = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL) }
-    val timeFormat = remember { DateTimeFormatter.ofPattern("HH:mm:ss") }
+    val timeFormat = remember { DateTimeFormatter.ofPattern("HH:mm") }
     PageScaffold(
         modifier = modifier,
         title = { Text(StringText.module_feelings) },
+        views = {
+            SegmentedChoice(listOf(stringResource(Res.string.desk_all), stringResource(Res.string.desk_fav)),
+                if (favorites) 1 else 0, { favorites = it == 1 }, inHeader = true)
+        },
         actions = {
-            DeskButton(onAddClicked) { Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Text(stringResource(Res.string.feelings_input_dialog_title)) }
             DeskTextButton(onExportClicked) { Icon(vectorResource(Res.drawable.download_24px), null, Modifier.size(18.dp)); Text(stringResource(Res.string.desk_export)) }
-            DeskIconButton(onRefreshClick) { Icon(Icons.Default.Refresh, stringResource(Res.string.desk_refresh)) }
+            HeaderRefresh(stringResource(Res.string.desk_refresh), onRefreshClick)
+            HeaderAdd(stringResource(Res.string.feelings_input_dialog_title), onAddClicked)
         },
         pageState = pageState,
         emptyText = stringResource(Res.string.empty_feelings)
     ) {
         Column {
-            Row(Modifier.fillMaxWidth().padding(horizontal = pageGutter, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                DesktopSearch(query, { query = it }, Modifier.weight(1f), stringResource(Res.string.utilityui_find))
-                SegmentedChoice(listOf(stringResource(Res.string.desk_all), stringResource(Res.string.desk_fav)),
-                    if (favorites) 1 else 0, { favorites = it == 1 })
-            }
-            AppList(onNearEnd = onLoadMore, listState = listState) {
+            PageSearch(query, { query = it }, stringResource(Res.string.utilityui_find))
+            AppList(onNearEnd = onLoadMore, listState = listState, spacing = 0.dp) {
                 if (visible.isEmpty() && !hasMore) item {
                     Text(stringResource(Res.string.desk_no_match), color = MaterialTheme.colors.unimportantText)
                 }
                 itemsIndexed(visible, key = { index, item -> item.id ?: "anonymous-$index" }) { index, item ->
                     val time = Instant.ofEpochMilli(item.time).atZone(zone)
-                    val previousDay = visible.getOrNull(index - 1)?.let { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
-                    if (previousDay != time.toLocalDate()) {
-                        Text(dateFormat.format(time), Modifier.padding(top = 8.dp, bottom = 10.dp),
-                            style = MaterialTheme.typography.subtitle1)
-                    }
+                    fun dayAt(i: Int) = visible.getOrNull(i)?.let { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
+                    val day = time.toLocalDate()
                     val edit = { onItemClicked(item.id ?: 0L) }
-                    AppCard(onClick = edit) {
+                    JournalEntry(day, dayAt(index - 1) != day, dayAt(index + 1) != day, edit) {
                         FeelingRow(
                             item, timeFormat.format(time), edit, onAttachmentClicked,
                             onFavoriteClicked = { item.id?.let(onFavoriteClicked) },
@@ -136,10 +129,53 @@ internal fun FeelingsContent(
                     }
                 }
                 if (hasMore) {
-                    item { DeskOutline(onClick = onLoadMore) { Text(stringResource(Res.string.load_more)) } }
+                    item { DeskOutline(onClick = onLoadMore, modifier = Modifier.padding(top = AppDimens.space12)) { Text(stringResource(Res.string.load_more)) } }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun JournalEntry(
+    day: LocalDate, first: Boolean, last: Boolean, edit: () -> Unit, content: @Composable ColumnScope.() -> Unit,
+) {
+    val scale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = if (last) AppDimens.space16 else 0.dp)) {
+        val inline = maxWidth >= 560.dp * scale
+        Column {
+            if (first && !inline) JournalDate(day, inline = false)
+            Row(Modifier.fillMaxWidth()) {
+                if (inline) Box(Modifier.width(112.dp * scale).padding(top = AppDimens.space12)) {
+                    if (first) JournalDate(day, inline = true)
+                }
+                AppCard(onClick = edit, group = CardGroup(first, last),
+                    contentPadding = PaddingValues(start = AppDimens.space16, end = AppDimens.space12,
+                        top = AppDimens.space8, bottom = AppDimens.space16),
+                    content = content)
+            }
+        }
+    }
+}
+
+@Composable
+private fun JournalDate(day: LocalDate, inline: Boolean) {
+    val palette = LocalAppPalette.current
+    val locale = Locale.getDefault()
+    val month = remember(locale) { DateTimeFormatter.ofPattern(if (locale.language == "zh") "yyyy年M月" else "MMM yyyy", locale) }
+    val number = day.dayOfMonth.toString().padStart(2, '0')
+    val weekday = day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+    if (inline) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+                Text(number, style = MaterialTheme.typography.h5, color = palette.ink)
+                Text(weekday, style = MaterialTheme.typography.body2, color = palette.accentInk)
+            }
+            Text(month.format(day), style = MaterialTheme.typography.caption, color = palette.muted)
+        }
+    } else {
+        Text(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).format(day),
+            Modifier.padding(bottom = AppDimens.space4), style = MaterialTheme.typography.subtitle2, color = palette.muted)
     }
 }
 
@@ -156,9 +192,9 @@ private fun FeelingRow(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(AppDimens.space12),
                 verticalAlignment = Alignment.CenterVertically) {
+                if (item.title.isNotBlank()) ClickableTextWithUrl(item.title, modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.subtitle1.copy(fontWeight = FontWeight.SemiBold, color = LocalAppPalette.current.ink))
                 Text(time, style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText)
-                if (item.title.isNotBlank()) ClickableTextWithUrl(item.title, modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.subtitle1)
             }
             DeskIconButton(onClick = onFavoriteClicked) {
                 Icon(if (item.isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
@@ -186,7 +222,8 @@ private fun FeelingRow(
         if (item.content.isNotBlank()) {
             SelectionContainer {
                 ClickableTextWithUrl(item.content, modifier = Modifier.padding(top = AppDimens.space4),
-                    style = MaterialTheme.typography.body1.copy(color = MaterialTheme.colors.important))
+                    style = MaterialTheme.typography.body1.copy(
+                        color = lerp(LocalAppPalette.current.ink, LocalAppPalette.current.muted, .38f)))
             }
         }
         if (item.attachments.isNotEmpty()) {

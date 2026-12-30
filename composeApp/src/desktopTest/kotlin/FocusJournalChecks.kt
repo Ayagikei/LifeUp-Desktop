@@ -54,6 +54,7 @@ internal suspend fun focusJournalChecks() = withContext(Dispatchers.Main) {
         until { resumed.journal?.entries?.size == 1 }
         check(resumed.flush() && file.load().entries.single().record.duration == 60_000L)
         check(!resumed.journal!!.timer.active)
+        cycleStoreChecks(scope, FocusFile(dir.resolve("cycle.json")))
         val other = FocusSync({ host = "other"; emptyList() }, { error("Changed endpoint") })
         check(!other.sync(record) { host == "phone" })
         val linked = record.copy(taskName = "Book", source = "phone")
@@ -77,6 +78,23 @@ internal suspend fun focusJournalChecks() = withContext(Dispatchers.Main) {
         val matched = first.copy(synced = true, taskUnverified = true)
         windowA.write(a.copy(entries = listOf(matched)))
         check(windowB.load().entries.toSet() == setOf(matched, second))
+        // Two windows wake at slightly different times, but both observed the same running set.
+        val shared = dir.resolve("shared-cycle.json")
+        val work = DesktopTimer().start(record.startTime)
+        FocusFile(shared).write(FocusJournal(work))
+        val windows = listOf(FocusFile(shared), FocusFile(shared))
+        val snapshots = windows.map { it.load() }
+        windows.forEachIndexed { index, window ->
+            val initial = snapshots[index].timer
+            val due = record.startTime + initial.workMillis
+            val rest = initial.autoFinish(due + index)!!.first
+            val next = rest.autoFinish(due + rest.shortMillis + 2 + index)!!.first
+            val (after, completed) = next.autoFinish(due + rest.shortMillis + initial.workMillis + 5)!!
+            val entry = FocusEntry(checkNotNull(completed), id = "timer-${completed.startTime}")
+            window.write(FocusJournal(after, listOf(entry)))
+        }
+        val combined = FocusFile(shared).load().entries
+        check(combined.size == 1) { "Duplicate round: ${combined.map { it.id }}" }
         val legacy = dir.resolve("legacy.json")
         Files.writeString(legacy, """{"entries":[{"id":"old","record":{"startTime":1,"endTime":50001,"duration":50000},"synced":true}]}""")
         check(FocusFile(legacy).load().entries.single().let { it.synced && !it.taskUnverified })
@@ -104,6 +122,38 @@ internal suspend fun focusJournalChecks() = withContext(Dispatchers.Main) {
         scope.cancel()
         dir.toFile().deleteRecursively()
     }
+}
+
+private suspend fun cycleStoreChecks(scope: CoroutineScope, file: FocusFile) {
+    suspend fun until(done: () -> Boolean) = withTimeout(6000L) { while (!done()) delay(10) }
+    val idle = DesktopTimer(workMillis = 1000, shortMillis = 1000, longMillis = 1000, longBreakEvery = 2)
+    val start = System.currentTimeMillis() - 3000
+    val overdue = idle.start(start).autoFinish(start + 1000)!!.first
+    file.write(FocusJournal(overdue))
+    val store = DesktopFocusStore(scope, { null }, file)
+    until { store.journal?.timer == idle }
+    check(store.journal!!.entries.isEmpty())
+    val first = idle.start(System.currentTimeMillis())
+    store.change(idle, first)
+    until { store.journal!!.timer.stage == Stage.SHORT }
+    val stale = first.autoFinish(first.startedAt!! + first.workMillis)!!
+    store.finish(first, stale.first, stale.second)
+    check(store.journal!!.entries.size == 1)
+    until { !store.journal!!.timer.active }
+    check(store.flush())
+    val saved = file.load()
+    check(saved.timer == idle && saved.entries.size == 2)
+    check(saved.entries.all { it.record.duration == idle.workMillis })
+    check(saved.entries.first().record.startTime == saved.entries.last().record.endTime + idle.shortMillis)
+
+    val linked = DesktopFocusStore(scope, { "phone" }, file)
+    until { linked.journal != null }
+    val short = idle.copy(stage = Stage.SHORT, round = 1).start(System.currentTimeMillis())
+    linked.change(idle, short)
+    linked.observePhone(true)
+    until { linked.journal!!.timer != short }
+    check(linked.journal!!.timer == idle && linked.flush())
+    check(file.load().entries == saved.entries)
 }
 
 private suspend fun manualRetryChecks() {

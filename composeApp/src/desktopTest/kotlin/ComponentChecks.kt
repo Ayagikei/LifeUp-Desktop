@@ -3,6 +3,17 @@ package net.lifeupapp.app
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import net.lifeupapp.app.ui.page.pomodoro.DesktopTimer
+import net.lifeupapp.app.ui.page.pomodoro.DesktopTimerPanel
+import net.lifeupapp.app.ui.page.pomodoro.TimerMode
+import net.lifeupapp.app.ui.page.pomodoro.TimerModes
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asComposeCanvas
@@ -24,6 +35,13 @@ import net.lifeupapp.app.ui.theme.AppTheme
 import net.lifeupapp.app.datasource.data.Skill
 import net.lifeupapp.app.datasource.data.ShopItem
 import net.lifeupapp.app.ui.page.item.Merchandise
+import net.lifeupapp.app.ui.page.item.ProductCard
+import net.lifeupapp.app.ui.page.item.artworkScale
+import net.lifeupapp.app.ui.shell.SidebarPage
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Color
 import net.lifeupapp.app.ui.page.item.ShopDialog
 import net.lifeupapp.app.ui.page.item.ShopSection
 import net.lifeupapp.app.ui.page.list.TaskAction
@@ -34,6 +52,8 @@ private fun SemanticsNode.descendants(): List<SemanticsNode> =
     listOf(this) + children.flatMap { it.descendants() }
 
 internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
+    checkCatalogNavigation()
+    checkIconPadding()
     var note by mutableStateOf("Read")
     var selected by mutableStateOf<Long?>(null)
     val choices = (1L..60L).map { PickerOption(it, "Reward $it") }
@@ -253,6 +273,127 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         click(reminder)
         check(none !in labels())
 
+        // Both presentation modes use the same selection, including the synthetic "All" entry.
+        val categories = listOf(CategoryOption(-1L, "All items"), CategoryOption(3L, "Books"))
+        var category by mutableStateOf(categories.first())
+        var useRail by mutableStateOf(true)
+        scene.setContent {
+            AppTheme {
+                val picker = CategoryPicker(category.name, category.id, categories) { id ->
+                    category = categories.single { it.id == id }
+                }
+                if (useRail) CategoryRail(picker, Modifier.width(180.dp))
+                else CategoryMenuTitle(picker, hasRail = false)
+            }
+        }
+        frame()
+        click("Books")
+        check(category.id == 3L)
+        useRail = false
+        frame()
+        check("Books" in labels() && "All items" !in labels())
+        click("Books")
+        click("All items")
+        check(category.id == -1L)
+
+        // A large list uses the searchable popup with a lazy viewport, even in a narrow window.
+        val many = categories + (10L..80L).map { CategoryOption(it, "Gift $it") }
+        scene.setContent {
+            AppTheme {
+                CategoryMenuTitle(CategoryPicker(category.name, category.id, many) { id ->
+                    category = many.single { it.id == id }
+                }, hasRail = false)
+            }
+        }
+        frame()
+        click("All items")
+        input("no matches")
+        check(getString(Res.string.desk_no_match) in labels())
+        input("gift 68")
+        click("Gift 68")
+        check(category.id == 68L)
+
+        var mode by mutableStateOf(TimerMode.DOWN)
+        scene.setContent { AppTheme { TimerModes(mode) { mode = it } } }
+        frame()
+        val down = getString(Res.string.module_pomodoro)
+        val up = getString(Res.string.pomodoro_count_up)
+        fun textNode(label: String) = nodes().single {
+            it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == label } == true
+        }
+        check(textNode(down).config[SemanticsProperties.Selected])
+        check(textNode(down).config[SemanticsActions.RequestFocus].action?.invoke() == true)
+        frame()
+        scene.sendKeyEvent(KeyEvent(Key.DirectionRight, KeyEventType.KeyDown))
+        frame()
+        check(mode == TimerMode.UP && textNode(up).config[SemanticsProperties.Selected])
+        check(textNode(up).config[SemanticsProperties.Focused])
+        scene.sendKeyEvent(KeyEvent(Key.DirectionLeft, KeyEventType.KeyDown))
+        frame()
+        check(mode == TimerMode.DOWN && textNode(down).config[SemanticsProperties.Focused])
+
+        // A 600 dp tall window leaves 524 dp below the title. The idle dial must fit
+        // together with the full rule and both actions, even when a task is linked.
+        var preview by mutableStateOf(DesktopTimer())
+        var phoneRunning by mutableStateOf(false)
+        var openedPhone = false
+        var panelHeight by mutableStateOf(524.dp)
+        scene.setContent {
+            AppTheme {
+                Box(Modifier.size(600.dp, panelHeight)) {
+                    DesktopTimerPanel(preview, emptyList(), phoneRunning, { openedPhone = true }, {}, { _, _ -> })
+                }
+            }
+        }
+        suspend fun checkPreviewFits(timer: DesktopTimer) {
+            preview = timer
+            frame()
+            val overflow = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) }
+                .maxOf { it.maxValue() }
+            check(overflow == 0f) { "Timer preview overflows by $overflow px in a short window" }
+        }
+
+        checkPreviewFits(DesktopTimer())
+        checkPreviewFits(DesktopTimer(label = "Review", taskId = 1L, taskName = "Reading"))
+        checkPreviewFits(DesktopTimer(mode = TimerMode.UP))
+        phoneRunning = true
+        checkPreviewFits(DesktopTimer())
+        panelHeight = 364.dp
+        checkPreviewFits(DesktopTimer())
+        check(textNode(getString(Res.string.pomodoro_start)).config.contains(SemanticsProperties.Disabled))
+        click(getString(Res.string.desk_focus_open))
+        check(openedPhone)
+
+        val quantityLabel = getString(Res.string.formula_amount)
+        val plus = getString(Res.string.desk_quantity_plus, quantityLabel)
+        val minus = getString(Res.string.desk_quantity_minus, quantityLabel)
+        var quantity by mutableStateOf("1")
+        var limit by mutableStateOf(2)
+        scene.setContent {
+            AppTheme { QuantityField(quantityLabel, quantity, limit, enabled = true, invalid = false) { quantity = it } }
+        }
+        frame()
+        fun disabled(label: String) = nodes().single {
+            it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true
+        }.config.contains(SemanticsProperties.Disabled)
+        check(disabled(minus))
+        click(plus)
+        check(quantity == "2" && disabled(plus))
+        click(minus)
+        check(quantity == "1")
+        check(nodes().single { it.config.contains(SemanticsActions.SetText) }
+            .config[SemanticsActions.RequestFocus].action?.invoke() == true)
+        frame()
+        scene.sendKeyEvent(KeyEvent(Key.DirectionUp, KeyEventType.KeyDown))
+        frame()
+        check(quantity == "2")
+        scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown))
+        frame()
+        check(quantity == "1")
+        limit = Int.MAX_VALUE
+        input(Int.MAX_VALUE.toString())
+        check(quantity == Int.MAX_VALUE.toString() && disabled(plus))
+
         val unlisted = ShopItem.builder { setId(7); setName("Tea"); setOwnNumber(2) }.copy(unlist = true)
         var opened: ShopDialog? = null
         var relisting by mutableStateOf(false)
@@ -280,8 +421,73 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         check(opened == ShopDialog.Relist(unlisted))
         click(getString(Res.string.btn_use))
         check(opened == ShopDialog.Trade(unlisted, buy = false))
+
+        // A wrapped stock label must not consume the price or the purchase action.
+        val stocked = unlisted.copy(unlist = false, ownNumber = 102110, stockNumber = 1111032, price = 15360000L,
+            desc = "[Notes](obsidian://open?file=Tea)")
+        scene.setContent {
+            AppTheme {
+                Row(Modifier.width(202.dp).height(IntrinsicSize.Max)) {
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        ProductCard(stocked, ShopSection.SHOP, false, false) { opened = it }
+                    }
+                }
+            }
+        }
+        frame()
+        val purchase = getString(Res.string.btn_purchase)
+        val price = labelBounds(stocked.price.toString())
+        val buy = labelBounds(purchase)
+        check(buy.height >= 18f && price.height >= 18f) { "Clipped purchase action: $buy, price: $price" }
+        check(price.bottom <= buy.top || price.right <= buy.left)
+        click(purchase)
+        check(opened == ShopDialog.Trade(stocked, buy = true))
+
+        // Right-clicking the description should offer both actions without following the link.
+        val noteLink = labelBounds("Notes").center
+        scene.sendPointerEvent(PointerEventType.Press, noteLink, type = PointerType.Mouse,
+            buttons = PointerButtons(isSecondaryPressed = true), button = PointerButton.Secondary)
+        frame()
+        scene.sendPointerEvent(PointerEventType.Release, noteLink, type = PointerType.Mouse,
+            buttons = PointerButtons(), button = PointerButton.Secondary)
+        frame()
+        check(getString(Res.string.desktop_link_copy) in labels())
+        click(getString(Res.string.shopx_edit))
+        check(opened == ShopDialog.Edit(stocked, stocked.categoryId))
     } finally {
         scene.close()
         surface.close()
     }
+}
+
+private fun checkCatalogNavigation() {
+    val pages = SidebarPage.groups.flatMap { it.second }
+    check(pages.size == SidebarPage.entries.size && pages.toSet() == SidebarPage.entries.toSet())
+    check(pages.map { it.screen.route }.distinct().size == pages.size)
+    check(pages.map { it.key }.distinct().size == pages.size)
+    check(pages.indexOf(SidebarPage.Inventory) == pages.indexOf(SidebarPage.Shop) + 1)
+    val shortcuts = DesktopShortcuts()
+    var page: SidebarPage? = null
+    shortcuts.navigate = { page = it }
+    check(!shortcuts.handle(KeyEvent(Key.B, KeyEventType.KeyDown)))
+    check(shortcuts.handle(KeyEvent(Key.B, KeyEventType.KeyDown, isCtrlPressed = true)))
+    check(page == SidebarPage.Inventory)
+    check(shortcuts.handle(KeyEvent(Key.Four, KeyEventType.KeyDown, isMetaPressed = true)))
+    check(page == SidebarPage.Shop)
+    check(shortcuts.handle(KeyEvent(Key.Eight, KeyEventType.KeyDown, isCtrlPressed = true)))
+    check(page == SidebarPage.Pomodoro)
+    check(shortcuts.handle(KeyEvent(Key.Comma, KeyEventType.KeyDown, isMetaPressed = true)))
+    check(page == SidebarPage.Settings)
+}
+
+private fun checkIconPadding() {
+    fun swatch(verticalInset: Float): ImageBitmap {
+        val bitmap = ImageBitmap(64, 64)
+        Canvas(bitmap).drawRect(8f, verticalInset, 56f, 64f - verticalInset, Paint().apply { color = Color.Black })
+        return bitmap
+    }
+    // The same art with or without exported margins should occupy the same height.
+    check(artworkScale(swatch(0f)) * 64 == artworkScale(swatch(4f)) * 56)
+    check(artworkScale(swatch(8f)) == 1f)
+    check(artworkScale(ImageBitmap(64, 64)) == 1f)
 }

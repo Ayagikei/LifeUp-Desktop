@@ -1,0 +1,22 @@
+<resources>
+    <string name="cycle_rounds_label">專注與休息交替</string>
+    <string name="cycle_free_label">不限時長</string>
+    <string name="cycle_title">專注計時</string>
+    <string name="cycle_up_rule">從零開始計時，隨時結束並儲存。</string>
+    <string name="cycle_work_started">已開始下一輪專注。</string>
+    <string name="cycle_short_started">短休息開始了。</string>
+    <string name="cycle_long_started">長休息開始了。</string>
+    <string name="cycle_back">返回計時</string>
+    <string name="cycle_customize">自訂</string>
+    <string name="cycle_round">第 %1$d 輪，共 %2$d 輪</string>
+    <string name="cycle_interval">長休息間隔（專注次數）</string>
+    <string name="cycle_inputs">時長可填分鐘數或分:秒，專注次數請填正整數。</string>
+    <string name="cycle_minutes">%1$d 分鐘</string>
+    <string name="cycle_rule">短休 %1$s後自動繼續，長休 %2$s後結束。</string>
+    <string name="cycle_single_rule">最後長休 %1$s，隨後結束計時。</string>
+    <string name="cycle_save">儲存並結束</string>
+    <string name="cycle_stop">結束計時</string>
+    <string name="cycle_skip">跳過休息</string>
+    <string name="cycle_task">關聯任務（選填）</string>
+    <string name="cycle_discard">要放棄本輪專注並結束計時嗎？本輪不會儲存，之前的專注紀錄會保留。</string>
+</resources>

@@ -11,6 +11,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.*
@@ -40,7 +42,6 @@ fun SynthesisScreen(modifier: Modifier = Modifier) {
     val lists = categories.filterNot { it.hidden }
     var category by remember { mutableStateOf<Long?>(null) }
     val selected = lists.find { it.id == category }
-    var expanded by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Synthesis?>(null) }
     var editor by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf(false) }
@@ -57,23 +58,20 @@ fun SynthesisScreen(modifier: Modifier = Modifier) {
         editing = item
         editor = true
     }
+    val all = stringResource(Res.string.module_synthesis)
     PageScaffold(
         modifier = modifier,
-        title = {
-            val title = stringResource(Res.string.module_synthesis)
-            CategoryMenuTitle(selected?.name ?: title, expanded,
-                listOf(CategoryOption(-1, title)) + lists.map { CategoryOption(requireNotNull(it.id), it.name) },
-                { expanded = true }, { expanded = false }, { category = it; expanded = false }, selectedId = selected?.id ?: -1L)
-        },
+        categories = CategoryPicker(
+            selected?.name ?: all, selected?.id ?: -1L,
+            listOf(CategoryOption(-1, all)) + lists.map { CategoryOption(requireNotNull(it.id), it.name) },
+            onSelect = { category = it },
+        ),
         actions = {
-            DeskButton({ edit(null) }, enabled = store.state == PageState.Content && !actions.busy && store.data?.categoryError == null) {
-                Icon(Icons.Default.Add, null)
-                Text(stringResource(Res.string.formula_add))
-            }
             DeskTextButton({ actions.clear(); manage = true }, enabled = store.state == PageState.Content && !actions.busy) {
                 Text(stringResource(Res.string.growthx_lists))
             }
-            DeskIconButton(store::reload) { Icon(Icons.Default.Refresh, stringResource(Res.string.growthx_refresh)) }
+            HeaderRefresh(stringResource(Res.string.growthx_refresh), store::reload)
+            HeaderAdd(stringResource(Res.string.formula_add), { edit(null) }, enabled = store.state == PageState.Content && !actions.busy && store.data?.categoryError == null)
         },
         pageState = store.state
     ) {
@@ -107,7 +105,8 @@ fun SynthesisScreen(modifier: Modifier = Modifier) {
                 if (visible.isEmpty()) item { Text(stringResource(Res.string.empty_synthesis)) }
                 items(visible) { formula ->
                     key(formula.id) {
-                        FormulaCard(formula, lists.find { it.id == formula.categoryId }?.name, actions) { edit(formula) }
+                        val categoryName = if (selected == null) lists.find { it.id == formula.categoryId }?.name else null
+                        FormulaCard(formula, categoryName, actions) { edit(formula) }
                     }
                 }
             }
@@ -117,6 +116,7 @@ fun SynthesisScreen(modifier: Modifier = Modifier) {
     if (manage) FormulaLists(categories, actions) { manage = false }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FormulaCard(formula: Synthesis, category: String?, actions: GrowthActions, edit: () -> Unit) {
     var times by remember(formula) { mutableStateOf("1") }
@@ -127,31 +127,40 @@ private fun FormulaCard(formula: Synthesis, category: String?, actions: GrowthAc
     val valid = formula.canCraft(count)
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.subtitle1)
-                category?.let { Text(it, style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText) }
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.subtitle1)
+            if (category != null) {
+                Text(category, Modifier.widthIn(max = 176.dp).padding(horizontal = AppDimens.space8),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.caption,
+                    color = MaterialTheme.colors.unimportantText)
             }
             if ((formula.id ?: 0) > 0) {
                 EditActions(stringResource(Res.string.growthx_edit), stringResource(Res.string.formula_delete),
                     edit, { confirm = true }, !actions.busy)
             }
         }
-        if (formula.desc.isNotBlank()) Text(formula.desc)
+        if (formula.desc.isNotBlank()) Text(formula.desc, style = MaterialTheme.typography.body2, color = MaterialTheme.colors.unimportantText)
         Recipe(formula, count.coerceAtLeast(1))
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
-            Box(Modifier.weight(1f).heightIn(min = AppDimens.controlHeight), contentAlignment = Alignment.CenterStart) {
+        FlowRow(
+            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(AppDimens.space8),
+        ) {
+            Row(Modifier.align(Alignment.CenterVertically).padding(end = AppDimens.space12),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
                 MetaChip(stringResource(Res.string.growthx_times, formula.canSynthesisTimes),
                     color = if (formula.canCraft(1)) MaterialTheme.colors.success else MaterialTheme.colors.unimportantText)
-            }
-            if (formula.canSynthesisTimes > 1 && formula.canCraft(formula.canSynthesisTimes)) {
-                DeskTextButton({ times = formula.canSynthesisTimes.toString() }, enabled = !actions.busy) {
-                    Text(stringResource(Res.string.desk_formula_max))
+                if (formula.canSynthesisTimes > 1 && formula.canCraft(formula.canSynthesisTimes)) {
+                    DeskTextButton({ times = formula.canSynthesisTimes.toString() }, enabled = !actions.busy) {
+                        Text(stringResource(Res.string.desk_formula_max))
+                    }
                 }
             }
-            Field(times, Res.string.growthx_count, Modifier.width(112.dp), count > 0) { times = it }
-            DeskButton({
-                actions.send("synthesize", listOf("id" to formula.id.toString(), "times" to times)) { times = "1" }
-            }, enabled = valid && !actions.busy) { Text(stringResource(Res.string.btn_synthesize)) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+                QuantityField(stringResource(Res.string.growthx_count), times, formula.canSynthesisTimes,
+                    enabled = !actions.busy, invalid = count <= 0 || (formula.canCraft(1) && !valid)) { times = it }
+                DeskTonal({
+                    actions.send("synthesize", listOf("id" to formula.id.toString(), "times" to times)) { times = "1" }
+                }, enabled = valid && !actions.busy) { Text(stringResource(Res.string.btn_synthesize)) }
+            }
         }
     }
     if (confirm) ConfirmDialog(title, stringResource(Res.string.confirm_delete),
@@ -164,7 +173,7 @@ private fun FormulaCard(formula: Synthesis, category: String?, actions: GrowthAc
 @Composable
 private fun Recipe(formula: Synthesis, count: Int) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = AppDimens.space12)) {
-        if (maxWidth < 500.dp) {
+        if (maxWidth < 500.dp * LocalDensity.current.fontScale) {
             Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
                 RecipeGroup(formula.input, count, input = true)
                 RecipeGroup(formula.output, count, input = false)
@@ -196,7 +205,7 @@ private fun RecipeGroup(lines: List<SynthesisItemInfo>, count: Int, input: Boole
         lines.forEach { line ->
             val quantity = line.amount.toLong() * count
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
-                MerchandiseArt(line.itemName, ApiServiceImpl.getIconUrl(line.icon), 38.dp, Modifier.size(46.dp))
+                MerchandiseArt(line.itemName, ApiServiceImpl.getIconUrl(line.icon), 48.dp, Modifier.size(AppDimens.iconLg))
                 Column(Modifier.weight(1f)) {
                     Text("${line.itemName} × $quantity", style = MaterialTheme.typography.subtitle2)
                     if (input) Text(

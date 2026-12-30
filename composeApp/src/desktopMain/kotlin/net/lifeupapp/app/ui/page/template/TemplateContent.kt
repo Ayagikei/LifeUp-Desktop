@@ -17,8 +17,6 @@ import net.lifeupapp.app.ui.page.list.add.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import net.lifeupapp.app.ui.theme.LocalAppPalette
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import net.lifeupapp.app.ui.AppStore
 
 @Composable
@@ -56,13 +54,8 @@ fun TemplateContent(modifier: Modifier = Modifier) {
             modifier = Modifier.weight(1f),
             title = { Text(stringResource(Res.string.module_templates)) },
             actions = {
-                DeskButton({ action.clear(); create = true }, enabled = !busy) {
-                    Glyph(Mark.Plus)
-                    Text(stringResource(Res.string.template_create))
-                }
-                DeskIconButton({ catalog.refresh(); store.onRefresh() }, enabled = !busy) {
-                    Icon(Icons.Default.Refresh, stringResource(Res.string.taskx_refresh))
-                }
+                HeaderRefresh(stringResource(Res.string.taskx_refresh), { catalog.refresh(); store.onRefresh() }, enabled = !busy)
+                HeaderAdd(stringResource(Res.string.template_create), { action.clear(); create = true }, enabled = !busy)
             },
             pageState = state.pageState
         ) {

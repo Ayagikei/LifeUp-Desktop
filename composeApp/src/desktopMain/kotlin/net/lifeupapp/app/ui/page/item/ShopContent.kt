@@ -2,17 +2,15 @@ package net.lifeupapp.app.ui.page.item
 
 import net.lifeupapp.app.ui.view.ClickableTextWithUrl
 
-import androidx.compose.foundation.background
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuDataProvider
+import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.ui.unit.dp
-import net.lifeupapp.app.ui.theme.coin
 import net.lifeupapp.app.ui.theme.LocalAppPalette
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -48,14 +46,11 @@ internal enum class ShopSection {
 
 @Composable
 internal fun ShopContent(
-    modifier: Modifier, store: ShopStore, initialInventory: Boolean = false, onOpen: (ShopDialog) -> Unit,
+    modifier: Modifier, store: ShopStore, section: ShopSection, openShop: () -> Unit, onOpen: (ShopDialog) -> Unit,
 ) {
-    var inventory by remember { mutableStateOf(initialInventory) }
-    val section = if (inventory) ShopSection.INVENTORY else ShopSection.SHOP
-    val title = if (inventory) stringResource(Res.string.shopx_inventory) else StringText.module_shop
-    var selected by remember { mutableStateOf(-1L) }
-    var expanded by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    val inventory = section == ShopSection.INVENTORY
+    var selected by rememberSaveable { mutableStateOf(-1L) }
+    var query by rememberSaveable { mutableStateOf("") }
     val categories = store.categories.filterNot { if (inventory) it.inventoryHidden else it.hidden }
     val category = categories.firstOrNull { it.id == selected }
     val id = category?.id ?: -1L
@@ -68,28 +63,23 @@ internal fun ShopContent(
                 (it.name.contains(q, true) || it.desc.contains(q, true))
         }
     }
+    val title = if (inventory) stringResource(Res.string.shopx_inventory) else StringText.module_shop
+    val all = stringResource(Res.string.shopx_all_items)
     PageScaffold(
         modifier = modifier,
-        title = {
-            CategoryMenuTitle(
-                selectedId = category?.id,
-                label = if (category != null && id >= 0) stringResource(Res.string.shopui_category, title, category.name) else title,
-                expanded = expanded,
-                options = categories.mapNotNull { c -> c.id?.let { CategoryOption(it, c.name) } },
-                onExpand = { expanded = true },
-                onDismiss = { expanded = false },
-                onSelect = { selected = it; expanded = false }
-            )
-        },
+        categories = CategoryPicker(
+            category?.name ?: title, id,
+            listOf(CategoryOption(-1, all)) + categories.mapNotNull { c -> c.id?.let { CategoryOption(it, c.name) } },
+            onSelect = { selected = it },
+        ),
         actions = {
             DeskTextButton({ onOpen(ShopDialog.Lists) }, enabled = !store.loading && !store.failed) {
                 Text(stringResource(Res.string.shopx_lists))
             }
-            DeskButton({ onOpen(ShopDialog.Edit(null, id.coerceAtLeast(0))) }, enabled = !store.loading && !store.failed) {
-                Icon(Icons.Default.Add, null)
-                Text(stringResource(Res.string.item_add))
-            }
-            DeskIconButton(store::refresh) { Icon(Icons.Default.Refresh, stringResource(Res.string.shopx_refresh)) }
+            HeaderRefresh(stringResource(Res.string.shopx_refresh), store::refresh)
+            if (!inventory) HeaderAdd(stringResource(Res.string.item_add), {
+                onOpen(ShopDialog.Edit(null, id.coerceAtLeast(0)))
+            }, enabled = !store.loading && !store.failed)
         },
         pageState = when {
             store.loading -> PageState.Loading
@@ -99,13 +89,18 @@ internal fun ShopContent(
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val width = maxWidth - pageGutter * 2
-            val columns = ((width + AppDimens.space12) / 260.dp).toInt().coerceAtLeast(1)
+            val minCard = 198.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val columns = ((width + AppDimens.space12) / (minCard + AppDimens.space12)).toInt().coerceAtLeast(1)
             Column {
                 Column(Modifier.padding(horizontal = pageGutter).padding(bottom = AppDimens.space12)) {
-                    val balance = store.coin?.let {
+                    val balance = if (inventory) null else store.coin?.let {
                         if (store.balanceStale) stringResource(Res.string.desk_balance_previous, it) else it.toString()
                     }
-                    ShopTools(inventory, { inventory = it }, balance, query, { query = it }, width < 540.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
+                        DesktopSearch(query, { query = it }, Modifier.weight(1f),
+                            stringResource(if (inventory) Res.string.shopui_find_inventory else Res.string.shopui_find_shop))
+                        if (balance != null) CoinAmount(balance, Modifier.padding(end = AppDimens.space4))
+                    }
                 }
                 key(inventory, id) {
                     AppList {
@@ -119,9 +114,15 @@ internal fun ShopContent(
                             Column(Modifier.fillMaxWidth().padding(AppDimens.space24),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
-                                Glyph(if (inventory) Mark.Gift else Mark.Store,
+                                Glyph(if (inventory) Mark.Backpack else Mark.Store,
                                     modifier = Modifier.size(32.dp), tint = LocalAppPalette.current.accentInk)
                                 Text(stringResource(message), color = MaterialTheme.colors.unimportantText)
+                                if (inventory && query.isBlank()) {
+                                    DeskOutline(openShop) {
+                                        Glyph(Mark.Store)
+                                        Text(stringResource(Res.string.shopui_visit_shop))
+                                    }
+                                }
                             }
                         }
                         items((visible.size + columns - 1) / columns) { row ->
@@ -133,12 +134,8 @@ internal fun ShopContent(
                                     val item = visible.getOrNull(row * columns + column)
                                     if (item == null) Spacer(Modifier.weight(1f))
                                     else key(item.id, item.icon, column) {
-                                        AppCard(
-                                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                                            onClick = item.id?.let { { onOpen(ShopDialog.Edit(item, item.categoryId)) } },
-                                            contentPadding = PaddingValues(AppDimens.space12)
-                                        ) {
-                                            Merchandise(item, section, columns == 1, "item.relist" in store.capabilities, onOpen)
+                                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                                            ProductCard(item, section, columns == 1, "item.relist" in store.capabilities, onOpen)
                                         }
                                     }
                                 }
@@ -152,95 +149,88 @@ internal fun ShopContent(
 }
 
 @Composable
-private fun ShopTools(
-    inventory: Boolean, select: (Boolean) -> Unit, balance: String?, query: String,
-    search: (String) -> Unit, compact: Boolean,
+internal fun ProductCard(
+    item: ShopItem, section: ShopSection, single: Boolean, canRelist: Boolean, onOpen: (ShopDialog) -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
-        SegmentedChoice(
-            listOf(StringText.module_shop, stringResource(Res.string.shopx_inventory)),
-            if (inventory) 1 else 0, { select(it == 1) }
-        )
-        if (compact) Spacer(Modifier.weight(1f)) else DesktopSearch(query, search, Modifier.weight(1f))
-        if (balance != null) {
-            CoinAmount(
-                balance, Modifier.background(MaterialTheme.colors.coin.copy(alpha = .11f), MaterialTheme.shapes.small)
-                    .padding(horizontal = AppDimens.space12, vertical = AppDimens.space8)
-            )
+    val edit = { onOpen(ShopDialog.Edit(item, item.categoryId)) }
+    val label = stringResource(Res.string.shopx_edit)
+    // Also expose Edit to the nested link menu when the pointer is over a URL.
+    ContextMenuDataProvider(items = { if (item.id != null) listOf(ContextMenuItem(label, edit)) else emptyList() }) {
+        ContextMenuArea(items = { emptyList() }, enabled = item.id != null) {
+            AppCard(
+                modifier = Modifier.fillMaxHeight(), onClick = if (item.id != null) edit else null,
+                contentPadding = PaddingValues(AppDimens.space12)
+            ) {
+                Merchandise(item, section, single, canRelist, onOpen)
+            }
         }
-    }
-    if (compact) {
-        Spacer(Modifier.height(AppDimens.space8))
-        DesktopSearch(query, search, Modifier.fillMaxWidth())
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ColumnScope.Merchandise(
-    item: ShopItem, section: ShopSection, compact: Boolean, canRelist: Boolean, onOpen: (ShopDialog) -> Unit,
+    item: ShopItem, section: ShopSection, single: Boolean, canRelist: Boolean, onOpen: (ShopDialog) -> Unit,
 ) {
     val inventory = section == ShopSection.INVENTORY
     val preview = if (inventory) remember(item) { item.usePreview() } else null
     val relist: (() -> Unit)? = if (inventory && item.unlist && canRelist && item.id != null) {
         { onOpen(ShopDialog.Relist(item)) }
     } else null
-    if (compact) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
-            MerchandiseArt(item.name, item.icon, 68.dp, Modifier.size(88.dp))
-            Column(Modifier.weight(1f)) { ProductDetails(item, preview, relist) }
-            EditProduct(item, onOpen)
-        }
-    } else {
-        Box {
-            MerchandiseArt(item.name, item.icon, 86.dp, Modifier.fillMaxWidth().height(104.dp))
-            Box(Modifier.align(Alignment.TopEnd)) { EditProduct(item, onOpen) }
-        }
-        Spacer(Modifier.height(AppDimens.space12))
-        ProductDetails(item, preview, relist)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+        val extra = if (single) AppDimens.space8 else 0.dp
+        MerchandiseArt(item.name, item.icon, AppDimens.productArt + extra,
+            Modifier.size(AppDimens.productTile + extra), normalize = true)
+        ProductName(item)
     }
+    if (item.desc.isNotBlank()) ClickableTextWithUrl(
+        item.desc, modifier = Modifier.padding(top = AppDimens.space12), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.caption.copy(color = MaterialTheme.colors.unimportantText)
+    )
     Spacer(Modifier.weight(1f))
+    ProductDetails(item, preview, relist)
     val trade = section.trade(item, preview)
-    DeskButton(
-        { trade?.let(onOpen) },
-        modifier = Modifier.padding(top = AppDimens.space12).fillMaxWidth(),
-        enabled = trade != null
+    Divider(Modifier.padding(top = AppDimens.space12, bottom = AppDimens.space8),
+        color = LocalAppPalette.current.border)
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(AppDimens.space8),
     ) {
-        val action = when {
-            !inventory -> stringResource(Res.string.btn_purchase)
-            item.disableUse -> stringResource(Res.string.marketui_disabled)
-            preview != null && preview.missing(1) > 0 ->
-                stringResource(Res.string.shop_review_missing, preview.missing(1).toString())
-            trade == null -> stringResource(Res.string.marketui_disabled)
-            else -> item.actionText.orEmpty().ifBlank { stringResource(Res.string.btn_use) }
+        val summary = Modifier.align(Alignment.CenterVertically).padding(end = AppDimens.space8).width(IntrinsicSize.Max)
+        if (inventory) {
+            Text(stringResource(Res.string.shopx_owned, item.ownNumber), summary,
+                color = LocalAppPalette.current.muted, style = MaterialTheme.typography.body2)
+        } else CoinAmount(item.price.toString(), summary)
+        val button = Modifier.width(IntrinsicSize.Max).widthIn(min = 72.dp)
+        DeskTonal({ trade?.let(onOpen) }, modifier = button,
+            enabled = trade != null) {
+            val action = when {
+                !inventory -> stringResource(Res.string.btn_purchase)
+                item.disableUse -> stringResource(Res.string.marketui_disabled)
+                preview != null && preview.missing(1) > 0 ->
+                    stringResource(Res.string.shop_review_missing, preview.missing(1).toString())
+                trade == null -> stringResource(Res.string.marketui_disabled)
+                else -> item.actionText.orEmpty().ifBlank { stringResource(Res.string.btn_use) }
+            }
+            Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun EditProduct(item: ShopItem, onOpen: (ShopDialog) -> Unit) {
-    DeskIconButton({ onOpen(ShopDialog.Edit(item, item.categoryId)) }, enabled = item.id != null) {
-        Icon(Icons.Default.Edit, stringResource(Res.string.shopx_edit), Modifier.size(17.dp),
-            tint = MaterialTheme.colors.unimportantText)
+private fun ProductName(item: ShopItem) {
+    val custom = item.titleColorString?.removePrefix("#")?.let { raw ->
+        raw.toLongOrNull(16)?.let { hex -> Color(if (raw.length == 6) hex or 0xff000000L else hex) }
     }
+    ClickableTextWithUrl(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.subTitle3.copy(color = custom ?: MaterialTheme.colors.onSurface))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProductDetails(item: ShopItem, preview: UsePreview?, relist: (() -> Unit)?) {
     val inventory = preview != null
-    val custom = item.titleColorString?.removePrefix("#")?.let { raw ->
-        raw.toLongOrNull(16)?.let { hex -> Color(if (raw.length == 6) hex or 0xff000000L else hex) }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
-        ClickableTextWithUrl(item.name, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.subTitle3.copy(color = custom ?: MaterialTheme.colors.onSurface))
-        if (!inventory) CoinAmount(item.price.toString(), Modifier.widthIn(max = 118.dp))
-    }
-    if (item.desc.isNotBlank()) ClickableTextWithUrl(
-        item.desc, modifier = Modifier.padding(top = AppDimens.space4), maxLines = 2, overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.caption.copy(color = MaterialTheme.colors.unimportantText)
-    )
     val label = when {
         preview?.craftCost != null -> stringResource(Res.string.shop_review_available, preview.limit)
         inventory -> null
@@ -257,21 +247,24 @@ private fun ProductDetails(item: ShopItem, preview: UsePreview?, relist: (() -> 
         item.stockNumber > 0 -> stringResource(Res.string.shopx_left, item.stockNumber)
         else -> null
     }
-    FlowRow(
+    // The grid measures row heights before laying out the cards. Reserve each chip's unbroken width
+    // so that wrapping onto a second line contributes to the row's intrinsic height.
+    val chip = Modifier.width(IntrinsicSize.Max)
+    if (!inventory || label != null) FlowRow(
         Modifier.padding(top = AppDimens.space8),
         horizontalArrangement = Arrangement.spacedBy(AppDimens.space8),
         verticalArrangement = Arrangement.spacedBy(AppDimens.space4)
     ) {
-        MetaChip(stringResource(Res.string.shopx_owned, item.ownNumber),
+        if (!inventory) MetaChip(stringResource(Res.string.shopx_owned, item.ownNumber), modifier = chip,
             color = if (item.ownNumber > 0) LocalAppPalette.current.accentInk else MaterialTheme.colors.unimportantText)
-        if (label != null) MetaChip(label, color = MaterialTheme.colors.unimportantText)
+        if (label != null) MetaChip(label, color = MaterialTheme.colors.unimportantText, modifier = chip)
     }
-    if (item.unlist) Row(
+    if (item.unlist) FlowRow(
         Modifier.padding(top = AppDimens.space4),
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)
     ) {
-        MetaChip(stringResource(Res.string.market_unlisted), color = MaterialTheme.colors.unimportantText)
-        if (relist != null) DeskTextButton(relist) { Text(stringResource(Res.string.market_relist)) }
+        MetaChip(stringResource(Res.string.market_unlisted), color = MaterialTheme.colors.unimportantText,
+            modifier = chip.align(Alignment.CenterVertically))
+        if (relist != null) DeskTextButton(relist, Modifier.width(IntrinsicSize.Max)) { Text(stringResource(Res.string.market_relist)) }
     }
 }

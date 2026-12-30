@@ -32,7 +32,6 @@ fun AchievementScreen(modifier: Modifier = Modifier) {
         needSkills = data?.achievements?.any { !it.skills.isNullOrEmpty() } == true,
         needItems = data?.achievements?.any { it.rewards().items.isNotEmpty() } == true
     )
-    var expanded by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf(false) }
     var editor by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Achievement?>(null) }
@@ -51,14 +50,11 @@ fun AchievementScreen(modifier: Modifier = Modifier) {
             catalog = catalog,
             claims = store.claims,
             onClaim = { store.claimAll(claimOnly) },
-            categoryExpanded = expanded,
             items = data?.achievements.orEmpty(),
             categories = data?.categories.orEmpty(),
             selectedCategory = data?.current,
             onItemClicked = { id -> data?.achievements?.find { it.id == id }?.let(::open) },
-            onCategoryClicked = { expanded = false; store.select(it) },
-            onCategoryExpended = { expanded = true },
-            onCategoryDismissed = { expanded = false },
+            onCategoryClicked = { store.select(it) },
             onRefreshClick = { store.claims.clear(); catalog.refresh(); store.reload() },
             onAddClicked = { open(null) },
             onAddCategoryClicked = { store.actions.clear(); manage = true },

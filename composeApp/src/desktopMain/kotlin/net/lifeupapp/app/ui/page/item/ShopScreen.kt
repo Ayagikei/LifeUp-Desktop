@@ -14,6 +14,7 @@ import net.lifeupapp.app.ui.component.DeskTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -28,8 +29,11 @@ import net.lifeupapp.app.ui.CloudChange
 import net.lifeupapp.app.ui.OnCloudChange
 import net.lifeupapp.app.ui.ScaffoldState
 import net.lifeupapp.app.ui.component.AppCard
+import net.lifeupapp.app.ui.component.CoinAmount
+import net.lifeupapp.app.ui.theme.LocalAppPalette
 import net.lifeupapp.app.ui.component.NamePicker
 import net.lifeupapp.app.ui.component.PickerOption
+import net.lifeupapp.app.ui.component.QuantityField
 import net.lifeupapp.app.ui.component.rememberApiCapabilities
 import net.lifeupapp.app.ui.page.list.Dialog
 import net.lifeupapp.app.ui.theme.AppDimens
@@ -46,7 +50,7 @@ internal sealed interface ShopDialog {
 }
 
 @Composable
-fun ShopScreen(modifier: Modifier = Modifier) {
+internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val global = AppStore.current
     val host = ScaffoldState.current.snackbarHostState
@@ -58,7 +62,10 @@ fun ShopScreen(modifier: Modifier = Modifier) {
         store.capabilities = capabilities
         store.refresh()
     }
-    ShopContent(modifier, store, onOpen = { dialog = it })
+    val browsing = rememberSaveableStateHolder()
+    browsing.SaveableStateProvider(section.name) {
+        ShopContent(modifier, store, section, openShop, onOpen = { dialog = it })
+    }
     val current = dialog ?: return
     val title = when (current) {
         ShopDialog.Lists -> Res.string.shopx_lists
@@ -98,7 +105,7 @@ fun ShopScreen(modifier: Modifier = Modifier) {
     }
     val height = when (current) {
         is ShopDialog.Relist -> 236.dp
-        is ShopDialog.Trade -> if (current.buy) 470.dp else 570.dp
+        is ShopDialog.Trade -> if (current.buy || current.item.effects.isNullOrEmpty()) 376.dp else 570.dp
         else -> null
     }
     Dialog(stringResource(title), ::close, scrollContent = current !is ShopDialog.Edit, preferredHeight = height) {
@@ -145,8 +152,9 @@ private fun TradeActions(label: StringResource, valid: Boolean, busy: Boolean, c
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TradeEditor(
+internal fun TradeEditor(
     trade: ShopDialog.Trade, busy: Boolean, store: ShopStore, close: () -> Unit, submit: (Int) -> Unit
 ) {
     val item = trade.item
@@ -159,25 +167,36 @@ private fun TradeEditor(
             MerchandiseArt(item.name, item.icon, 60.dp, Modifier.size(76.dp))
             Column(Modifier.weight(1f)) {
                 ClickableTextWithUrl(item.name, style = MaterialTheme.typography.subtitle1)
-                Text(stringResource(Res.string.shopx_owned, item.ownNumber), color = MaterialTheme.colors.unimportantText)
+                if (item.desc.isNotBlank()) ClickableTextWithUrl(item.desc, modifier = Modifier.padding(top = AppDimens.space4),
+                    style = MaterialTheme.typography.body2.copy(color = MaterialTheme.colors.unimportantText))
+                Text(stringResource(Res.string.shopx_owned, item.ownNumber),
+                    Modifier.padding(top = AppDimens.space4), style = MaterialTheme.typography.caption,
+                    color = MaterialTheme.colors.unimportantText)
             }
         }
-        if (item.desc.isNotBlank()) ClickableTextWithUrl(item.desc, modifier = Modifier.padding(top = AppDimens.space8))
-        Spacer(Modifier.height(AppDimens.space12))
-        Field(if (trade.buy) Res.string.formula_amount else Res.string.shopx_times, quantity, invalid = count !in 1..limit) {
-            quantity = it
+        Divider(Modifier.padding(vertical = AppDimens.space16), color = LocalAppPalette.current.border)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+            Box(Modifier.padding(end = AppDimens.space12)) {
+                QuantityField(
+                    stringResource(if (trade.buy) Res.string.formula_amount else Res.string.shopx_times),
+                    quantity, limit, enabled = !busy, invalid = count !in 1..limit,
+                ) { quantity = it }
+            }
+            if (trade.buy && count in 1..limit) {
+                val total = BigInteger.valueOf(item.price) * BigInteger.valueOf(count.toLong())
+                CoinAmount(stringResource(Res.string.shopx_total, total.toString()), Modifier.align(Alignment.CenterVertically))
+            }
         }
         if (preview != null) {
+            Spacer(Modifier.height(AppDimens.space12))
             UseDetails(preview, count, store)
         } else if (count !in 1..limit) {
-            Text(stringResource(Res.string.shopx_range, limit), color = MaterialTheme.colors.error)
-        } else {
-            val total = BigInteger.valueOf(item.price) * BigInteger.valueOf(count.toLong())
-            Text(stringResource(Res.string.shopx_total, total.toString()), Modifier.padding(top = AppDimens.space12),
-                style = MaterialTheme.typography.subtitle1)
-        }
-        if (trade.buy && item.purchaseLimitType != null) {
-            Text(stringResource(Res.string.market_buy_left, limit))
+            Text(stringResource(Res.string.shopx_range, limit), Modifier.padding(top = AppDimens.space8),
+                color = MaterialTheme.colors.error)
+        } else if (item.purchaseLimitType != null) {
+            Text(stringResource(Res.string.market_buy_left, limit), Modifier.padding(top = AppDimens.space8),
+                style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText)
         }
     }
     TradeActions(if (trade.buy) Res.string.btn_purchase else Res.string.btn_use, count in 1..limit, busy, close) {
@@ -200,7 +219,8 @@ private fun UseDetails(preview: UsePreview, count: Int, store: ShopStore) {
         else -> null
     }
     if (warning != null) Text(warning, color = MaterialTheme.colors.error)
-    if (preview.effects == null) Text(stringResource(Res.string.desk_unknown_effect))
+    if (preview.effects == null) Text(stringResource(Res.string.desk_unknown_effect),
+        style = MaterialTheme.typography.body2, color = MaterialTheme.colors.unimportantText)
     preview.effects?.forEach { EffectPreview(it, store) }
 }
 

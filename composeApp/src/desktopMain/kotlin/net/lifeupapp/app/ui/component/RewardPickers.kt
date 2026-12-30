@@ -141,7 +141,9 @@ private fun SkillChoice(id: Long, skill: Skill?, checked: Boolean, change: (Bool
 }
 
 @Composable
-private fun PickerName(name: String, modifier: Modifier, compact: Boolean = false) {
+internal fun PickerName(
+    name: String, modifier: Modifier, compact: Boolean = false, selected: Boolean = false,
+) {
     val colors = LocalAppPalette.current
     var truncated by remember(name) { mutableStateOf(false) }
     TooltipArea(modifier = modifier, delayMillis = 350, tooltip = {
@@ -150,9 +152,14 @@ private fun PickerName(name: String, modifier: Modifier, compact: Boolean = fals
         }
     }) {
         Text(name, Modifier.fillMaxWidth(), maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
-            textAlign = if (compact) TextAlign.Center else TextAlign.Start, color = colors.ink,
-            style = if (compact) MaterialTheme.typography.caption else MaterialTheme.typography.body2,
-            onTextLayout = { truncated = it.hasVisualOverflow })
+            textAlign = if (compact) TextAlign.Center else TextAlign.Start,
+            color = if (selected) colors.accentInk else colors.ink,
+            style = when {
+                compact -> MaterialTheme.typography.caption
+                selected -> MaterialTheme.typography.subtitle2
+                else -> MaterialTheme.typography.body2
+            },
+            onTextLayout = { truncated = it.hasVisualOverflow || it.isLineEllipsized(it.lineCount - 1) })
     }
 }
 

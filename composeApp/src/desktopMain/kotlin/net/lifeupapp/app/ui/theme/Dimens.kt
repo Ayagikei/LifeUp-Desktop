@@ -11,6 +11,14 @@ object AppDimens {
     val radiusCard = 14.dp
     val radiusButton = 9.dp
     val radiusChip = 7.dp
+    val pageTitleTop = 20.dp
+    val pageTitleBottom = 16.dp
+    val pageTitleHeight = 40.dp
+    val brandSize = 34.dp
+    val productTile = 64.dp
+    val productArt = 56.dp
+    val sidebarInset = 12.dp
+    val sidebarIcon = 20.dp
     val sidebarWidth = 222.dp
     val sidebarCompact = 72.dp
     val gutter = 28.dp

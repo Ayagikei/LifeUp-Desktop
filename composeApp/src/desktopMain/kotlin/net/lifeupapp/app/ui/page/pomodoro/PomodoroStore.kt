@@ -273,7 +273,10 @@ internal class PomodoroStore(
 
     private fun updateTimer(reply: Reply): PhoneTimer? {
         val current = PhoneTimer.parse(reply)
-        if (current != null) selection = current.displayMode(timer, selection)
+        if (current != null) {
+            selection = current.displayMode(timer, selection)
+            globalStore.desktopFocus.observePhone(current.running != null)
+        }
         timer = current
         timerError = if (current == null) "" else null
         return current

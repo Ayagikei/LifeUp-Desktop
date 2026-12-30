@@ -3,6 +3,8 @@ package net.lifeupapp.app.ui.shell
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -17,7 +19,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.data.Skill
 import net.lifeupapp.app.ui.component.*
@@ -29,57 +30,69 @@ import net.lifeupapp.app.ui.page.pomodoro.durationText
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
-private val marks = listOf(
-    Mark.Tasks, Mark.History, Mark.Stats, Mark.Store, Mark.Trophy, Mark.Craft,
-    Mark.Journal, Mark.Focus, Mark.Templates, Mark.Reports, Mark.Settings
-)
-
 @Composable
 internal fun AppSidebar(
     timer: DesktopTimer?,
-    brand: ImageBitmap, pixel: Boolean, dense: Boolean, title: String, items: List<String>, selectedItem: Int, coinValue: Long?,
+    brand: ImageBitmap, pixel: Boolean, dense: Boolean, title: String, selectedItem: SidebarPage, coinValue: Long?,
     highlights: List<Skill>, connected: Boolean, connectionLabel: String, coinLabel: String,
-    collapsed: Boolean, onCollapse: (() -> Unit)?, onItemSelected: (Int) -> Unit,
+    collapsed: Boolean, onCollapse: (() -> Unit)?, onItemSelected: (SidebarPage) -> Unit,
 ) {
     val colors = LocalAppPalette.current
     val width = if (collapsed) AppDimens.sidebarCompact else AppDimens.sidebarWidth
     Row(Modifier.width(width).fillMaxHeight().background(colors.sidebar)) {
-        Column(Modifier.weight(1f).padding(horizontal = if (collapsed) 11.dp else 14.dp)) {
-            Row(
-                Modifier.fillMaxWidth().height(if (collapsed || dense) 58.dp else 78.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.Start
-            ) {
-                if (!collapsed || onCollapse == null) {
-                    Image(brand, title,
-                        Modifier.padding(start = if (collapsed) 0.dp else 7.dp).size(34.dp))
-                }
-                if (!collapsed) {
-                    Text("LifeUp", Modifier.padding(start = 11.dp).weight(1f), fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold, color = colors.ink)
-                }
-                if (onCollapse != null) DeskIconButton(onCollapse) {
-                    Glyph(Mark.Sidebar, stringResource(if (collapsed) Res.string.desk_ui_expand else Res.string.desk_ui_collapse))
+        Column(Modifier.weight(1f)) {
+            val edge = AppDimens.sidebarInset
+            HeadingSpace {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = if (collapsed) 0.dp else edge * 2,
+                        end = if (collapsed) 0.dp else edge),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.Start
+                ) {
+                    if (!collapsed || onCollapse == null) Image(brand, title, Modifier.size(AppDimens.brandSize))
+                    if (!collapsed) {
+                        Text("LifeUp", Modifier.padding(start = 10.dp).weight(1f),
+                            style = MaterialTheme.typography.wordmark, color = colors.ink)
+                    }
+                    if (onCollapse != null) DeskIconButton(onCollapse) {
+                        Glyph(Mark.Sidebar, stringResource(if (collapsed) Res.string.desk_ui_expand else Res.string.desk_ui_collapse))
+                    }
                 }
             }
-            val groups = listOf(
-                Res.string.desk_daily to listOf(0, 1, 8, 7, 6),
-                Res.string.desk_growth to listOf(2, 4, 3, 5),
-                Res.string.desk_tools to listOf(9, 10)
-            )
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            val groups = SidebarPage.groups
+            val hiddenGroups = remember { mutableStateListOf<Int>() }
+            LaunchedEffect(selectedItem, collapsed) {
+                hiddenGroups.remove(groups.indexOfFirst { selectedItem in it.second })
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = edge)) {
                 val scroll = rememberScrollState()
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll).selectableGroup()) {
-                    groups.forEachIndexed { groupIndex, (label, indices) ->
+                    groups.forEachIndexed { groupIndex, (label, pages) ->
                         if (collapsed) {
                             if (groupIndex != 0) Divider(Modifier.padding(horizontal = 9.dp, vertical = 6.dp), color = colors.border)
                         } else {
-                            Text(stringResource(label), style = MaterialTheme.typography.caption,
-                                fontWeight = FontWeight.Medium, color = colors.muted,
-                                modifier = Modifier.padding(start = 13.dp, top = if (groupIndex == 0) 4.dp else if (dense) 8.dp else 15.dp, bottom = if (dense) 4.dp else 8.dp))
+                            if (groupIndex > 0) Spacer(Modifier.height(if (dense) AppDimens.space8 else AppDimens.space16))
+                            val expanded = groupIndex !in hiddenGroups
+                            Row(
+                                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                                    .pointerHoverIcon(PointerIcon.Hand)
+                                    .clickable(role = Role.Button) {
+                                        if (expanded) hiddenGroups.add(groupIndex) else hiddenGroups.remove(groupIndex)
+                                    }.padding(horizontal = edge).heightIn(min = 24.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(stringResource(label), style = MaterialTheme.typography.caption,
+                                    color = colors.muted, fontWeight = FontWeight.Medium)
+                                Glyph(if (expanded) Mark.Down else Mark.Next,
+                                    stringResource(if (expanded) Res.string.growthx_collapsed else Res.string.growthx_expand),
+                                    Modifier.size(14.dp), colors.muted)
+                            }
+                            Spacer(Modifier.height(AppDimens.space4))
                         }
-                        indices.forEach { i ->
-                            NavigationItem(items[i], i, selectedItem == i, collapsed, pixel, dense, if (i == 7) timer else null) { onItemSelected(i) }
+                        if (collapsed || groupIndex !in hiddenGroups) pages.forEach { page ->
+                            NavigationItem(page, selectedItem == page, collapsed, pixel, dense,
+                                if (page == SidebarPage.Pomodoro) timer else null) { onItemSelected(page) }
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -89,20 +102,20 @@ internal fun AppSidebar(
                 }
             }
             if (collapsed || coinValue == null) Divider(color = colors.border)
-            Column(Modifier.padding(vertical = if (dense) 5.dp else 9.dp).fillMaxWidth(),
+            Column(Modifier.padding(horizontal = edge, vertical = if (dense) 5.dp else 9.dp).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 if (coinValue != null && !collapsed) {
-                    SidebarGrowth(coinLabel, highlights, dense) { onItemSelected(2) }
+                    SidebarGrowth(coinLabel, highlights, dense) { onItemSelected(SidebarPage.Status) }
                     Spacer(Modifier.height(if (dense) 3.dp else 6.dp))
                 }
                 Row(
                     Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
-                        .pointerHoverIcon(PointerIcon.Hand).clickable { onItemSelected(10) }.padding(10.dp),
-                    horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.spacedBy(9.dp),
+                        .pointerHoverIcon(PointerIcon.Hand).clickable { onItemSelected(SidebarPage.Settings) }.padding(horizontal = if (collapsed) 0.dp else edge, vertical = 10.dp),
+                    horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.spacedBy(AppDimens.space12),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Glyph(Mark.Phone, if (collapsed) connectionLabel else null, Modifier.size(19.dp),
-                        if (connected) colors.success else colors.muted)
+                    Glyph(Mark.Phone, if (collapsed) connectionLabel else null, Modifier.size(AppDimens.sidebarIcon),
+                        if (collapsed && connected) colors.success else colors.muted)
                     if (!collapsed) {
                         Text(connectionLabel, Modifier.weight(1f), style = MaterialTheme.typography.body2, color = colors.muted)
                         Box(Modifier.size(8.dp).background(if (connected) colors.success else colors.muted, CircleShape))
@@ -116,14 +129,20 @@ internal fun AppSidebar(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NavigationItem(label: String, index: Int, selected: Boolean, compact: Boolean, pixel: Boolean, dense: Boolean, timer: DesktopTimer?, onClick: () -> Unit) {
+private fun NavigationItem(
+    page: SidebarPage, selected: Boolean, compact: Boolean, pixel: Boolean, dense: Boolean,
+    timer: DesktopTimer?, onClick: () -> Unit,
+) {
+    val region = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected) { if (selected) region.bringIntoView() }
+    val label = stringResource(page.label)
     val colors = LocalAppPalette.current
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val hovered by source.collectIsHoveredAsState()
     val shape = RoundedCornerShape(10.dp)
     val activeInk = colors.accentInk
-    val hotkey = if (index == 10) "," else ((index + 1) % 10).toString()
+    val hotkey = page.shortcut
     val prefix = if (System.getProperty("os.name").startsWith("Mac")) "⌘" else "Ctrl+"
     TooltipArea(tooltip = {
         Surface(shape = MaterialTheme.shapes.small, color = colors.ink, contentColor = colors.page) {
@@ -132,7 +151,7 @@ private fun NavigationItem(label: String, index: Int, selected: Boolean, compact
         }
     }, delayMillis = 550) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp)
+            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(region).padding(vertical = 1.dp)
                 .clip(shape).background(when {
                     selected -> colors.accentSoft
                     hovered -> colors.hover
@@ -140,11 +159,11 @@ private fun NavigationItem(label: String, index: Int, selected: Boolean, compact
                 }).then(if (focused) Modifier.border(2.dp, activeInk, shape) else Modifier)
                 .pointerHoverIcon(PointerIcon.Hand)
                 .selectable(selected, source, null, role = Role.Tab, onClick = onClick)
-                .heightIn(min = if (compact || dense) 36.dp else 42.dp).padding(horizontal = if (compact) 4.dp else 13.dp, vertical = if (dense) 5.dp else 8.dp),
+                .heightIn(min = if (compact || dense) 36.dp else AppDimens.controlHeight).padding(horizontal = if (compact) 4.dp else AppDimens.sidebarInset, vertical = if (dense) 5.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(13.dp),
+            horizontalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(AppDimens.space12),
         ) {
-            Glyph(marks[index], if (compact) label else null, Modifier.size(20.dp),
+            Glyph(page.icon, if (compact) label else null, Modifier.size(AppDimens.sidebarIcon),
                 if (selected) activeInk else colors.muted, if (selected) 2.1f else 1.75f, pixel = pixel)
             if (!compact) Text(label, modifier = Modifier.weight(1f), color = if (selected) activeInk else colors.ink,
                 style = MaterialTheme.typography.body1, maxLines = 2, overflow = TextOverflow.Ellipsis,

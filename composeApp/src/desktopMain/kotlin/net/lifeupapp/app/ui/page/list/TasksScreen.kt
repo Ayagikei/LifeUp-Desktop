@@ -38,7 +38,6 @@ fun TasksScreen(modifier: Modifier = Modifier) {
     var lists by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var archive by remember { mutableStateOf<TaskCategory?>(null) }
-    var menu by remember { mutableStateOf(false) }
     val current = state.categories.find { it.id == state.currentCategoryId }
     val views = TaskView.entries.map { view ->
         val label = stringResource(view.label)
@@ -55,15 +54,12 @@ fun TasksScreen(modifier: Modifier = Modifier) {
             modifier = Modifier.weight(1f),
             items = state.items,
             rewardCatalog = rewardCatalog,
-            categoryExpanded = menu,
             categories = views + state.categories,
             selectedCategory = current ?: views.find { it.id == state.currentCategoryId },
             onItemClicked = { id -> if (!busy) model.open(state.items.find { it.id == id }) },
             onItemDoneChanged = { model.complete(it) },
             busy = busy,
-            onCategoryClicked = { menu = false; model.onRefresh(it, false) },
-            onCategoryExpended = { menu = true },
-            onCategoryDismissed = { menu = false },
+            onCategoryClicked = { model.onRefresh(it, false) },
             onRefreshClick = { rewardCatalog.refresh(); model.onRefresh() },
             onAddClicked = { action.clear(); adding = true },
             onAddCategoryClicked = { action.clear(); lists = true },

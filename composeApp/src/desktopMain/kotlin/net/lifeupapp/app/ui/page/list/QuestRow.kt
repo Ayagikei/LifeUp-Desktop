@@ -44,9 +44,9 @@ internal fun QuestRow(
         Modifier.fillMaxWidth().background(if (hover || focused) theme.hover else theme.page)
             .then(if (focused) Modifier.border(2.dp, theme.accentInk) else Modifier)
             .pointerHoverIcon(PointerIcon.Hand).clickable(source, indication = null, enabled = !busy, onClick = open)
-            .padding(start = 8.dp, end = 18.dp, top = 13.dp, bottom = 13.dp),
+            .padding(start = 8.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically) {
             TaskCheck(item, busy, complete)
             Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

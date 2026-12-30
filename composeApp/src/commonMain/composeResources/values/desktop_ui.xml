@@ -12,6 +12,9 @@
     <string name="desk_ui_late">Overdue</string>
     <string name="desk_ui_tomorrow">Tomorrow</string>
     <string name="desk_ui_done">Mark %1$s complete</string>
+    <string name="desk_quantity_plus">Increase %1$s by one</string>
+    <string name="desk_quantity_minus">Decrease %1$s by one</string>
+    <string name="desk_ui_find_list">Find a list</string>
     <string name="desk_ui_change">Select list</string>
     <string name="desk_ui_open">Open %1$s</string>
     <string name="desk_ui_back">Clear filters</string>

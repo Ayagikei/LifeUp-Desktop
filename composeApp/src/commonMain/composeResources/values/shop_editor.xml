@@ -37,6 +37,7 @@
     <string name="shopx_limit_error">Each active limit needs a positive whole number.</string>
     <string name="shopx_limits">Quantity limits</string>
     <string name="shopx_link">Link to open</string>
+    <string name="shopx_all_items">All items</string>
     <string name="shopx_list">Item list</string>
     <string name="shopx_lists">Lists</string>
     <string name="shopx_load">Could not load the shop. Refresh to try again.</string>

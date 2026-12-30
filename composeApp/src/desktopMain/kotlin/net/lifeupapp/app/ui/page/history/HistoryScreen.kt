@@ -22,8 +22,6 @@ import androidx.compose.ui.platform.LocalDensity
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import net.lifeupapp.app.ui.theme.LocalAppPalette
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import net.lifeupapp.app.ui.AppStore
 import net.lifeupapp.app.ui.CloudChange
 import net.lifeupapp.app.ui.OnCloudChange
@@ -68,9 +66,12 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
         PageScaffold(
             modifier = Modifier.weight(1f),
             title = { Text(stringResource(Res.string.module_history)) },
-            actions = { DeskIconButton({ if (showRewards) catalog.refresh(); store.load() }, enabled = !busy) {
-                Icon(Icons.Default.Refresh, stringResource(Res.string.taskx_refresh))
-            } },
+            actions = {
+                HeaderRefresh(stringResource(Res.string.taskx_refresh), {
+                    if (showRewards) catalog.refresh()
+                    store.load()
+                }, enabled = !busy)
+            },
         ) {
             Column {
                 val date = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL) }
@@ -101,7 +102,7 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
                 val filtered = query.isNotBlank() || remote && dates != HistorySearch()
                 StateLayout(state.pageState, Modifier.weight(1f).fillMaxWidth(),
                     stringResource(if (filtered) Res.string.taskx_no_match else Res.string.empty_history)) {
-                    AppList(listState = listState, onNearEnd = {
+                    AppList(listState = listState, spacing = 0.dp, onNearEnd = {
                         if ((remote || query.isBlank()) && !busy && !state.moreError) store.load(true)
                     }) {
                         if (showRewards && (catalog.itemError || catalog.skillError)) item { RewardRetry(catalog) }
@@ -110,12 +111,18 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
                         }
                         itemsIndexed(visible, key = { index, task -> task.id ?: "record-$index" }) { index, task ->
                             val end = task.endTime.realDate()?.let { localDateTime(it) }
-                            val previous = visible.getOrNull(index - 1)?.endTime?.realDate()?.let { localDateTime(it) }
-                            if (end != null && previous?.toLocalDate() != end.toLocalDate()) {
-                                Text(date.format(end), Modifier.padding(top = 8.dp, bottom = 10.dp),
-                                    style = MaterialTheme.typography.subtitle1)
+                            fun dayAt(i: Int) = visible.getOrNull(i)?.endTime?.realDate()?.let { localDateTime(it).toLocalDate() }
+                            val first = index == 0 || dayAt(index - 1) != end?.toLocalDate()
+                            val last = index == visible.lastIndex || dayAt(index + 1) != end?.toLocalDate()
+                            if (first && end != null) {
+                                Text(date.format(end), Modifier.padding(top = 4.dp, bottom = 8.dp),
+                                    color = LocalAppPalette.current.muted, style = MaterialTheme.typography.subtitle2)
                             }
-                            HistoryRow(task, end?.format(time), busy, catalog.takeIf { showRewards }, query.trim()) { pending = task to it }
+                            AppCard(Modifier.padding(bottom = if (last) 16.dp else 0.dp),
+                                group = CardGroup(first, last, dividerInset = 66.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
+                                HistoryRow(task, end?.format(time), busy, catalog.takeIf { showRewards }, query.trim()) { pending = task to it }
+                            }
                         }
                         if (state.hasMore) item {
                             if (state.moreError) Text(stringResource(Res.string.taskx_refresh_failed), color = MaterialTheme.colors.error)
@@ -184,45 +191,43 @@ private fun HistoryRow(task: Task, time: String?, busy: Boolean, catalog: Reward
         3 -> Triple(Res.string.taskx_given_up, colors.muted, Mark.Close)
         else -> Triple(Res.string.common_unknown, colors.muted, Mark.History)
     }
-    AppCard {
-        BoxWithConstraints {
-            val compact = maxWidth < 530.dp * LocalDensity.current.fontScale
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(36.dp).background(color.copy(.1f), CircleShape), contentAlignment = Alignment.Center) {
-                    Glyph(mark, tint = color, weight = 2.3f)
+    BoxWithConstraints {
+        val compact = maxWidth < 530.dp * LocalDensity.current.fontScale
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(36.dp).background(color.copy(.1f), CircleShape), contentAlignment = Alignment.Center) {
+                Glyph(mark, tint = color, weight = 2.3f)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(task.nameExtended.ifBlank { task.name }, style = MaterialTheme.typography.subtitle1)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(label), style = MaterialTheme.typography.caption, color = color)
+                    if (time != null) Text(time, style = MaterialTheme.typography.caption, color = colors.muted)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(task.nameExtended.ifBlank { task.name }, style = MaterialTheme.typography.subtitle1)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(stringResource(label), style = MaterialTheme.typography.caption, color = color)
-                        if (time != null) Text(time, style = MaterialTheme.typography.caption, color = colors.muted)
+                if (task.notes.isNotBlank()) Text(task.notes, style = MaterialTheme.typography.body2, color = colors.muted)
+                if (catalog != null) RewardStrip(task.rewards(), catalog, Modifier.padding(top = 4.dp))
+                task.subTasks.filter { child ->
+                    if (query.isBlank()) catalog != null && !child.rewards(task).empty
+                    else catalog?.matchesChild(task, child, query) ?: child.todo.contains(query, true)
+                }.forEach { child ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Glyph(Mark.List, modifier = Modifier.size(16.dp), tint = colors.muted)
+                        Text(child.todo, style = MaterialTheme.typography.body2)
                     }
-                    if (task.notes.isNotBlank()) Text(task.notes, style = MaterialTheme.typography.body2, color = colors.muted)
-                    if (catalog != null) RewardStrip(task.rewards(), catalog, Modifier.padding(top = 4.dp))
-                    task.subTasks.filter { child ->
-                        if (query.isBlank()) catalog != null && !child.rewards(task).empty
-                        else catalog?.matchesChild(task, child, query) ?: child.todo.contains(query, true)
-                    }.forEach { child ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Glyph(Mark.List, modifier = Modifier.size(16.dp), tint = colors.muted)
-                            Text(child.todo, style = MaterialTheme.typography.body2)
-                        }
-                        if (catalog != null) RewardStrip(child.rewards(task), catalog, Modifier.padding(start = 22.dp))
-                    }
+                    if (catalog != null) RewardStrip(child.rewards(task), catalog, Modifier.padding(start = 22.dp))
                 }
-                if (task.id != null) {
-                    val commands = HistoryCommand.entries.filter { it.available(task.status) }
-                    if (!compact) DeskTextButton({ request(commands.first()) }, enabled = !busy) {
-                        Text(stringResource(commands.first().title))
-                    }
-                    MoreActions(!busy) { close ->
-                        commands.drop(if (compact) 0 else 1).forEach { command ->
-                            val delete = command == HistoryCommand.DELETE
-                            if (delete) Divider(Modifier.padding(vertical = 5.dp), color = colors.border)
-                            DropdownMenuItem({ close(); request(command) }) {
-                                Text(stringResource(command.title), color = if (delete) colors.error else colors.ink)
-                            }
+            }
+            if (task.id != null) {
+                val commands = HistoryCommand.entries.filter { it.available(task.status) }
+                if (!compact) DeskTextButton({ request(commands.first()) }, enabled = !busy) {
+                    Text(stringResource(commands.first().title))
+                }
+                MoreActions(!busy) { close ->
+                    commands.drop(if (compact) 0 else 1).forEach { command ->
+                        val delete = command == HistoryCommand.DELETE
+                        if (delete) Divider(Modifier.padding(vertical = 5.dp), color = colors.border)
+                        DropdownMenuItem({ close(); request(command) }) {
+                            Text(stringResource(command.title), color = if (delete) colors.error else colors.ink)
                         }
                     }
                 }

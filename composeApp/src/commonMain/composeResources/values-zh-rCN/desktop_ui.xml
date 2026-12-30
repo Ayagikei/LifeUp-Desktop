@@ -12,6 +12,9 @@
     <string name="desk_ui_late">已逾期</string>
     <string name="desk_ui_tomorrow">明天</string>
     <string name="desk_ui_done">完成任务 %1$s</string>
+    <string name="desk_quantity_plus">将%1$s加一</string>
+    <string name="desk_quantity_minus">将%1$s减一</string>
+    <string name="desk_ui_find_list">搜索清单</string>
     <string name="desk_ui_change">切换清单</string>
     <string name="desk_ui_open">查看 %1$s</string>
     <string name="desk_ui_back">清除筛选</string>
