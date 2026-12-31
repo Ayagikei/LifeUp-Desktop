@@ -55,3 +55,9 @@ the [LifeUp SDK](https://github.com/Ayagikei/LifeUp-SDK).
 We're glad to review your pull requests. Please free feel to improve this project.
 
 Please follow our commit message standard. Other than that, there are no special requirements.
+
+### License
+
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE) is a source-available license, not standard MIT. It excludes Anthropic and the other parties defined in Section 2(a). Under Section 2(c), independent users may choose their own tools for their own non-Anthropic purposes.
+
+This license covers the project's own code. The [HONOR Sans font](composeApp/src/commonMain/composeResources/font/LICENSE.txt), icons and other separately licensed or rights-reserved materials retain their own terms.
