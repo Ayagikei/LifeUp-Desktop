@@ -37,7 +37,10 @@ internal fun AchievementEditorContent(
     var coin by remember { mutableStateOf((item?.coin ?: 0).toString()) }
     var variable by remember { mutableStateOf((item?.coinVariable ?: 0).toString()) }
     val originalSkills = item?.skills?.toSet()
-    var skills by remember { mutableStateOf(originalSkills ?: if (item == null || item.exp == 0) emptySet() else null) }
+    val initialSkills = originalSkills ?: if (item == null || item.exp == 0) emptySet() else null
+    var skills by remember { mutableStateOf(initialSkills) }
+    val initialSecret = if (item == null) false else item.secret
+    var secret by remember { mutableStateOf(initialSecret) }
     var autoUse by remember { mutableStateOf(item?.autoUseItem ?: false) }
     var writeFeeling by remember { mutableStateOf(item?.writeFeeling ?: false) }
     val byId = item != null && "achievement.condition_ids" in rememberApiCapabilities() &&
@@ -47,6 +50,10 @@ internal fun AchievementEditorContent(
     var rewards by remember { mutableStateOf(originalRewards) }
     val replacing = !original.isNullOrEmpty() && rows != original
     var confirming by remember { mutableStateOf(false) }
+    val pristine = item != null && name == item.name && desc == item.desc && icon == null && category == item.categoryId &&
+        exp == item.exp.toString() && coin == item.coin.toString() && variable == item.coinVariable.toString() &&
+        skills == initialSkills && rewards == originalRewards && autoUse == (item.autoUseItem ?: false) &&
+        writeFeeling == (item.writeFeeling ?: false) && secret == initialSecret && rows == original.orEmpty()
     val problem = when {
         name.isBlank() -> AchTab.BASIC to Res.string.desk_ach_need_name
         name != item?.name && name.trim().length > 500 -> AchTab.BASIC to Res.string.desk_ach_name_long
@@ -71,6 +78,7 @@ internal fun AchievementEditorContent(
             addAll(requireNotNull(skillParams))
             if (autoUse != (item?.autoUseItem ?: false)) add("auto_use_item" to autoUse.toString())
             if (writeFeeling != (item?.writeFeeling ?: false)) add("write_feeling" to writeFeeling.toString())
+            secret?.takeIf { it != initialSecret }?.let { add("secret" to it.toString()) }
             if (rewards != originalRewards) add("items" to rewards.toItemJson())
             if (original != null && rows != original) {
                 if (byId) add("condition_ids" to "true")
@@ -96,7 +104,7 @@ internal fun AchievementEditorContent(
             color = MaterialTheme.colors.error, style = MaterialTheme.typography.body2)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
             DeskTextButton(cancel, enabled = !actions.busy) { Text(stringResource(Res.string.cancel)) }
-            DeskButton({ if (replacing) confirming = true else save() }, enabled = problem == null && !actions.busy) {
+            DeskButton({ if (replacing) confirming = true else save() }, enabled = !pristine && problem == null && !actions.busy) {
                 Text(stringResource(if (item == null) Res.string.achievement_add else Res.string.achievement_save))
             }
         }
@@ -113,12 +121,22 @@ internal fun AchievementEditorContent(
                     if (item == null || item.writeFeeling != null) {
                         DeskCheckbox(stringResource(Res.string.ach_write_feeling), writeFeeling) { writeFeeling = it }
                     }
+                    if (initialSecret != null) {
+                        DeskCheckbox(stringResource(Res.string.ach_hidden), secret == true) { secret = it }
+                    } else {
+                        FormLabel(Res.string.ach_hidden)
+                        val choices = listOf(null, true, false)
+                        SegmentedChoice(listOf(Res.string.growthx_unchanged, Res.string.achievement_secret,
+                            Res.string.achievement_unsecret).map { stringResource(it) }, choices.indexOf(secret),
+                            { secret = choices[it] })
+                    }
                     FormLabel(Res.string.desk_ach_list)
                     NamePicker(data.categories.filter { it.type == AchievementCategory.AchievementType.USER.type }
                         .mapNotNull { cat -> cat.id?.let { PickerOption(it, cat.name) } },
                         category, { category = it }, allowClear = false)
                 }
                 IconChoices(icon, item != null) { icon = it }
+                if (item?.id != null) AchievementMaintenance(item, actions, pristine, close)
             }
             AchTab.CONDITIONS -> MarketSection(stringResource(Res.string.growthx_conditions), Mark.Check) {
                 when {
@@ -127,7 +145,10 @@ internal fun AchievementEditorContent(
                     else -> {
                         Text(stringResource(if (rows.isEmpty()) Res.string.desk_ach_manual_help else Res.string.desk_ach_rule_help),
                             color = LocalAppPalette.current.muted, style = MaterialTheme.typography.body2)
-                        ConditionEditor(rows, options, catalog) { rows = it }
+                        val trigger: ((Long) -> Unit)? = if (!pristine || actions.busy) null else { id ->
+                            actions.send("unlock_condition", listOf("id" to id.toString()), close)
+                        }
+                        ConditionEditor(rows, options, catalog, trigger) { rows = it }
                         if (replacing) Text(stringResource(if (byId) Res.string.ach_changed_conditions else Res.string.growthx_replace),
                             style = MaterialTheme.typography.body2, color = MaterialTheme.colors.error)
                     }
@@ -165,6 +186,30 @@ internal fun AchievementEditorContent(
     }
 }
 
+@Composable
+private fun AchievementMaintenance(item: Achievement, actions: GrowthActions, pristine: Boolean, close: () -> Unit) {
+    var confirm by remember { mutableStateOf<String?>(null) }
+    val enabled = pristine && !actions.busy
+    DetailSection {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (item.status != 0) DeskOutline({ confirm = "unlocked" }, enabled = enabled) {
+                Text(stringResource(Res.string.achievement_lock))
+            }
+            DeskTextButton({ confirm = "delete" }, enabled = enabled) {
+                Text(stringResource(Res.string.achievement_delete), color = MaterialTheme.colors.error)
+            }
+        }
+    }
+    confirm?.let { key ->
+        val deleting = key == "delete"
+        ConfirmDialog(item.name,
+            if (deleting) stringResource(Res.string.growthx_delete, item.name) else stringResource(Res.string.ach_reset_warning),
+            onConfirm = {
+                confirm = null
+                if (enabled) actions.send("achievement", listOf("edit_id" to item.id.toString(), key to deleting.toString()), close)
+            }, onDismiss = { confirm = null })
+    }
+}
 @Composable
 private fun RewardSkills(catalog: RewardCatalog, selected: Set<Long>?, editing: Boolean, change: (Set<Long>?) -> Unit) {
     FormLabel(Res.string.growthx_skill_reward)

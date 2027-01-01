@@ -13,7 +13,9 @@
     <string name="tmx_none">未關聯任務</string>
     <string name="tmx_unknown">找不到已關聯的任務。</string>
     <string name="tmx_locked">暫停專注倒數計時後可更換任務。</string>
-    <string name="tmx_background">手機不允許在背景啟動計時。開始或繼續計時前，請先在手機上開啟人升。</string>
+    <string name="tmx_background">請在手機上將人升保持在前景，或允許雲人升顯示懸浮視窗。</string>
+    <string name="tmx_observed">手機顯示所選計時器正在執行。</string>
+    <string name="tmx_launch_unconfirmed">尚未確認計時是否開始。請解鎖手機，開啟人升確認計時狀態後再決定是否重試。如無法自動開啟，請允許雲人升顯示懸浮視窗。</string>
     <string name="tmx_loading">正在讀取手機計時狀態…</string>
     <string name="tmx_error">載入失敗，請重新整理重試。</string>
     <string name="tmx_failed">操作失敗，請先在手機上核對結果再重試。</string>

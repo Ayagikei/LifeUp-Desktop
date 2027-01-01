@@ -38,7 +38,7 @@
     <string name="snackbar_complete_task">完成了任務！\n桌面版暫時不支持撤銷，如果需要請去手機上操作。</string>
     <string name="snackbar_purchase_item">購買成功！</string>
     <string name="license">許可</string>
-    <string name="license_desc">developed by Kei (LifeUp Teams)\n\nicon designed by 下車君\n\nusing Honor HONOR Sans Font\n\npowered by Kotlin, Jetpack Compose and Compose Desktop</string>
+    <string name="license_desc">developed by Kei (LifeUp Teams)\n\nusing Honor HONOR Sans Font\n\npowered by Kotlin, Jetpack Compose and Compose Desktop</string>
     <string name="auto_detect">自動檢測</string>
     <string name="auto_detect_dialog_title">自動檢測</string>
     <string name="auto_detect_dialog_empty_desc">未檢測到《雲人升》服務。\n\n請確認你的《雲人升》處於同一局域網，並且啟動了服務。\n\n你可以嘗試重新開啟服務，或稍後重試。</string>

@@ -2,7 +2,7 @@
     <string name="desk_wait_unlock">條件已達成。請在手機上開啟人升，再重新整理確認能否領取獎勵。</string>
     <string name="desk_more">更多操作</string>
     <string name="desk_coins">%1$s 金幣</string>
-    <string name="desk_automate">由外部捷徑完成</string>
+    <string name="desk_automate">由外部 API 完成</string>
     <string name="desk_calls">捷徑觸發次數</string>
     <string name="desk_repeat_calls">每觸發指定次數的捷徑</string>
     <string name="desk_auth">存取權杖不正確，請核對雲人升裡顯示的權杖。</string>

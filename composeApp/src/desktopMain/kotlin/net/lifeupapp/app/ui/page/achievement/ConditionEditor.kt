@@ -81,6 +81,7 @@ internal fun ConditionEditor(
     rows: List<ConditionRow>,
     options: Map<Relation, List<PickerOption>>,
     catalog: RewardCatalog,
+    onTrigger: ((Long) -> Unit)?,
     onChange: (List<ConditionRow>) -> Unit,
 ) {
     val types = conditionLabels.map { (type, label) -> PickerOption(type.toLong(), stringResource(label)) }
@@ -119,6 +120,9 @@ internal fun ConditionEditor(
                 }
             }
         }
+        if (onTrigger != null && row.canTrigger(rows)) {
+            DeskOutline({ onTrigger(requireNotNull(row.id)) }) { Text(stringResource(Res.string.growthx_manual)) }
+        }
         Divider(color = LocalAppPalette.current.border)
     }
     DeskOutline({ onChange(rows + ConditionRow()) }) {
@@ -127,13 +131,13 @@ internal fun ConditionEditor(
     }
 }
 
+internal fun ConditionRow.canTrigger(saved: List<ConditionRow>) =
+    (type == 20 || type == 513) && (id ?: 0) > 0 && saved.singleOrNull { it.id == id } == this
 @Composable
 internal fun ConditionSummary(
     condition: AchievementCondition,
     options: Map<Relation, List<PickerOption>>,
     catalog: RewardCatalog,
-    actions: GrowthActions,
-    close: () -> Unit,
 ) {
     val label = stringResource(conditionLabels[condition.type] ?: Res.string.growthx_condition_unknown)
     val row = condition.toRow()
@@ -156,8 +160,6 @@ internal fun ConditionSummary(
             DeskTextButton({
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString("lifeup://api/unlock_condition?id=${condition.id}"))
             }) { Text(stringResource(Res.string.desk_copy_link)) }
-            DeskOutline({ actions.send("unlock_condition", listOf("id" to condition.id.toString()), close) },
-                enabled = !actions.busy) { Text(stringResource(Res.string.growthx_manual)) }
         }
     }
 }

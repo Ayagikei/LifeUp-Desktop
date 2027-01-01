@@ -31,20 +31,26 @@ internal fun TaskEditor(
     taskId: Long? = null,
     template: Boolean = false,
     catalog: RewardCatalog = rememberRewardCatalog(),
+    editingTask: Task? = null,
+    refreshSubtasks: () -> Unit = {},
+    refreshing: Boolean = false,
+    refreshFailed: Boolean = false,
     cancel: () -> Unit,
     saved: (Long?) -> Unit,
 ) {
-    val draftState = remember { mutableStateOf(initial) }
+    // A subtask refresh may replace the task snapshot. Keep both sides of the edit diff stable.
+    val baseline = remember(taskId) { initial }
+    val draftState = remember(taskId) { mutableStateOf(baseline) }
     var draft by draftState
     val pages = rememberSaveableStateHolder()
     var pendingTag by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf(TaskTab.BASIC) }
-    LaunchedEffect(catalog, tab) {
+    LaunchedEffect(catalog, tab, draft.skills.isNotEmpty(), draft.rewards.isNotEmpty()) {
         catalog.request(tab == TaskTab.REWARDS || draft.skills.isNotEmpty(),
             tab == TaskTab.REWARDS || draft.rewards.isNotEmpty())
     }
     var confirmReset by remember { mutableStateOf(false) }
-    val old = initial.takeIf { taskId != null }
+    val old = baseline.takeIf { taskId != null }
     val capabilities = rememberApiCapabilities()
     val issue = draft.issue(old, capabilities)
     val params = remember(draft, old, capabilities) { if (issue == null) draft.params(old, capabilities) else emptyList() }
@@ -75,7 +81,7 @@ internal fun TaskEditor(
         TaskNotice(action)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             DeskTextButton(onClick = cancel, enabled = !action.busy) { Text(stringResource(Res.string.cancel)) }
-            DeskButton(enabled = params.isNotEmpty() && !action.busy, onClick = {
+            DeskButton(enabled = params.isNotEmpty() && !pendingTag && !action.busy, onClick = {
                 if (old?.type == 1 && params.any { it.first in setOf("coin", "coin_var", "items", "exp", "target_times",
                         "task_type", "skills", "is_affect_shop_reward", "enable_proportional_settlement") })
                     confirmReset = true
@@ -89,7 +95,14 @@ internal fun TaskEditor(
         pages.SaveableStateProvider(tab.name) {
             when (tab) {
                 TaskTab.BASIC -> {
+                    if (!template) DraftTemplateActions(draft, categories, action, old, pendingTag) { draft = it }
                     TaskBasics(draftState, categories, taskId) { pendingTag = it }
+                    if (taskId != null && editingTask != null) {
+                        if (refreshFailed) DeskTextButton(refreshSubtasks, enabled = !refreshing && !action.busy) {
+                            Text(stringResource(Res.string.taskx_refresh_failed))
+                        }
+                        EditSubtasks(editingTask, action, catalog, refreshSubtasks, refreshing || refreshFailed)
+                    }
                     if (draft.rewardIssue(null) == null && !draft.rewardPreview().empty) AppCard(onClick = { tab = TaskTab.REWARDS }) {
                         RewardPreview(draft, catalog)
                     }

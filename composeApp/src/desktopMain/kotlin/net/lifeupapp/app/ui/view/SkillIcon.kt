@@ -32,29 +32,18 @@ fun SkillIcon(
         ColorMatrix().apply { setToSaturation(0f) }
     )
 
-    if (skill.type > Skill.SkillType.USER.type && skill.icon.isBlank()) {
-        Image(
-            painter = painterResource(getLocalIconFilePathBySkillType(skill.type)),
-            contentDescription = skill.name ?: "skill icon",
-            modifier = iconModifier,
-            colorFilter = colorFilter
-        )
-    } else {
+    androidx.compose.runtime.key(skill.id, skill.icon) {
         AsyncImage(
             condition = skill.icon.isNotBlank(),
-            load = {
-                loadImageBitmap(skill.icon)
-            },
-            painterFor = {
-                remember { BitmapPainter(it) }
-            },
-            contentDescription = skill.name ?: "skill icon",
+            load = { loadImageBitmap(skill.icon) },
+            painterFor = { remember(it) { BitmapPainter(it) } },
+            contentDescription = skill.name,
             modifier = iconModifier,
             colorFilter = colorFilter,
             onError = {
                 Image(
-                    painter = painterResource(Res.drawable.ic_pic_loading_cir),
-                    contentDescription = "skill icon",
+                    painter = painterResource(getLocalIconFilePathBySkillType(skill.type)),
+                    contentDescription = skill.name,
                     modifier = iconModifier,
                     colorFilter = colorFilter
                 )

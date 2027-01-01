@@ -35,6 +35,9 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
         val conflict: Boolean = false,
         val hasMore: Boolean = false
     ) {
+        fun loadFailed() = if (feelings.isEmpty()) copy(pageState = PageState.Error(""), hasMore = false)
+            else copy(failed = true)
+
         fun appendPage(page: List<Feelings>, pageSize: Int): FeelingsState {
             // 手机在前面插入新记录时，下一页可能重复返回上一页末尾的记录。
             val seen = feelings.mapNotNullTo(hashSetOf()) { it.id }
@@ -65,7 +68,7 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                state = state.copy(pageState = PageState.Content, failed = true)
+                state = state.loadFailed()
             } finally {
                 if (isActive) fetching = false
             }

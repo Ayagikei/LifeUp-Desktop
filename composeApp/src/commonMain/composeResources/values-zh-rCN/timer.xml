@@ -13,7 +13,9 @@
     <string name="tmx_none">未关联任务</string>
     <string name="tmx_unknown">找不到已关联的任务。</string>
     <string name="tmx_locked">暂停专注倒计时后可更换任务。</string>
-    <string name="tmx_background">手机不允许在后台启动计时。开始或继续计时前，请先在手机上打开人升。</string>
+    <string name="tmx_background">请在手机上将人升保持在前台，或允许云人升显示悬浮窗。</string>
+    <string name="tmx_observed">手机显示所选计时器正在运行。</string>
+    <string name="tmx_launch_unconfirmed">尚未确认计时是否开始。请解锁手机，打开人升核对计时状态后再决定是否重试。如无法自动打开，请允许云人升显示悬浮窗。</string>
     <string name="tmx_loading">正在读取手机计时状态…</string>
     <string name="tmx_error">加载失败，请刷新重试。</string>
     <string name="tmx_failed">操作失败，请先在手机上核对结果再重试。</string>

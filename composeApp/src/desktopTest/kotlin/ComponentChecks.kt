@@ -17,6 +17,14 @@ import net.lifeupapp.app.ui.page.pomodoro.TimerModes
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asComposeCanvas
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import net.lifeupapp.app.ui.theme.CoverStyle
+import net.lifeupapp.app.ui.theme.desktopIcon
+import net.lifeupapp.app.ui.text.DesktopLanguage
+import net.lifeupapp.app.ui.page.config.LanguagePicker
+import net.lifeupapp.app.ui.shell.AppSidebar
+import net.lifeupapp.app.ui.view.PageState
 import androidx.compose.ui.platform.PlatformContext
 import androidx.compose.ui.platform.PlatformRootForTest
 import androidx.compose.ui.scene.CanvasLayersComposeScene
@@ -34,7 +42,7 @@ import net.lifeupapp.app.ui.component.*
 import net.lifeupapp.app.ui.theme.AppTheme
 import net.lifeupapp.app.datasource.data.Skill
 import net.lifeupapp.app.datasource.data.ShopItem
-import net.lifeupapp.app.ui.page.item.Merchandise
+import net.lifeupapp.app.ui.page.item.*
 import net.lifeupapp.app.ui.page.item.ProductCard
 import net.lifeupapp.app.ui.page.item.artworkScale
 import net.lifeupapp.app.ui.shell.SidebarPage
@@ -44,7 +52,17 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Color
 import net.lifeupapp.app.ui.page.item.ShopDialog
 import net.lifeupapp.app.ui.page.item.ShopSection
-import net.lifeupapp.app.ui.page.list.TaskAction
+import net.lifeupapp.app.ui.page.list.*
+import net.lifeupapp.app.ui.page.achievement.*
+import net.lifeupapp.app.ui.page.status.SkillDetail
+import net.lifeupapp.app.ui.ConnectionStatus
+import net.lifeupapp.app.ui.page.config.PairingIntro
+import androidx.compose.foundation.background
+import androidx.compose.material.MaterialTheme
+import net.lifeupapp.app.ui.theme.ThemeStyle
+import net.lifeupapp.app.datasource.data.*
+import net.lifeupapp.app.datasource.PhoneRejection
+import androidx.compose.material.Surface as Panel
 import net.lifeupapp.app.ui.page.list.add.*
 import org.jetbrains.compose.resources.getString
 
@@ -66,6 +84,8 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
             }
         }
     }
+    val zh = java.util.Locale.getDefault().language == "zh"
+    fun sample(zhText: String, enText: String) = if (zh) zhText else enText
     val surface = Surface.makeRasterN32Premul(600, 670)
     val scene = CanvasLayersComposeScene(density = Density(1f), size = IntSize(600, 670),
         coroutineContext = coroutineContext, composeSceneContext = context)
@@ -79,6 +99,7 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
     }
     suspend fun frame() {
         repeat(3) {
+            surface.canvas.clear(org.jetbrains.skia.Color.TRANSPARENT)
             scene.render(surface.canvas.asComposeCanvas(), System.nanoTime())
             delay(20)
         }
@@ -454,6 +475,392 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         check(getString(Res.string.desktop_link_copy) in labels())
         click(getString(Res.string.shopx_edit))
         check(opened == ShopDialog.Edit(stocked, stocked.categoryId))
+
+        fun snapshot(name: String) {
+            val dir = System.getenv("LIFEUP_DESKTOP_SCREENSHOTS") ?: return
+            surface.makeImageSnapshot().use { image ->
+                checkNotNull(image.encodeToData()).use { data ->
+                    java.io.File(dir, "$name.png").writeBytes(data.bytes)
+                }
+            }
+        }
+        var export: Pair<String, Boolean>? = null
+        scene.setContent {
+            AppTheme(useDarkTheme = false) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colors.background).padding(24.dp)) {
+                    Panel(Modifier.width(480.dp), shape = MaterialTheme.shapes.medium) {
+                        net.lifeupapp.app.ui.page.feelings.ExportOptions({}) { pattern, fav -> export = pattern to fav }
+                    }
+                }
+            }
+        }
+        frame()
+        snapshot("export")
+        click(getString(Res.string.feelings_export_group_by_month))
+        click(getString(Res.string.routine_export_favorites))
+        click(getString(Res.string.desk_export))
+        check(export == ("yyyy-MM" to true))
+
+        var language by mutableStateOf(DesktopLanguage.SYSTEM)
+        scene.setContent {
+            AppTheme(useDarkTheme = false) {
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colors.background).padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    AppCard { LanguagePicker(language, DesktopLanguage.SYSTEM) { language = it } }
+                    FeedbackBanner(org.jetbrains.compose.resources.stringResource(Res.string.pc_tested), FeedbackTone.Info, floating = true) {}
+                    Box(Modifier.fillMaxWidth().height(248.dp)) { ComputerReminder(null, 0) {} }
+                }
+            }
+        }
+        frame()
+        click(getString(Res.string.desktop_language_system))
+        click("English")
+        check(language == DesktopLanguage.ENGLISH && getString(Res.string.desktop_language_restart) in labels())
+        check(getString(Res.string.computer_runtime_done) in labels())
+        // Let the dropdown exit before capturing the resulting settings state.
+        kotlinx.coroutines.withTimeout(5000) {
+            while (getString(Res.string.desktop_language_system) in labels()) frame()
+        }
+        snapshot("language")
+        val voucher = ShopItem.builder {
+            setId(97); setName(sample("Steam 游戏券", "Steam game voucher")); setPrice(100); setOwnNumber(3); setStockNumber(-1)
+            setDesc(sample("玩 30 分钟游戏，到点提醒我休息。", "Play for 30 minutes, then take a break."))
+            System.getenv("LIFEUP_DESKTOP_TEST_ICON")?.let { setIconUri(it) }
+        }.copy(effects = emptyList())
+        val sampleActions = listOf(
+            ComputerAction(ComputerKind.APP, when {
+                System.getProperty("os.name").startsWith("Windows") -> "C:\\Program Files\\Steam\\Steam.exe"
+                System.getProperty("os.name").startsWith("Mac") -> "/Applications/Steam.app"
+                else -> "/usr/bin/steam"
+            }),
+            ComputerAction(ComputerKind.COUNTDOWN, "30")
+        )
+        val profile = "169bc911-452a-463c-9e01-421c62bad610"
+        val sample = TradeSnapshot(ShopSession(1, profile), ItemIdentity(profile, 97L, 123), sampleActions)
+        var darkEffects by mutableStateOf(false)
+        var editingActions by mutableStateOf(false)
+        var tried: ComputerAction? = null
+        var used = 0
+        var saved: List<ComputerAction>? = null
+        scene.setContent {
+            AppTheme(useDarkTheme = darkEffects, style = ThemeStyle.MODERN) {
+                Panel(Modifier.fillMaxSize(), color = MaterialTheme.colors.background) {
+                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (editingActions) ComputerEditor(voucher.name, sampleActions, false,
+                            onCancel = { editingActions = false },
+                            onSave = { saved = it; editingActions = false }, onTest = { tried = it })
+                        else TradeEditor(ShopDialog.Trade(voucher, false), false, {},
+                            effects = { preview, _ -> check(preview.effects.isNullOrEmpty()) },
+                            computer = { TradeEffects(sample, false, false) { editingActions = true } }
+                        ) { used = it }
+                    }
+                }
+            }
+        }
+        frame()
+        check(voucher.name in labels() && labels().any { it.contains("30") })
+        if (voucher.icon.isNotBlank()) {
+            // Load the optional fixture through the production image loader before capture.
+            withContext(Dispatchers.IO) { net.lifeupapp.app.ui.view.loadImageBitmap(voucher.icon) }
+            frame()
+        }
+        snapshot("steam-use")
+        click(getString(Res.string.computer_editor_edit))
+        check(editingActions && used == 0)
+        snapshot("steam-editor")
+        darkEffects = true
+        frame()
+        snapshot("steam-editor-dark")
+        click(getString(Res.string.computer_editor_test))
+        check(tried == sampleActions.first() && used == 0)
+        click(getString(Res.string.shopx_save))
+        check(saved == sampleActions && !editingActions && used == 0)
+        frame()
+        snapshot("steam-use-dark")
+        click(getString(Res.string.btn_use))
+        check(used == 1)
+        for (status in ConnectionStatus.entries) {
+            val dark = status in setOf(ConnectionStatus.ONLINE, ConnectionStatus.BUSY)
+            scene.setContent {
+                AppTheme(useDarkTheme = dark, style = if (dark) ThemeStyle.JOURNAL else ThemeStyle.MODERN) {
+                    Panel(Modifier.fillMaxSize()) {
+                        Box(Modifier.padding(16.dp)) {
+                            AppCard(Modifier.width(320.dp), contentPadding = PaddingValues(0.dp)) {
+                                val address = if (status == ConnectionStatus.ONLINE)
+                                    org.jetbrains.compose.resources.stringResource(Res.string.desk_connected, "192.0.2.1", "13276")
+                                else null
+                                PairingIntro(status, address, if (address == null) ({}) else null,
+                                    Modifier.fillMaxWidth().background(MaterialTheme.colors.primary.copy(alpha = .07f)))
+                            }
+                        }
+                    }
+                }
+            }
+            frame()
+            check("Content Provider" in labels() && "HTTP" in labels())
+            check(getString(status.provider.label) in labels() && getString(status.http.label) in labels())
+            status.advice?.let { check(getString(it) in labels()) }
+            if (status == ConnectionStatus.ONLINE) check(getString(Res.string.desk_focus_without_phone) !in labels())
+            snapshot("connection-${status.name.lowercase()}")
+        }
+        val journal = Feelings(15, sample("今天没看配速，沿着河一直跑到了桥下。\n\n回程放慢脚步，才发现路边的桂花开了。",
+            "I left my watch at home and ran all the way to the bridge.\n\nWalking back, I noticed the first blossoms along the river."), true,
+            sample("傍晚的河堤", "An evening by the river"), 1790935200000L, emptyList(), 2)
+        var edited = false
+        var shared = false
+        var selectedFeeling: Feelings? = null
+        scene.setContent {
+            AppTheme(useDarkTheme = false, style = ThemeStyle.JOURNAL) {
+                net.lifeupapp.app.ui.page.feelings.FeelingsContent(
+                    items = listOf(journal), onItemClicked = { selectedFeeling = it },
+                    onEditClicked = { edited = true }, onFavoriteClicked = { error("Unexpected favorite write") },
+                    onDeleteClicked = { error("Unexpected deletion") }, onExportClicked = {},
+                    onRefreshClick = {}, onAttachmentClicked = {}, onAddClicked = {},
+                    pageState = net.lifeupapp.app.ui.view.PageState.Content,
+                )
+            }
+        }
+        frame()
+        click(journal.title)
+        check(selectedFeeling == journal && !edited)
+        scene.setContent {
+            AppTheme(useDarkTheme = false, style = ThemeStyle.JOURNAL) {
+                Panel(Modifier.height(460.dp)) { net.lifeupapp.app.ui.page.feelings.FeelingDetail(journal, { edited = true }, {}, { shared = true }) }
+            }
+        }
+        frame()
+        check(journal.content in labels() && getString(Res.string.feeling_detail_copy) in labels())
+        val favorite = getString(Res.string.utilityui_fav)
+        check(nodes().none { it.config.contains(SemanticsActions.OnClick) &&
+            it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(favorite) == true })
+        snapshot("feeling")
+        click(getString(Res.string.desk_editing))
+        click(getString(Res.string.feeling_detail_share))
+        check(edited && shared)
+        scene.setContent {
+            AppTheme(useDarkTheme = false, style = ThemeStyle.JOURNAL) {
+                Panel(Modifier.height(590.dp)) { net.lifeupapp.app.ui.page.feelings.FeelingSharePreview(journal, false) {} }
+            }
+        }
+        kotlinx.coroutines.withTimeout(15000L) {
+            do { frame() } while (nodes().none {
+                it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(journal.title) == true
+            })
+        }
+        snapshot("feeling-share")
+        val skill = Skill.builder {
+            setId(72); setType(1); setName(sample("力量", "Strength")); setLevel(6); setExp(940)
+            setCurrentLevelExp(140); setUntilNextLevelExp(60); setDesc("每一次锻炼都会带来成长。")
+        }
+        val attributes = SkillDirectory(this, { listOf(skill, skill.copy(id = 84, name = sample("耐力", "Endurance"), type = 4)) })
+        attributes.request().await().getOrThrow()
+        val rewards = RewardCatalog(this, directory = attributes)
+        val task = Task.builder {
+            setId(5); setName(sample("沿河慢跑", "Riverside run")); setNotes(sample("热身后，按舒服的节奏跑 3 公里。", "Warm up, then run an easy 3 km."))
+            setExp(24); setCoin(12); setSkillIds(listOf(72, 84))
+        }.copy(isFrozen = false, subTasks = listOf(SubTask(7, 1, sample("热身五分钟", "Warm up for five minutes"), 0, exp = 0)))
+        val example = task.copy(name = "做运动", notes = "", skillIds = listOf(72), exp = 200, coin = 5L, subTasks = emptyList())
+        renderHome(rewards, listOf(
+            example.copy(name = sample("写完报告", "Finish the report"),
+                notes = sample("整理访谈记录，补上最后一张图表。", "Review interviews and add the final chart."),
+                skillIds = emptyList(), coin = 45, exp = 25),
+            example.copy(name = sample("喝水", "Drink water"), countProgress = TaskCountProgress(5, 8), coin = 8, exp = 12),
+            task,
+            example.copy(name = sample("午间拉伸", "Lunchtime stretch"), exp = 10),
+            example.copy(name = sample("读一章小说", "Read a chapter"), skillIds = emptyList(), exp = 15, coin = 10),
+            example.copy(name = sample("整理旅行照片", "Sort trip photos"), skillIds = emptyList(), exp = 10, coin = 15),
+            example.copy(name = sample("睡前写日记", "Write in my journal"), skillIds = emptyList(), exp = 12, coin = 6)
+        ), zh)
+        for (legacy in listOf(true, false)) {
+            val shown = if (legacy) example.copy(skillIds = emptyList()) else example
+            scene.setContent {
+                AppTheme(useDarkTheme = false, style = ThemeStyle.MODERN) {
+                    Panel(Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(16.dp)) {
+                            AppCard { QuestRow(TodoItem(5, shown.name, shown, detailed = shown), 0, true, false,
+                                rewards, 240.dp, false, {}, {}) }
+                        }
+                    }
+                }
+            }
+            frame()
+            val hasStrength = roots.flatMap { it.semanticsOwner.unmergedRootSemanticsNode.descendants() }.any { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { skill.name in it } == true
+            }
+            check(hasStrength == !legacy)
+            snapshot(if (legacy) "skill-before" else "skill-after")
+        }
+        var phase by mutableStateOf(0)
+        val reason = "该事项尚未到开始时间！"
+        scene.setContent {
+            AppTheme(useDarkTheme = false) {
+                Panel {
+                    TaskViewport(Modifier, phase == 2, feedback = {
+                        TaskFeedback(phase == 1, if (phase == 2) Res.string.taskx_saved else null,
+                            when (phase) {
+                                3 -> PhoneRejection(reason)
+                                4 -> java.io.IOException("timeout")
+                                else -> null
+                            }, true) { phase = 0 }
+                    }) {
+                        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Spacer(Modifier.height(48.dp))
+                            AppCard { QuestRow(TodoItem(5, task.name, task, detailed = task), 0, true, phase == 1,
+                                rewards, 240.dp, false, {}, {}) }
+                        }
+                    }
+                }
+            }
+        }
+        frame()
+        val originalRow = labelBounds(task.name)
+        for (step in 1..4) {
+            phase = step
+            frame()
+            check(labelBounds(task.name) == originalRow)
+            if (step == 3) {
+                check(reason in visibleLabels() && getString(Res.string.taskx_failed) !in visibleLabels())
+                snapshot("notice")
+            }
+            if (step == 4) check(getString(Res.string.taskx_failed) in visibleLabels())
+        }
+        click(getString(Res.string.desk_ui_dismiss))
+        check(phase == 0 && labelBounds(task.name) == originalRow)
+        val daily = TaskCategory.builder { setId(105); setType(10); setName("今日计划") }
+        val regular = TaskCategory.builder { setId(0); setName("运动") }
+        val smart = listOf(daily.copy(id = -1, type = 0, name = "所有委托"), daily, daily.copy(id = 109, type = 20, name = "进行中"))
+        check(taskViews(smart) == listOf(TaskView.ALL, TaskView.DAY))
+        check(TaskView.DAY.source(smart) == daily && !daily.canHoldTasks() && regular.canHoldTasks())
+        check(taskViews(listOf(daily.copy(status = 1))) == listOf(TaskView.ALL))
+        val lists = TaskStore.TaskState(categories = listOf(regular), smartCategories = smart,
+            archivedCategories = listOf(regular.copy(id = 8, status = 1, name = "去年计划")))
+        var changed: Pair<Long?, Boolean?>? = null
+        scene.setContent {
+            AppTheme(useDarkTheme = false) {
+                Panel { TaskListManager(lists, action, {}) { _, id, hidden, _, done -> changed = id to hidden; done() } }
+            }
+        }
+        frame()
+        check(smart.all { it.name in visibleLabels() })
+        snapshot("lists")
+        click(getString(Res.string.category_unarchive))
+        check(changed == (8L to false))
+        click(getString(Res.string.category_add))
+        input("学习")
+        click(getString(Res.string.task_save))
+        check(changed == (null to null))
+        scene.setContent {
+            AppTheme(ThemeStyle.JOURNAL, useDarkTheme = false) {
+                Panel(Modifier.fillMaxSize()) {
+                    Box(Modifier.padding(20.dp)) { TaskDetailsBody(task, rewards, regular.name, action) }
+                }
+            }
+        }
+        frame()
+        check(getString(Res.string.task_freeze) in visibleLabels() && getString(Res.string.task_add_subtask) !in visibleLabels())
+        snapshot("task")
+        var taskType by mutableStateOf(2)
+        scene.setContent {
+            AppTheme(useDarkTheme = false) {
+                Panel { TaskDetailsBody(task.copy(taskType = taskType), rewards, regular.name, action) }
+            }
+        }
+        frame()
+        check(getString(Res.string.taskx_complete) !in visibleLabels() && getString(Res.string.taskx_penalty) in visibleLabels())
+        taskType = 4
+        frame()
+        check(getString(Res.string.taskx_complete) !in visibleLabels() && getString(Res.string.task_timed_phone) in visibleLabels())
+        var stale by mutableStateOf(true)
+        scene.setContent {
+            AppTheme(useDarkTheme = false) {
+                Panel(Modifier.fillMaxSize()) {
+                    Box(Modifier.padding(20.dp)) { EditSubtasks(task, action, rewards, {}, stale) }
+                }
+            }
+        }
+        frame()
+        val addChild = getString(Res.string.task_add_subtask)
+        fun addDisabled() = nodes().single { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == addChild } == true
+        }.config.contains(SemanticsProperties.Disabled)
+        check(addDisabled())
+        stale = false
+        frame()
+        check(!addDisabled())
+        snapshot("children")
+        val art = ImageBitmap(240, 120)
+        val coverPaint = Paint()
+        coverPaint.color = Color(0xFF288D84)
+        Canvas(art).drawRect(0f, 0f, 240f, 120f, coverPaint)
+        scene.setContent {
+            AppTheme(useDarkTheme = false) {
+                Panel(Modifier.fillMaxSize()) {
+                    Box(Modifier.padding(20.dp)) {
+                        net.lifeupapp.app.ui.page.item.FittedArtwork("Wide cover", art, 180.dp)
+                    }
+                }
+            }
+        }
+        frame()
+        val artPixels = surface.makeImageSnapshot().use { image ->
+            org.jetbrains.skia.Bitmap.makeFromImage(image)
+        }
+        artPixels.use {
+            check(it.getColor(20, 20) == it.getColor(0, 0))
+            check(it.getColor(110, 20) == it.getColor(110, 109) && it.getColor(110, 20) != it.getColor(0, 0))
+            check(it.getColor(110, 110) == it.getColor(0, 0))
+        }
+        scene.setContent {
+            AppTheme(useDarkTheme = false) {
+                Panel { TaskEditor(task.draft(), listOf(regular), action, taskId = 5, editingTask = task,
+                    catalog = rewards, cancel = {}) {} }
+            }
+        }
+        frame()
+        check(getString(Res.string.template_browse) in visibleLabels() && getString(Res.string.template_save_draft) in visibleLabels())
+        snapshot("editor")
+        var skillEdited = false
+        scene.setContent {
+            AppTheme(useDarkTheme = true) {
+                Panel(Modifier.fillMaxSize()) { Box(Modifier.padding(20.dp)) { SkillDetail(skill, emptyList()) { skillEdited = true } } }
+            }
+        }
+        frame()
+        check(listOf("140 / 200", "60", "940").all { it in visibleLabels() })
+        snapshot("skill")
+        click(getString(Res.string.growthx_edit))
+        check(skillEdited)
+        val badge = Achievement.builder {
+            setId(8); setName("清晨的第一步"); setDesc("在日出之前完成第一次晨跑。"); setExp(30); setCoin(20)
+        }.copy(skills = listOf(72))
+        var claimed = false
+        var marked = false
+        scene.setContent {
+            AppTheme(useDarkTheme = false) {
+                Panel(Modifier.fillMaxSize()) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AppCard { AchievementRow(badge, rewards, UnlockMode.MANUAL, true, {}, { marked = true }) }
+                        AppCard { AchievementRow(badge.copy(name = "跑步习惯", progress = 60), rewards, UnlockMode.AUTOMATIC, true, {}, {}) }
+                        AppCard { AchievementRow(badge.copy(name = "初次挑战", status = 1), rewards, UnlockMode.MANUAL, true, { claimed = true }, {}) }
+                    }
+                }
+            }
+        }
+        frame()
+        check(visibleLabels().filter { it.endsWith("%") } == listOf("60%"))
+        snapshot("achievements")
+        click(getString(Res.string.desk_manual))
+        click(getString(Res.string.desk_claim))
+        check(marked && claimed)
+        scene.setContent {
+            AppTheme(ThemeStyle.JOURNAL, useDarkTheme = false) {
+                Panel(Modifier.fillMaxSize()) {
+                    AchievementDetails(badge, emptyList(), emptyMap(), rewards, {}, {})
+                }
+            }
+        }
+        frame()
+        check(getString(Res.string.desk_manual) !in visibleLabels() && getString(Res.string.desk_claim) !in visibleLabels())
+        snapshot("achievement")
     } finally {
         scene.close()
         surface.close()
@@ -462,14 +869,18 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
 
 private fun checkCatalogNavigation() {
     val pages = SidebarPage.groups.flatMap { it.second }
-    check(pages.size == SidebarPage.entries.size && pages.toSet() == SidebarPage.entries.toSet())
-    check(pages.map { it.screen.route }.distinct().size == pages.size)
-    check(pages.map { it.key }.distinct().size == pages.size)
+    check(SidebarPage.Templates !in pages)
+    val destinations = pages + SidebarPage.Templates
+    check(destinations.size == SidebarPage.entries.size && destinations.toSet() == SidebarPage.entries.toSet())
+    check(destinations.map { it.screen.route }.distinct().size == destinations.size)
+    check(destinations.map { it.key }.distinct().size == destinations.size)
     check(pages.indexOf(SidebarPage.Inventory) == pages.indexOf(SidebarPage.Shop) + 1)
     val shortcuts = DesktopShortcuts()
     var page: SidebarPage? = null
     shortcuts.navigate = { page = it }
     check(!shortcuts.handle(KeyEvent(Key.B, KeyEventType.KeyDown)))
+    check(shortcuts.handle(KeyEvent(Key.Nine, KeyEventType.KeyDown, isMetaPressed = true)))
+    check(page == SidebarPage.Templates)
     check(shortcuts.handle(KeyEvent(Key.B, KeyEventType.KeyDown, isCtrlPressed = true)))
     check(page == SidebarPage.Inventory)
     check(shortcuts.handle(KeyEvent(Key.Four, KeyEventType.KeyDown, isMetaPressed = true)))
@@ -490,4 +901,50 @@ private fun checkIconPadding() {
     check(artworkScale(swatch(0f)) * 64 == artworkScale(swatch(4f)) * 56)
     check(artworkScale(swatch(8f)) == 1f)
     check(artworkScale(ImageBitmap(64, 64)) == 1f)
+}
+
+private suspend fun renderHome(catalog: RewardCatalog, tasks: List<Task>, zh: Boolean) {
+    val dir = System.getenv("LIFEUP_DESKTOP_SCREENSHOTS") ?: return
+    val size = IntSize(1360, 850)
+    val scene = CanvasLayersComposeScene(density = Density(1f), size = size,
+        coroutineContext = kotlin.coroutines.coroutineContext)
+    val categories = (if (zh) listOf("所有任务", "今天", "本周", "工作", "运动", "读书", "生活")
+        else listOf("All tasks", "Today", "This week", "Work", "Exercise", "Books", "Home")).mapIndexed { i, title ->
+        TaskCategory.builder { setId(if (i < 3) -i - 1L else i.toLong()); setName(title) }
+    }
+    val day = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault())
+    val rows = tasks.mapIndexed { i, task ->
+        val id = i + 1L
+        val deadline = day.plusHours(listOf(23L, 23L, 43L, 37L, 46L, 68L, 71L)[i]).toInstant()
+        val entry = task.copy(id = id, deadline = deadline.toEpochMilli())
+        TodoItem(id, entry.name, entry, detailed = entry)
+    }
+    try {
+        Surface.makeRasterN32Premul(size.width, size.height).use { surface ->
+            scene.setContent {
+                AppTheme(useDarkTheme = false, style = ThemeStyle.MODERN) {
+                    Row(Modifier.fillMaxSize().background(MaterialTheme.colors.background)) {
+                        val cover = CoverStyle.ALPINE
+                        val accent = MaterialTheme.colors.primary
+                        AppSidebar(null, remember { desktopIcon(cover, accent.toArgb()).toComposeImageBitmap() },
+                            true, false, net.lifeupapp.app.ui.text.StringText.appName, SidebarPage.Tasks,
+                            1280, catalog.skills.values.toList(), true,
+                            org.jetbrains.compose.resources.stringResource(ConnectionStatus.ONLINE.title),
+                            org.jetbrains.compose.resources.stringResource(Res.string.coins_count, 1280), false, {}, {})
+                        TaskContent(Modifier.weight(1f), cover, null, categories, categories.first(), rows,
+                            catalog, {}, {}, false, {}, {}, {}, {}, PageState.Content)
+                    }
+                }
+            }
+            repeat(4) {
+                scene.render(surface.canvas.asComposeCanvas(), System.nanoTime())
+                delay(40)
+            }
+            surface.makeImageSnapshot().use { image ->
+                checkNotNull(image.encodeToData()).use { java.io.File(dir, "tasks.png").writeBytes(it.bytes) }
+            }
+        }
+    } finally {
+        scene.close()
+    }
 }

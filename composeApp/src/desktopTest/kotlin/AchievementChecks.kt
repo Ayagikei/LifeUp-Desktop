@@ -2,14 +2,26 @@ package net.lifeupapp.app
 
 import net.lifeupapp.app.ui.page.achievement.*
 import net.lifeupapp.app.datasource.data.Achievement
+import net.lifeupapp.app.datasource.data.AchievementCategory
+import net.lifeupapp.app.datasource.data.AchievementCondition
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import java.io.IOException
 
 internal suspend fun achievementChecks() {
     claimChecks()
+    unlockModeChecks()
+    inlineActionChecks()
+    val user = AchievementCategory.builder { setId(4) }
+    val system = user.copy(id = 5, type = AchievementCategory.AchievementType.SYSTEM.type)
+    check(listOf(system, user, user.copy(id = null)).userLists() == listOf(user))
+    check(listOf(system).userLists().isEmpty())
     check(claimParams(4) == listOf("id" to "4", "claim_only" to "true"))
     val existing = listOf(ConditionRow(20, target = "10", id = 77))
+    check(existing.single().canTrigger(existing))
+    check(!existing.single().copy(target = "11").canTrigger(existing))
+    check(!existing.single().canTrigger(existing + existing))
+    check(!ConditionRow(513).canTrigger(listOf(ConditionRow(513))))
     check(existing.conditionJson(true) == """[{"id":77,"type":20,"target":10}]""")
     check(existing.conditionJson(false) == """[{"type":20,"target":10}]""")
     check(achievementSkillParams(8, setOf(4L, 5L), setOf(4L, 5L)) == emptyList<Pair<String, String>>())
@@ -48,6 +60,81 @@ internal suspend fun achievementChecks() {
     check(runCatching { listOf(ConditionRow(515, target = "0")).conditionJson() }.exceptionOrNull() is IllegalArgumentException)
 }
 
+private suspend fun inlineActionChecks() = withContext(Dispatchers.Main) {
+    val category = AchievementCategory.builder { setId(4) }
+    val locked = Achievement.builder { setId(1); setCategoryId(4) }
+    val pending = locked.copy(id = 2, status = 1)
+    val original = AchievementStore.State(listOf(category), category, listOf(locked, pending), session = 7)
+    val fresh = original.copy(achievements = original.achievements.map { it.copy() }, modes = UnlockModes())
+    check(fresh.achievements == original.achievements && fresh.achievements.first() !== locked)
+    check(fresh.claimTarget(pending) === fresh.achievements.last())
+    check(fresh.manualTarget(locked) == null)
+    fresh.modes.record(1, emptyList())
+    check(fresh.manualTarget(locked) == 1L)
+    check(fresh.claimTarget(pending.copy(unclaimedCount = 0)) == null)
+    check(fresh.manualTarget(locked.copy(categoryId = 5)) == null)
+    val duplicate = fresh.copy(achievements = fresh.achievements + original.achievements)
+    check(duplicate.claimTarget(pending) == null && duplicate.manualTarget(locked) == null)
+    val stale = fresh.copy(achievements = listOf(locked.copy(secretMasked = true), pending.copy(status = 2)))
+    check(stale.claimTarget(pending) == null && stale.manualTarget(locked) == null)
+
+    var session = 7L
+    suspend fun eligible(
+        rows: List<Achievement>,
+        conditions: suspend (Long) -> List<AchievementCondition> = { emptyList() },
+    ) = fresh.stillManual(1, conditions, { if (it == 4L) rows else emptyList() }, { session })
+    check(eligible(listOf(locked.copy())))
+    check(!eligible(emptyList()) && !eligible(listOf(locked, locked)))
+    for (changed in listOf(locked.copy(secretMasked = true), locked.copy(secret = true),
+        locked.copy(status = 1), locked.copy(status = 2), locked.copy(categoryId = 5), locked.copy(type = 1))) {
+        check(!eligible(listOf(changed)))
+    }
+    check(!eligible(listOf(locked)) { listOf(AchievementCondition(progress = 0)) })
+    check(!eligible(listOf(locked)) { throw IOException("Offline") })
+    check(!fresh.stillManual(1, { emptyList() }, { throw IOException("Offline") }, { session }))
+    check(!fresh.stillManual(1, { emptyList() }, { session++; listOf(locked) }, { session }))
+    check(!eligible(listOf(locked)))
+    session = 7L
+    check(!eligible(listOf(locked)) { session++; emptyList() })
+}
+
+private suspend fun unlockModeChecks() = withContext(Dispatchers.Main) {
+    val locked = Achievement.builder { setId(1); setProgress(0) }
+    val reads = mutableListOf<Long>()
+    val modes = UnlockModes { id ->
+        reads.add(id)
+        when (id) {
+            1L -> emptyList()
+            2L -> listOf(AchievementCondition(progress = 0))
+            else -> throw IOException("Offline")
+        }
+    }
+    check(!locked.canComplete(modes[1]))
+    repeat(2) {
+        modes.resolve(locked)
+        modes.resolve(locked.copy(id = 2))
+        modes.resolve(locked.copy(id = 3))
+        modes.resolve(locked.copy(id = 4, secret = true))
+        modes.resolve(locked.copy(id = 5, secretMasked = true))
+        modes.resolve(locked.copy(id = 6, type = 1))
+    }
+    check(reads == listOf(1L, 2L, 3L))
+    check(modes[1] == UnlockMode.MANUAL && locked.canComplete(modes[1]))
+    check(modes[2] == UnlockMode.AUTOMATIC && !locked.canComplete(modes[2]))
+    check(modes[3] == UnlockMode.UNKNOWN && !locked.canComplete(modes[3]))
+    check(!locked.copy(secret = true).canComplete(modes[1]))
+    check(!locked.copy(status = 1).canComplete(modes[1]))
+    var inFlight = 0
+    var peak = 0
+    val bounded = UnlockModes {
+        peak = maxOf(peak, ++inFlight)
+        yield()
+        inFlight--
+        emptyList()
+    }
+    (1L..12L).map { id -> launch { bounded.resolve(locked.copy(id = id)) } }.joinAll()
+    check(peak in 1..3)
+}
 private suspend fun claimChecks() = withContext(Dispatchers.Main) {
     fun row(id: Long, state: Int, type: Int = 0) = Achievement.builder {
         setId(id); setStatus(state); setType(type); setCategoryId(4)
@@ -55,6 +142,8 @@ private suspend fun claimChecks() = withContext(Dispatchers.Main) {
     val visible = listOf(row(1, 0), row(2, 1), row(2, 1), row(3, 2), row(4, 1, 1),
         row(5, 1), row(6, 1), row(7, 1), row(0, 1))
     check(visible.pendingIds().toList() == listOf(2L, 5L, 6L, 7L))
+    check(!row(2, 1).copy(unclaimedCount = 0).canClaim())
+    check(!row(2, 1).copy(secretMasked = true).canClaim())
     val fresh = listOf(row(1, 1), row(2, 1), row(5, 2), row(6, 0), row(7, 1))
     val calls = mutableListOf<Long>()
     var reloads = 0
@@ -66,6 +155,18 @@ private suspend fun claimChecks() = withContext(Dispatchers.Main) {
         response(id)
     }) { reloads++ }
     suspend fun awaitEnd(batch: AchievementClaims) = withTimeout(3000) { while(batch.busy) delay(5) }
+    val singles = mutableListOf<Long>()
+    val singleGate = CompletableDeferred<Unit>()
+    val single = AchievementClaims(this, load = { singleGate.await(); fresh }, claim = { id -> singles.add(id); response(id) }) {}
+    single.collect(4, listOf(row(2, 1)))
+    single.collect(4, visible)
+    check(single.busy && single.total == 1)
+    singleGate.complete(Unit)
+    awaitEnd(single)
+    check(singles == listOf(2L) && single.outcome == ClaimOutcome(1, 0, 0))
+    single.collect(4, listOf(row(5, 1)))
+    awaitEnd(single)
+    check(singles == listOf(2L) && single.outcome == ClaimOutcome(0, 1, 0))
     val strict = AchievementClaims(this, load = { fresh }, claim = { id ->
         buildJsonObject {
             put("id", id)

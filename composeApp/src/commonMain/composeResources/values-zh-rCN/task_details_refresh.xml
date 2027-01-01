@@ -1,0 +1,7 @@
+<resources>
+    <string name="task_sub_immediate">子任务的更改会立即保存到手机。取消编辑主任务不会撤销这些更改。</string>
+    <string name="task_sub_edit">编辑子任务</string>
+    <string name="task_sub_order">排序（数字越小越靠前）</string>
+    <string name="task_sub_invalid_order">请输入 −2147483648 到 2147483647 之间的整数。</string>
+    <string name="task_sub_saved">子任务的更改已保存到手机。</string>
+</resources>

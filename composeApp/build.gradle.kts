@@ -8,7 +8,16 @@ plugins {
 }
 
 kotlin {
-    jvm("desktop")
+    val desktop = jvm("desktop")
+
+    tasks.register<JavaExec>("verifyDesktop") {
+        group = "verification"
+        description = "Run local contract and Compose checks without a phone."
+        val tests = desktop.compilations.getByName("test")
+        dependsOn(tests.compileTaskProvider, "desktopProcessResources")
+        mainClass.set("net.lifeupapp.app.DesktopChecksKt")
+        classpath(tests.output.allOutputs, tests.runtimeDependencyFiles)
+    }
 
     sourceSets {
         val desktopMain by getting
@@ -45,7 +54,7 @@ compose.desktop {
         mainClass = "net.lifeupapp.app.MainKt"
         nativeDistributions {
             // https://github.com/JetBrains/compose-jb/tree/master/tutorials/Native_distributions_and_local_execution#configuring-included-jdk-modules
-            modules("java.instrument", "java.prefs", "jdk.unsupported")
+            modules("java.instrument", "java.prefs", "jdk.unsupported", "jdk.localedata")
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "LifeUp Desktop"
             packageVersion = "2.0.0"

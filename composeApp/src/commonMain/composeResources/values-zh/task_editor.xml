@@ -24,7 +24,7 @@
     <string name="taskx_edit_time">修改完成時間</string>
     <string name="taskx_end">重複結束日期</string>
     <string name="taskx_exp_error">經驗值請填寫非負整數。</string>
-    <string name="taskx_failed">未能確認操作結果，請先在手機核對再重試。%1$s</string>
+    <string name="taskx_failed">未能確認操作結果，請先在手機核對再重試。</string>
     <string name="taskx_freeze_confirm">要凍結「%1$s」嗎？之後可以解凍並繼續任務。</string>
     <string name="taskx_freeze_end">重複結束後凍結任務</string>
     <string name="taskx_frozen">已凍結</string>

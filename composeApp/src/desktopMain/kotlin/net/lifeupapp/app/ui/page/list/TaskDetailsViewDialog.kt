@@ -7,18 +7,22 @@ import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.component.*
-import net.lifeupapp.app.ui.page.list.Dialog
 import net.lifeupapp.app.ui.page.list.add.*
+import net.lifeupapp.app.ui.theme.AppDimens
+import net.lifeupapp.app.ui.theme.LocalAppPalette
+import net.lifeupapp.app.ui.view.ClickableTextWithUrl
+import net.lifeupapp.app.ui.view.PageState
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.ui.text.style.TextDecoration
-import net.lifeupapp.app.ui.view.ClickableTextWithUrl
 
-private enum class TaskCommand(val api: String, val title: StringResource, val question: StringResource) {
+internal enum class TaskCommand(val api: String, val title: StringResource, val question: StringResource) {
     FREEZE("freeze", Res.string.task_freeze, Res.string.taskx_freeze_confirm),
     UNFREEZE("unfreeze", Res.string.task_unfreeze, Res.string.taskx_unfreeze_confirm),
     GIVE_UP("give_up", Res.string.task_give_up, Res.string.taskx_give_up_confirm),
@@ -34,61 +38,23 @@ internal fun TaskDetailsViewDialog(item: TodoItem, model: TaskStore, catalog: Re
     var pending by remember { mutableStateOf<TaskCommand?>(null) }
     var template by remember { mutableStateOf(false) }
     val task = item.task
-    val draft = remember(task) { task.draft() }
     val title = stringResource(if (editing) Res.string.taskx_edit else Res.string.task_details_title)
+    val refresh = { model.onRefresh(reloadLists = false) }
     Dialog(title, { if (!action.busy) model.open(null) }, scrollContent = !editing) {
         if (editing) {
-            TaskEditor(draft, state.categories, action, item.id, catalog = catalog, cancel = { editing = false; action.clear() }) {
+            // Keep the edit baseline stable while immediate child writes reload the live task.
+            val initial = remember(item.id) { task.draft() }
+            TaskEditor(initial, state.categories, action, item.id, catalog = catalog,
+                editingTask = task, refreshSubtasks = refresh, refreshing = state.loading, refreshFailed = state.pageState is PageState.Error,
+                cancel = { editing = false; action.clear() }) {
                 editing = false
                 model.onRefresh(it)
             }
-        } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            ClickableTextWithUrl(task.name, style = MaterialTheme.typography.h6)
-            if (task.notes.isNotBlank()) ClickableTextWithUrl(task.notes)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DeskButton({ action.clear(); editing = true }, enabled = !busy) { Text(stringResource(Res.string.taskx_edit)) }
-                DeskOutline({ action.clear(); template = true }, enabled = !busy) {
-                    Text(stringResource(Res.string.taskx_as_template))
-                }
-            }
-            TaskNotice(action)
-            if (state.pageState is net.lifeupapp.app.ui.view.PageState.Error) {
-                DeskTextButton({ model.onRefresh() }) { Text(stringResource(Res.string.taskx_refresh_failed)) }
-            }
-            TaskSummary(task, draft, catalog, state.categories.firstOrNull { it.id == task.categoryId }?.name)
-            task.countProgress?.let { progress ->
-                var amount by remember(progress) { mutableStateOf("1") }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Field(Res.string.taskx_increment, amount, Modifier.weight(1f)) { amount = it }
-                    val count = amount.toIntOrNull() ?: 0
-                    val remaining = progress.targetCount - progress.currentCount
-                    DeskOutline({ model.complete(item, count) }, enabled = !busy && count in 1..remaining && task.isFrozen != true) {
-                        Text(stringResource(if (count == remaining) Res.string.taskx_complete else Res.string.taskx_record))
-                    }
-                }
-            }
-            Subtasks(item, action, catalog, busy) { model.onRefresh(reloadLists = false) }
-            Divider()
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TaskCommand.entries.filterNot {
-                    it == TaskCommand.DELETE || it == TaskCommand.GIVE_UP ||
-                        (it == TaskCommand.FREEZE && task.isFrozen == true) ||
-                        (it == TaskCommand.UNFREEZE && task.isFrozen == false)
-                }.forEach { command ->
-                    DeskOutline({ pending = command }, enabled = !busy) { Text(stringResource(command.title)) }
-                }
-                Spacer(Modifier.weight(1f))
-                MoreActions(!busy) { close ->
-                    DropdownMenuItem({ close(); pending = TaskCommand.GIVE_UP }) {
-                        Text(stringResource(Res.string.task_give_up))
-                    }
-                    Divider(Modifier.padding(vertical = 5.dp))
-                    DropdownMenuItem({ close(); pending = TaskCommand.DELETE }) {
-                        Text(stringResource(Res.string.task_delete), color = MaterialTheme.colors.error)
-                    }
-                }
-            }
+        } else {
+            TaskDetailsBody(task, catalog, state.categories.firstOrNull { it.id == task.categoryId }?.name, action,
+                loading = state.loading, failed = state.pageState is PageState.Error,
+                edit = { action.clear(); editing = true }, saveTemplate = { action.clear(); template = true },
+                complete = { model.complete(item, it) }, refresh = refresh, command = { pending = it })
         }
     }
     pending?.let { command ->
@@ -99,12 +65,12 @@ internal fun TaskDetailsViewDialog(item: TodoItem, model: TaskStore, catalog: Re
                 pending = null
                 action.submit(command.api, listOf("id" to item.id.toString()), Res.string.taskx_saved) {
                     model.state.value = model.state.value.copy(editing = null)
-                    model.onRefresh(reloadLists = false)
+                    refresh()
                 }
             }
         )
     }
-    if (template) Dialog(stringResource(Res.string.taskx_as_template), { template = false }) {
+    if (template) Dialog(stringResource(Res.string.taskx_as_template), { if (!action.busy) template = false }) {
         var name by remember { mutableStateOf(task.name) }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Field(Res.string.template_name, name) { name = it }
@@ -121,18 +87,110 @@ internal fun TaskDetailsViewDialog(item: TodoItem, model: TaskStore, catalog: Re
 }
 
 @Composable
-internal fun TaskSummary(task: Task, draft: TaskDraft, catalog: RewardCatalog, category: String?) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        category?.let { MetaChip(it) }
-        if (task.isFrozen == true) MetaChip(stringResource(Res.string.taskx_frozen))
-        MetaChip(getFrequencyText(draft.frequency, draft.days))
-        task.countProgress?.let { MetaChip(stringResource(Res.string.task_count_progress) + "  ${it.currentCount}/${it.targetCount}") }
+internal fun TaskDetailsBody(
+    task: Task, catalog: RewardCatalog, category: String?, action: TaskAction,
+    loading: Boolean = false, failed: Boolean = false,
+    edit: () -> Unit = {}, saveTemplate: () -> Unit = {}, complete: (Int) -> Unit = {},
+    refresh: () -> Unit = {}, command: (TaskCommand) -> Unit = {},
+) {
+    val busy = loading || failed || action.busy
+    val draft = remember(task) { task.draft() }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
+        DetailSection {
+            ClickableTextWithUrl(task.name, style = MaterialTheme.typography.h6)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(AppDimens.space8),
+                verticalArrangement = Arrangement.spacedBy(AppDimens.space4)) {
+                category?.let { MetaChip(it) }
+                MetaChip(stringResource(if (task.status == 1) Res.string.task_details_completed else Res.string.task_details_pending))
+                if (task.isFrozen == true) MetaChip(stringResource(Res.string.taskx_frozen))
+            }
+            if (task.notes.isNotBlank()) ClickableTextWithUrl(task.notes)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(AppDimens.space8),
+                verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+                DeskButton(edit, enabled = !busy) { Text(stringResource(Res.string.taskx_edit)) }
+                DeskOutline(saveTemplate, enabled = !busy) { Text(stringResource(Res.string.taskx_as_template)) }
+            }
+        }
+        TaskNotice(action)
+        if (failed) DeskTextButton(refresh, enabled = !loading && !action.busy) { Text(stringResource(Res.string.taskx_refresh_failed)) }
+        TaskStatus(task, busy, complete, command)
+        TaskRewards(task, catalog)
+        TaskSchedule(task, draft)
+        if (task.subTasks.isNotEmpty()) DetailSection(stringResource(Res.string.task_details_subtasks)) {
+            task.subTasks.forEach { sub ->
+                key(sub.id) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DeskCheckbox("", sub.status == 1, Modifier.semantics { contentDescription = sub.todo },
+                            enabled = !busy && task.id != null) { done ->
+                            val operation = if (done) "complete" else "undo_complete"
+                            val fields = listOf("main_id" to task.id.toString(), "edit_id" to sub.id.toString(), "operation" to operation)
+                            action.submit("subtask_operation", fields, Res.string.taskx_saved, refresh)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.space4)) {
+                            ClickableTextWithUrl(sub.todo, style = MaterialTheme.typography.body1.copy(
+                                textDecoration = if (sub.status == 1) TextDecoration.LineThrough else null))
+                            RewardStrip(sub.rewards(task), catalog)
+                        }
+                    }
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun TaskStatus(task: Task, busy: Boolean, complete: (Int) -> Unit, command: (TaskCommand) -> Unit) {
+    val progress = task.countProgress
+    val canComplete = !busy && task.isFrozen != true && task.status != 1
+    DetailSection(stringResource(Res.string.task_details_status)) {
+        if (progress != null) {
+            DetailFact(stringResource(Res.string.task_count_progress), "${progress.currentCount} / ${progress.targetCount}")
+            var amount by remember(progress) { mutableStateOf("1") }
+            val count = amount.toIntOrNull() ?: 0
+            val remaining = progress.targetCount - progress.currentCount
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+                if (remaining <= 0) {
+                    DeskButton({ complete(0) }, enabled = canComplete) { Text(stringResource(Res.string.taskx_complete)) }
+                } else {
+                    Field(Res.string.taskx_increment, amount, Modifier.weight(1f)) { amount = it }
+                    DeskButton({ complete(count) }, enabled = canComplete && count in 1..remaining) {
+                        Text(stringResource(if (count == remaining) Res.string.taskx_complete else Res.string.taskx_record))
+                    }
+                }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(AppDimens.space8),
+            verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+            if (progress == null && task.status != 1 && task.isFrozen != true && task.taskType != 2 && task.taskType != 4) {
+                DeskButton({ complete(1) }, enabled = canComplete) { Text(stringResource(Res.string.taskx_complete)) }
+            }
+            if (task.isFrozen != true) DeskOutline({ command(TaskCommand.FREEZE) }, enabled = !busy) {
+                Text(stringResource(Res.string.task_freeze))
+            }
+            if (task.isFrozen != false) DeskOutline({ command(TaskCommand.UNFREEZE) }, enabled = !busy) {
+                Text(stringResource(Res.string.task_unfreeze))
+            }
+            MoreActions(!busy) { close ->
+                DropdownMenuItem({ close(); command(TaskCommand.GIVE_UP) }) { Text(stringResource(Res.string.task_give_up)) }
+                Divider(color = LocalAppPalette.current.border)
+                DropdownMenuItem({ close(); command(TaskCommand.DELETE) }) {
+                    Text(stringResource(Res.string.task_delete), color = MaterialTheme.colors.error)
+                }
+            }
+        }
+        if (task.taskType == 4) Text(stringResource(Res.string.task_timed_phone),
+            style = MaterialTheme.typography.caption, color = LocalAppPalette.current.muted)
+        if (task.taskType == 2) Text(stringResource(Res.string.taskx_penalty),
+            style = MaterialTheme.typography.caption, color = LocalAppPalette.current.muted)
+    }
+}
+
+@Composable
+private fun TaskRewards(task: Task, catalog: RewardCatalog) {
     val reward = task.rewards()
-    if (!reward.empty) {
-        AppCard {
-            Text(stringResource(Res.string.task_details_rewards), style = MaterialTheme.typography.subtitle1)
-            RewardStrip(reward, catalog, Modifier.padding(top = 10.dp))
+    if (!reward.empty || task.words.isNotBlank()) DetailSection(stringResource(Res.string.task_details_rewards)) {
+        if (!reward.empty) {
+            RewardStrip(reward, catalog)
             RewardRetry(catalog)
             if (catalog.skillLabels.isNotEmpty() && task.skillIds.any { it !in catalog.skillLabels }) {
                 Text(stringResource(Res.string.taskx_skill_missing), style = MaterialTheme.typography.caption)
@@ -141,71 +199,23 @@ internal fun TaskSummary(task: Task, draft: TaskDraft, catalog: RewardCatalog, c
                 Text(stringResource(Res.string.desk_reward_item_unavailable), style = MaterialTheme.typography.caption)
             }
         }
+        if (task.words.isNotBlank()) DetailFact(stringResource(Res.string.taskx_words), task.words)
     }
-    if (draft.startAtDeadline) Text(stringResource(Res.string.desk_start_on_due))
-    listOf(Res.string.taskx_start to draft.start, Res.string.task_deadline to draft.deadline,
-        Res.string.taskx_reminder to task.remindTime.realDate()).forEach { (label, date) ->
-        if (date != null) Text(stringResource(label) + "   " + formatTime(date))
-    }
-    draft.relativeReminderLabel()?.let { Text(it, style = MaterialTheme.typography.caption) }
-    if (draft.hasEnd) {
-        val end = draft.end?.let { formatTime(it) } ?: stringResource(Res.string.taskx_after, draft.cycles)
-        Text(stringResource(Res.string.task_repeat_end) + "   " + end + "   " +
-            stringResource(if (draft.freezeAtEnd) Res.string.task_freeze else Res.string.taskx_stop))
-    }
-    if (draft.words.isNotBlank()) Text(stringResource(Res.string.taskx_words) + "   " + draft.words)
 }
 
 @Composable
-private fun Subtasks(item: TodoItem, action: TaskAction, catalog: RewardCatalog, busy: Boolean, refresh: () -> Unit) {
-    val main = "main_id" to item.id.toString()
-    var editing by remember { mutableStateOf<SubTask?>(null) }
-    var deleting by remember { mutableStateOf<SubTask?>(null) }
-    var title by remember { mutableStateOf("") }
-    Text(stringResource(Res.string.task_details_subtasks), style = MaterialTheme.typography.subtitle1)
-    item.task.subTasks.forEach { sub ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(sub.status == 1, { done ->
-                val operation = if (done) "complete" else "undo_complete"
-                action.submit("subtask_operation", listOf(main, "edit_id" to sub.id.toString(), "operation" to operation),
-                    Res.string.taskx_saved, refresh)
-            }, enabled = !busy)
-            Column(Modifier.weight(1f)) {
-                ClickableTextWithUrl(sub.todo, style = MaterialTheme.typography.body1.copy(
-                    textDecoration = if (sub.status == 1) TextDecoration.LineThrough else null))
-                RewardStrip(sub.rewards(item.task), catalog, Modifier.padding(top = 6.dp))
-            }
-            EditActions(stringResource(Res.string.taskx_edit), stringResource(Res.string.task_delete),
-                { editing = sub; title = sub.todo }, { deleting = sub }, !busy)
+private fun TaskSchedule(task: Task, draft: TaskDraft) {
+    DetailSection(stringResource(Res.string.taskx_schedule)) {
+        DetailFact(stringResource(Res.string.task_details_frequency), getFrequencyText(draft.frequency, draft.days))
+        if (draft.startAtDeadline) DetailFact(stringResource(Res.string.taskx_start), stringResource(Res.string.desk_start_on_due))
+        else draft.start?.let { DetailFact(stringResource(Res.string.taskx_start), formatTime(it)) }
+        draft.deadline?.let { DetailFact(stringResource(Res.string.task_deadline), formatTime(it)) }
+        val reminder = draft.relativeReminderLabel() ?: task.remindTime.realDate()?.let { formatTime(it) }
+        reminder?.let { DetailFact(stringResource(Res.string.taskx_reminder), it) }
+        if (draft.hasEnd) {
+            val end = draft.end?.let { formatTime(it) } ?: stringResource(Res.string.taskx_after, draft.cycles)
+            val behavior = stringResource(if (draft.freezeAtEnd) Res.string.task_freeze else Res.string.taskx_stop)
+            DetailFact(stringResource(Res.string.task_repeat_end), "$end · $behavior")
         }
-    }
-    Field(if (editing == null) Res.string.task_add_subtask else Res.string.taskx_subtitle, title) { title = it }
-    FlowRow {
-        DeskOutline({
-            val fields = mutableListOf(main, "todo" to title)
-            editing?.let { fields += "edit_id" to it.id.toString() }
-            action.submit("subtask", fields, Res.string.taskx_saved) {
-                editing = null
-                title = ""
-                refresh()
-            }
-        }, enabled = title.isNotBlank() && !busy) {
-            Text(stringResource(if (editing == null) Res.string.task_add_subtask else Res.string.task_save))
-        }
-        if (editing != null) DeskTextButton({ editing = null; title = "" }) { Text(stringResource(Res.string.cancel)) }
-    }
-    deleting?.let { sub ->
-        ConfirmDialog(
-            stringResource(Res.string.task_delete), stringResource(Res.string.taskx_delete_sub, sub.todo),
-            onDismiss = { deleting = null },
-            onConfirm = {
-                deleting = null
-                val fields = listOf(main, "edit_id" to sub.id.toString(), "operation" to "delete")
-                action.submit("subtask_operation", fields, Res.string.taskx_saved) {
-                    if (editing?.id == sub.id) { editing = null; title = "" }
-                    refresh()
-                }
-            }
-        )
     }
 }

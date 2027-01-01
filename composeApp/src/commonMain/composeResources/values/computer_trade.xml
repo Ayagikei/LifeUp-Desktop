@@ -1,0 +1,13 @@
+<resources>
+    <string name="pc_check_inventory">The phone did not confirm the result. Check your inventory before trying again.</string>
+    <string name="pc_changed">The profile or item changed. Reopen it from the refreshed list.</string>
+    <string name="pc_load_failed">Could not verify this item or read its desktop effects. Check the connection and local settings.</string>
+    <string name="pc_local_failure">Could not save or run the effect. Check the target and permissions.</string>
+    <string name="pc_tested">Test sent. No items were consumed.</string>
+    <string name="pc_buy">Purchases do not run desktop effects. Use the item from your inventory.</string>
+    <string name="pc_once">Desktop effects run once, even if you use several items.</string>
+    <string name="pc_unsupported">Desktop effects require updated versions of LifeUp and LifeUp Cloud and a verifiable item.</string>
+    <string name="pc_failed">Item used. Some desktop effects could not be confirmed.</string>
+    <string name="pc_retry">Retry this effect only</string>
+    <string name="pc_close">Close</string>
+</resources>

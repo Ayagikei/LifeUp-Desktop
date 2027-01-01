@@ -84,14 +84,15 @@ private class CardFonts(val base: Font) {
     }
 }
 
-internal suspend fun layoutCards(blocks: List<ShareBlock>, palette: AppPalette): ShareCards {
+// A dated text card uses the full column, without checklist indentation or completion statistics.
+internal suspend fun layoutCards(blocks: List<ShareBlock>, palette: AppPalette, cardFooter: String? = null): ShareCards {
     val fonts = CardFonts(shareFont())
     val pages = mutableListOf<MutableList<CardLine>>(mutableListOf())
     var top = TOP
     for (block in blocks) {
         val kind = block.kind
-        val size = kind.points()
-        val x = kind.start()
+        val size = if (cardFooter != null && kind == Kind.NOTE) 36 else kind.points()
+        val x = if (cardFooter != null) LEFT else kind.start()
         var first = true
         fun addLine(text: String, layout: TextLayout?) {
             val height = maxOf((size * 1.45).toInt(), ceil((layout?.ascent ?: 0f) + (layout?.descent ?: 0f)).toInt())
@@ -137,6 +138,7 @@ internal suspend fun layoutCards(blocks: List<ShareBlock>, palette: AppPalette):
             }
         }
     }
+    if (cardFooter != null) return ShareCards(pages, palette, fonts.base, null, cardFooter)
     val total = blocks.count { it.kind == Kind.TASK }
     val done = blocks.count { it.kind == Kind.TASK && it.done }
     return ShareCards(pages, palette, fonts.base, done.toFloat() / total.coerceAtLeast(1),
@@ -145,7 +147,7 @@ internal suspend fun layoutCards(blocks: List<ShareBlock>, palette: AppPalette):
 
 internal class ShareCards(
     val pages: List<List<CardLine>>, palette: AppPalette, private val base: Font,
-    private val progress: Float, private val summary: String
+    private val progress: Float?, private val summary: String
 ) {
     private val paper = Color(palette.page.toArgb())
     private val ink = Color(palette.ink.toArgb())
@@ -187,7 +189,7 @@ internal class ShareCards(
                             intArrayOf(cy+side/2, cy+side-8, cy+7), 3)
                     } else g.drawRoundRect(cx, cy, side, side, 10, 10)
                 }
-                g.color = if (line.kind == Kind.NOTE || line.dim) muted else ink
+                g.color = if ((progress != null && line.kind == Kind.NOTE) || line.dim) muted else ink
                 line.layout?.let { layout ->
                     val baseline = line.y + (line.height + layout.ascent - layout.descent) / 2
                     layout.draw(g, line.x.toFloat(), baseline)
@@ -197,11 +199,15 @@ internal class ShareCards(
             g.font = base.deriveFont(26f)
             val page = "${index+1} / ${pages.size}"
             if (pages.size > 1) g.drawString(page, WIDTH - LEFT - g.fontMetrics.stringWidth(page), height - 74)
-            g.drawString(summary, LEFT + 273, height - 74)
-            g.color = soft
-            g.fillRoundRect(LEFT, height - 88, 250, 9, 9, 9)
-            g.color = accent
-            g.fillRoundRect(LEFT, height - 88, (250 * progress).toInt(), 9, 9, 9)
+            if (progress == null) {
+                g.drawString(summary, LEFT, height - 74)
+            } else {
+                g.drawString(summary, LEFT + 273, height - 74)
+                g.color = soft
+                g.fillRoundRect(LEFT, height - 88, 250, 9, 9, 9)
+                g.color = accent
+                g.fillRoundRect(LEFT, height - 88, (250 * progress).toInt(), 9, 9, 9)
+            }
         } finally {
             g.dispose()
         }

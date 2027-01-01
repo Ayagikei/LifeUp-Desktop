@@ -5,6 +5,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import net.lifeupapp.app.base.OkHttpClientHolder
+import net.lifeupapp.app.base.SessionGuard
+import net.lifeupapp.app.base.ResponseTimeout
 import net.lifeupapp.app.base.json
 import net.lifeupapp.app.datasource.constants.ItemPurchaseResult
 import net.lifeupapp.app.datasource.data.*
@@ -23,6 +25,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.IOException
 import java.util.*
+
+internal class PhoneRejection(reason: String) : IOException(reason)
 
 object ApiServiceImpl : ApiService {
 
@@ -66,6 +70,13 @@ object ApiServiceImpl : ApiService {
         }
     }
 
+    internal fun readBalanceBody(response: okhttp3.Response): String = try {
+        response.body?.string().orEmpty()
+    } catch (e: java.net.SocketTimeoutException) {
+        // Response bodies are consumed after OkHttp's network interceptors return.
+        throw ResponseTimeout(e)
+    }
+
     private suspend fun <T> makeRequest(
         path: String,
         transform: (HttpResponse<JsonObject>) -> T
@@ -79,7 +90,7 @@ object ApiServiceImpl : ApiService {
                     401, 403 -> Result.failure(HttpException(ApiError.AuthenticationError))
                     200 -> {
                         val httpResponse = json.decodeFromString<HttpResponse<JsonObject>>(
-                            response.body?.string() ?: ""
+                            readBalanceBody(response)
                         )
 
                         when (httpResponse.code) {
@@ -93,7 +104,7 @@ object ApiServiceImpl : ApiService {
                     else -> Result.failure(HttpException(ApiError.UnknownError(response.code)))
                 } }
             } catch (e: IOException) {
-                Result.failure(HttpException(ApiError.NetworkError))
+                Result.failure(e)
             }
         }
     }
@@ -101,8 +112,11 @@ object ApiServiceImpl : ApiService {
     override suspend fun getCoin(): Result<Long> = try {
         makeRequest("/coin") { response ->
             (response.data?.get("value") as? JsonPrimitive)?.longOrNull
-                ?: throw kotlinx.serialization.SerializationException("Missing coin balance")
+                // Cloud returns a successful empty object when the provider returns no bundle.
+                ?: throw HttpException(ApiError.MissingBalance)
         }
+    } catch (e: HttpException) {
+        Result.failure(e)
     } catch (e: kotlinx.serialization.SerializationException) {
         Result.failure(e)
     }
@@ -149,8 +163,11 @@ object ApiServiceImpl : ApiService {
         if (batch.isEmpty()) throw IOException("Missing response from LifeUp")
         batch.forEach { entry ->
             if (!entry.apiResult.apiResult) {
-                throw IOException(entry.result["error_message"]?.jsonPrimitive?.contentOrNull
-                    ?: entry.result["error_code"]?.jsonPrimitive?.contentOrNull ?: "LifeUp")
+                val reason = sequenceOf("error_message", "error_code").mapNotNull { key ->
+                    (entry.result[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                }.firstOrNull()
+                if (reason != null && entry.result.containsKey("api_result")) throw PhoneRejection(reason)
+                throw IOException("Missing result from LifeUp")
             }
         }
         return batch
@@ -159,11 +176,69 @@ object ApiServiceImpl : ApiService {
     private suspend fun provider(url: String): List<ApiBatchResult> =
         parseBatchResults(postProvider(buildJsonObject { put("url", url) }))
 
-    internal suspend fun postProvider(payload: JsonObject): String = withContext(Dispatchers.IO) {
-        // A second round of URL encoding can exceed Cloud's request-line limit even for short notes.
-        val body = payload.toString().toRequestBody("application/json".toMediaType())
-        val request = Request.Builder().url(OkHttpClientHolder.host + "/api/contentprovider").post(body).build()
-        responseText(request, OkHttpClientHolder.singleRequestClient)
+    internal suspend fun postProvider(payload: JsonObject): String = postScheme("/api/contentprovider", payload)
+
+    private suspend fun postScheme(path: String, payload: JsonObject, guard: SessionGuard? = null): String =
+        withContext(Dispatchers.IO) {
+            fun checkConnection() {
+                if (guard != null && guard.generation != OkHttpClientHolder.generation) throw IOException("Connection changed")
+            }
+            checkConnection()
+            // A second round of URL encoding can exceed Cloud's request-line limit even for short notes.
+            val body = payload.toString().toRequestBody("application/json".toMediaType())
+            val request = Request.Builder().url(OkHttpClientHolder.host + path).post(body)
+                .tag(SessionGuard::class.java, guard).build()
+            responseText(request, OkHttpClientHolder.singleRequestClient).also { checkConnection() }
+        }
+
+    internal suspend fun shopRequest(
+        method: String, params: List<Pair<String, String>>, generation: Long,
+    ): Map<String, JsonElement> {
+        val url = buildLifeUpUrl(method, params)
+        val body = postScheme("/api/contentprovider", buildJsonObject { put("url", url) }, SessionGuard(generation))
+        val entry = json.decodeFromString<HttpResponse<List<ApiBatchResult>>>(body).dataOrThrow().singleOrNull()
+        if (entry == null || entry.url != url) throw IOException("Unexpected shop receipt")
+        return entry.result
+    }
+
+    // Null means only that Cloud accepted an Activity launch, never that a timer started.
+    internal suspend fun timerRequest(
+        params: List<Pair<String, String>>, generation: Long, revalidate: suspend () -> Boolean = { false },
+    ): ApiResult? {
+        val guard = SessionGuard(generation)
+        val url = buildLifeUpUrl("pomodoro_timer", params)
+        val payload = buildJsonObject { put("url", url) }
+        val body = postScheme("/api/contentprovider", payload, guard)
+        val entry = Json.decodeFromString<HttpResponse<List<ApiBatchResult>>>(body).dataOrThrow().singleOrNull()
+        if (entry == null || entry.url != url) throw IOException("Unexpected timer receipt")
+        val result = entry.result
+        if (result["api_result"] == JsonPrimitive(true) && "error_code" !in result) return entry.apiResult
+        // Android checks this before task selection or starting a service. Never infer it from text.
+        val fields = params.toMap()
+        val blocked = result["api_result"] == JsonPrimitive(false) &&
+            result["error_code"] == JsonPrimitive("background_start_not_allowed") &&
+            result.keys.all { it in setOf("api_result", "error_code", "error_message") } &&
+            ("error_message" !in result || (result["error_message"] as? JsonPrimitive)?.isString == true)
+        val guardedStart = fields["action"] == "start" && fields.size == params.size &&
+            fields.keys.all { it in setOf("action", "mode", "stage", "expected_session_id") } &&
+            !fields["expected_session_id"].isNullOrBlank() && fields["expected_session_id"] != "null" &&
+            when (fields["mode"]) {
+                "countdown" -> fields["stage"] in setOf(null, "work", "short_break", "long_break")
+                "count_up" -> "stage" !in fields
+                else -> false
+            }
+        if (!blocked || !guardedStart || !revalidate()) {
+            val message = (result["error_message"] ?: result["error_code"]) as? JsonPrimitive
+            if (result["api_result"] == JsonPrimitive(false) && message?.contentOrNull != null) {
+                throw PhoneRejection(if (blocked) "background_start_not_allowed" else message.content)
+            }
+            throw IOException("Unexpected timer result")
+        }
+        val launch = postScheme("/api", payload, guard)
+        if (Json.decodeFromString<HttpResponse<String>>(launch).dataOrThrow() != "success") {
+            throw IOException("Unexpected launch response")
+        }
+        return null
     }
 
     override suspend fun rawCall(api: String): JsonElement = JsonArray(provider(api).map {
@@ -229,29 +304,27 @@ object ApiServiceImpl : ApiService {
             }
             response.use {
                 if (response.isSuccessful) {
-                    val jsonText = response.body?.string()
-                    jsonText?.let {
-                        val updateInfo = json.decodeFromString<UpdateInfoMap>(it)
-                        val locale = Locale.getDefault()
-                        val bestMatchedUpdateInfo =
-                            updateInfo.localeInfo["${locale.language.lowercase()}_${locale.country.lowercase()}"]
-                                ?: updateInfo.localeInfo[locale.language.lowercase()]
-                                ?: updateInfo.localeInfo["en"]
-
-                        return@let LocalizedUpdateInfo(
-                            versionCode = updateInfo.versionCode,
-                            downloadUrl = updateInfo.downloadUrl,
-                            versionName = bestMatchedUpdateInfo?.versionName ?: "",
-                            releaseNotes = bestMatchedUpdateInfo?.releaseNotes ?: "",
-                            downloadWebsite = bestMatchedUpdateInfo?.downloadWebsite?.takeIf { it.isNotBlank() }
-                                ?: updateInfo.localeInfo["en"]?.downloadWebsite
-                        )
-                    }
+                    response.body?.string()?.let { parseUpdate(it, Locale.getDefault()) }
                 } else {
                     null
                 }
             }
         }
+    }
+
+    internal fun parseUpdate(body: String, locale: Locale): LocalizedUpdateInfo {
+        val update = json.decodeFromString<UpdateInfoMap>(body)
+        val fallback = update.localeInfo["en"]
+        val match = update.localeInfo["${locale.language.lowercase()}_${locale.country.lowercase()}"]
+            ?: update.localeInfo[locale.language.lowercase()]
+            ?: fallback
+        return LocalizedUpdateInfo(
+            versionCode = update.versionCode,
+            downloadUrl = update.downloadUrl,
+            versionName = match?.versionName.orEmpty(),
+            releaseNotes = match?.releaseNotes.orEmpty(),
+            downloadWebsite = match?.downloadWebsite?.takeIf { it.isNotBlank() } ?: fallback?.downloadWebsite
+        )
     }
 
     fun buildLifeUpUrl(api: String, params: List<Pair<String, String>>): String {

@@ -13,7 +13,9 @@
     <string name="tmx_none">No linked task</string>
     <string name="tmx_unknown">The linked task is unavailable.</string>
     <string name="tmx_locked">Pause the focus countdown to change tasks.</string>
-    <string name="tmx_background">Open LifeUp on your phone before starting or resuming a timer. Background starts are unavailable.</string>
+    <string name="tmx_background">For background starts, allow LifeUp Cloud to display over other apps, or keep LifeUp open on your phone.</string>
+    <string name="tmx_observed">Your phone reports that the selected timer is running.</string>
+    <string name="tmx_launch_unconfirmed">Start not confirmed. Unlock your phone, open LifeUp and check the timer before retrying. If LifeUp does not open automatically, allow LifeUp Cloud to display over other apps.</string>
     <string name="tmx_loading">Reading phone status…</string>
     <string name="tmx_error">Could not load data. Please refresh.</string>
     <string name="tmx_failed">Action failed. Check the phone before trying again.</string>

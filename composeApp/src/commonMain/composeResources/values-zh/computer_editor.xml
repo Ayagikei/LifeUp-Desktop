@@ -1,0 +1,30 @@
+<resources>
+    <string name="computer_editor_title">桌面端擴充效果</string>
+    <string name="computer_editor_local">僅限這台電腦，手機上的效果仍會執行。</string>
+    <string name="computer_editor_about">設定只儲存在這台電腦。在這裡成功使用道具後，電腦會依序執行下列效果，手機上的效果仍會執行。</string>
+    <string name="computer_editor_add">新增效果</string>
+    <string name="computer_editor_edit">編輯</string>
+    <string name="computer_editor_up">上移效果</string>
+    <string name="computer_editor_down">下移效果</string>
+    <string name="computer_editor_test">測試</string>
+    <string name="computer_editor_test_note">測試會立即執行該效果，不會消耗道具。</string>
+    <string name="computer_editor_app">在電腦上啟動應用程式</string>
+    <string name="computer_editor_web">在電腦上開啟網頁</string>
+    <string name="computer_editor_link">在電腦上開啟應用程式連結</string>
+    <string name="computer_editor_file">在電腦上開啟檔案或資料夾</string>
+    <string name="computer_editor_message">在電腦上顯示訊息</string>
+    <string name="computer_editor_countdown">在電腦上啟動倒數計時</string>
+    <string name="computer_editor_shortcut">在這台 Mac 上執行捷徑</string>
+    <string name="computer_editor_webhook">在電腦上傳送本機 Webhook</string>
+    <string name="computer_editor_app_hint">請選擇已安裝的應用程式或執行檔</string>
+    <string name="computer_editor_web_hint">請輸入 HTTP 或 HTTPS 網址</string>
+    <string name="computer_editor_link_hint">請輸入支援的應用程式連結，例如 obsidian://open?vault=Notes</string>
+    <string name="computer_editor_file_hint">請選擇本機檔案或資料夾</string>
+    <string name="computer_editor_message_hint">請輸入要顯示的訊息</string>
+    <string name="computer_editor_countdown_hint">請輸入正整數</string>
+    <string name="computer_editor_shortcut_hint">請輸入捷徑名稱，不可用連字號開頭</string>
+    <string name="computer_editor_webhook_hint">僅限 HTTP POST 至 127.0.0.1 或 [::1]，不可包含帳號密碼</string>
+    <string name="computer_editor_minutes">分鐘</string>
+    <string name="computer_editor_duration">%1$s 分鐘</string>
+    <string name="computer_editor_label">%1$s：%2$s</string>
+</resources>

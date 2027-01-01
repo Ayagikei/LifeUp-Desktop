@@ -6,6 +6,8 @@ import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.page.list.add.*
 import net.lifeupapp.app.ui.page.list.matchesQuery
 import net.lifeupapp.app.ui.page.list.canHoldTasks
+import net.lifeupapp.app.ui.page.list.subtaskFields
+import net.lifeupapp.app.ui.page.list.incrementForCompletion
 import net.lifeupapp.app.ui.page.history.HistoryCommand
 import net.lifeupapp.app.ui.page.template.TaskTemplate
 import net.lifeupapp.app.ui.page.list.add.editedTime
@@ -19,6 +21,9 @@ fun taskChecks() {
     check(TaskCategory.builder { setId(0) }.canHoldTasks())
     check(!TaskCategory.builder { setId(-1) }.canHoldTasks())
     check(!TaskCategory.builder { setId(7); setType(10) }.canHoldTasks())
+    check(TaskCountProgress(3, 5).incrementForCompletion(2) == 2)
+    check(TaskCountProgress(5, 5).incrementForCompletion(1) == 0)
+    check(TaskCountProgress(6, 5).incrementForCompletion(1) == 0)
     val original = Task.builder {
         setName("Read")
         setItems(listOf(RewardItem(12, 2), RewardItem(31, 4)))
@@ -34,6 +39,16 @@ fun taskChecks() {
     }.copy(weekdays = "1,3,5")
     check(original.matchesQuery("#books") && original.matchesQuery("CHAPTER") && !original.matchesQuery("missing"))
     val draft = original.draft()
+    val child = original.subTasks.single()
+    check(subtaskFields(7, null, "A+B & C", "3") == listOf("main_id" to "7", "todo" to "A+B & C", "order" to "3"))
+    val target = listOf("main_id" to "7", "edit_id" to "2")
+    check(subtaskFields(7, child, child.todo, "-1") == target + ("order" to "-1"))
+    check(subtaskFields(7, child, "Renamed", "0") == target + ("todo" to "Renamed"))
+    check(subtaskFields(7, child, child.todo, "0").isEmpty())
+    check(subtaskFields(7, null, " ", "1").isEmpty())
+    check(subtaskFields(7, child, "Renamed", "2147483648").isEmpty())
+    val refreshed = original.copy(subTasks = listOf(child.copy(order = -1))).draft()
+    check(draft.copy(name = "Unsaved").params(refreshed) == listOf("todo" to "Unsaved"))
     check(draft.deadline == null && draft.max == "13" && draft.freezeAtEnd)
     check(draft.params(draft).isEmpty())
     val styled = draft.copy(picture = "https://example.org/background.png", opacity = 0.5f, lightNotes = true)
@@ -88,6 +103,15 @@ fun taskChecks() {
             "shopItemRewards":[],"shopItemReward":{"itemId":91,"amount":3}}}"""
     )
     val day = LocalDate.of(2026, 12, 22)
+    val uiLocale = java.util.Locale.getDefault()
+    try {
+        java.util.Locale.setDefault(java.util.Locale.GERMANY)
+        val before = timedTemplate.forCreation(west, day).deadline
+        java.util.Locale.setDefault(java.util.Locale.TAIWAN)
+        check(timedTemplate.forCreation(west, day).deadline == before) { "Changing UI language moved the weekly deadline" }
+    } finally {
+        java.util.Locale.setDefault(uiLocale)
+    }
     val applied = timedTemplate.forCreation(west, day, java.time.DayOfWeek.MONDAY)
     check(applied.name == "Walk the dog" && applied.issue(null) == null)
     check(applied.rewards == listOf(ItemAmount(91, "3")))

@@ -24,7 +24,7 @@
     <string name="taskx_edit_time">Change completion time</string>
     <string name="taskx_end">Last repeat date</string>
     <string name="taskx_exp_error">Enter a nonnegative whole number for EXP.</string>
-    <string name="taskx_failed">Could not confirm the change. Check the phone before retrying. %1$s</string>
+    <string name="taskx_failed">Could not confirm the change. Check the phone before retrying.</string>
     <string name="taskx_freeze_confirm">Freeze “%1$s”? You can unfreeze it later to continue.</string>
     <string name="taskx_freeze_end">Freeze the task when repeats end</string>
     <string name="taskx_frozen">Frozen</string>

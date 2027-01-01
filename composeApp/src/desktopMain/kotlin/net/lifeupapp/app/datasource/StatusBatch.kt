@@ -4,6 +4,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import net.lifeupapp.app.base.json
 import net.lifeupapp.app.datasource.net.HttpResponse
+import net.lifeupapp.app.datasource.net.HttpException
+import net.lifeupapp.app.datasource.net.ApiError
 import java.io.IOException
 
 @Serializable
@@ -35,5 +37,5 @@ internal fun parseStatusBatch(body: String, urls: List<String>): StatusBatch {
         return Result.success(data)
     }
     val balance = result(0).getOrNull()?.get("value") as? JsonPrimitive
-    return StatusBatch(balance?.longOrNull?.let { Result.success(it) } ?: Result.failure(IOException()), result(1))
+    return StatusBatch(balance?.longOrNull?.let { Result.success(it) } ?: Result.failure(HttpException(ApiError.MissingBalance)), result(1))
 }

@@ -1,5 +1,6 @@
 package net.lifeupapp.app.ui.page.feelings
 
+import net.lifeupapp.app.ui.theme.AppDimens
 import net.lifeupapp.app.ui.component.DeskButton
 import net.lifeupapp.app.ui.component.DeskTextButton
 import androidx.compose.foundation.layout.*
@@ -21,6 +22,8 @@ import lifeupdesktop.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 import net.lifeupapp.app.ui.page.save.showDirectoryChooser
+import net.lifeupapp.app.datasource.data.Feelings
+import net.lifeupapp.app.ui.page.list.Dialog
 import net.lifeupapp.app.ui.AppStore
 import net.lifeupapp.app.ui.CloudChange
 import net.lifeupapp.app.ui.OnCloudChange
@@ -35,14 +38,16 @@ fun FeelingsScreen(modifier: Modifier = Modifier) {
     val state = model.state
     val capabilities = net.lifeupapp.app.ui.component.rememberApiCapabilities()
 
+    var selectedEntry by remember { mutableStateOf<Feelings?>(null) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    OnCloudChange(CloudChange.Feelings, busy = model.fetching || state.saving || state.showAddedDialog ||
+    OnCloudChange(CloudChange.Feelings, busy = selectedEntry != null || model.fetching || state.saving || state.showAddedDialog ||
         state.showingDialog || state.exported != null || listState.canScrollBackward) { model.onRefresh() }
     FeelingsContent(
         listState = listState,
         modifier = modifier,
         items = state.feelings,
-        onItemClicked = model::onEdit,
+        onItemClicked = { selectedEntry = it },
+        onEditClicked = model::onEdit,
         onFavoriteClicked = model::toggleFavorite,
         onDeleteClicked = { model.deleteFeeling(it, capabilities) },
         onExportClicked = { model.showExport(true) },
@@ -53,6 +58,37 @@ fun FeelingsScreen(modifier: Modifier = Modifier) {
         hasMore = state.hasMore,
         pageState = state.pageState
     )
+
+    selectedEntry?.let { selected ->
+        // Keep the editor and detail on the same record across list refreshes.
+        val item = if (selected.id == null) selected else state.feelings.find { it.id == selected.id }
+        if (item == null) {
+            LaunchedEffect(selected) { selectedEntry = null }
+        } else {
+            var sharing by remember { mutableStateOf(false) }
+            var busy by remember { mutableStateOf(false) }
+            Dialog(stringResource(Res.string.feeling_detail_title), { if (!sharing) selectedEntry = null },
+                scrollContent = false, preferredHeight = if (item.attachments.isEmpty()) 460.dp else 620.dp) {
+                FeelingDetail(item,
+                    onEdit = {
+                        item.id?.let { id ->
+                            selectedEntry = null
+                            model.onEdit(id)
+                        }
+                    },
+                    onAttachment = model::openAttachment,
+                    onShare = { sharing = true },
+                    saving = state.saving,
+                )
+                if (sharing) {
+                    Dialog(stringResource(Res.string.feeling_detail_share), { if (!busy) sharing = false },
+                        scrollContent = false, preferredHeight = 590.dp) {
+                        FeelingSharePreview(item, busy) { busy = it }
+                    }
+                }
+            }
+        }
+    }
 
     if (state.showAddedDialog) {
         FeelingsInputDialog(
@@ -86,42 +122,15 @@ fun FeelingsScreen(modifier: Modifier = Modifier) {
         val dirTitle = StringText.common_dir_select_title
         val choose = StringText.common_dir_select_button
         val tooltip = StringText.common_dir_select_button_tooltip
-        var selected by remember { mutableStateOf("yyyy-MM-dd") }
-        var favoritesOnly by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { model.showExport(false) },
-            title = { Text(StringText.feelings_export_dialog_title) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(Res.string.desk_export_desc))
-                    Column(Modifier.selectableGroup()) {
-                        listOf(
-                            StringText.feelings_export_group_by_day to "yyyy-MM-dd",
-                            StringText.feelings_export_group_by_month to "yyyy-MM",
-                            StringText.feelings_export_group_by_year to "yyyy"
-                        ).forEach { (title, pattern) ->
-                            Row(Modifier.fillMaxWidth().selectable(selected == pattern, role = Role.RadioButton) {
-                                selected = pattern
-                            }.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                RadioButton(selected == pattern, onClick = null)
-                                Text(title, style = MaterialTheme.typography.body2)
-                            }
-                        }
-                    }
-                    DeskCheckbox(stringResource(Res.string.routine_export_favorites), favoritesOnly, Modifier.fillMaxWidth()) { favoritesOnly = it }
-                }
-            },
-            dismissButton = {
-                DeskTextButton(onClick = { model.showExport(false) }) { Text(StringText.cancel) }
-            },
-            confirmButton = {
-                DeskButton(onClick = {
+            buttons = {
+                ExportOptions({ model.showExport(false) }) { selected, favoritesOnly ->
                     coroutineScope.launch {
                         val dir = showDirectoryChooser(dirTitle, choose, tooltip)
                         if (dir != null) model.export(dir, selected, favoritesOnly)
                     }
-                }) { Text(stringResource(Res.string.desk_export)) }
+                }
             }
         )
     }
@@ -130,7 +139,51 @@ fun FeelingsScreen(modifier: Modifier = Modifier) {
             onDismissRequest = model::cancelExport,
             title = { Text("${StringText.feelings_export_progress_dialog_title} $count") },
             text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
-            confirmButton = { DeskTextButton(onClick = model::cancelExport) { Text(StringText.cancel) } }
+            buttons = { ExportActions { DeskTextButton(onClick = model::cancelExport) { Text(StringText.cancel) } } }
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExportActions(content: @Composable () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(AppDimens.space24),
+        horizontalArrangement = Arrangement.spacedBy(AppDimens.space12, Alignment.End),
+        verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) { content() }
+}
+
+@Composable
+internal fun ExportOptions(close: () -> Unit, export: (String, Boolean) -> Unit) {
+    var selected by remember { mutableStateOf("yyyy-MM-dd") }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    Column(Modifier.widthIn(max = 520.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+            .padding(start = AppDimens.space24, top = AppDimens.space24, end = AppDimens.space24),
+            verticalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+            Text(StringText.feelings_export_dialog_title, style = MaterialTheme.typography.h6)
+            Text(stringResource(Res.string.desk_export_desc))
+            Column(Modifier.selectableGroup()) {
+                listOf(
+                    StringText.feelings_export_group_by_day to "yyyy-MM-dd",
+                    StringText.feelings_export_group_by_month to "yyyy-MM",
+                    StringText.feelings_export_group_by_year to "yyyy"
+                ).forEach { (title, pattern) ->
+                    Row(Modifier.fillMaxWidth().selectable(selected == pattern, role = Role.RadioButton) {
+                        selected = pattern
+                    }.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        RadioButton(selected == pattern, onClick = null)
+                        Text(title, style = MaterialTheme.typography.body2)
+                    }
+                }
+            }
+            DeskCheckbox(stringResource(Res.string.routine_export_favorites), favoritesOnly, Modifier.fillMaxWidth()) { favoritesOnly = it }
+        }
+        ExportActions {
+            DeskTextButton(close, Modifier.widthIn(min = 88.dp)) { Text(StringText.cancel) }
+            DeskButton({ export(selected, favoritesOnly) }, Modifier.widthIn(min = 112.dp).heightIn(min = 42.dp)) {
+                Text(stringResource(Res.string.desk_export))
+            }
+        }
     }
 }

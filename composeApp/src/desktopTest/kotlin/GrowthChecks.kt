@@ -73,4 +73,10 @@ fun growthChecks() {
     check(adjustmentParams("item", "2", "test", 3)?.toMap()?.get("item_id") == "3")
     check(adjustmentParams("exp", "2", "test", 4)?.toMap()?.get("skills") == "4")
     check(levelProgress(25, 75) == 0.25f && levelProgress(0, 0).isFinite())
+    val skill = Skill.builder { setExp(1025); setCurrentLevelExp(25); setUntilNextLevelExp(75) }
+    check(skill.levelSpan == 100L)
+    check(skill.copy(currentLevelExp = 0).levelSpan == 75L)
+    check(skill.copy(untilNextLevelExp = 0).levelSpan == null && levelProgress(25, 0) == 1f)
+    check(skill.copy(untilNextLevelExp = -1).levelSpan == null)
+    check(skill.copy(untilNextLevelExp = Int.MAX_VALUE).levelSpan == Int.MAX_VALUE.toLong() + 25)
 }

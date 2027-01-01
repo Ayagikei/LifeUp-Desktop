@@ -1,0 +1,7 @@
+<resources>
+    <string name="status_skill_details">属性详情</string>
+    <string name="status_unknown_group">未找到分组</string>
+    <string name="status_level_progress">升级进度</string>
+    <string name="status_level_exp">本级经验值</string>
+    <string name="status_remaining_exp">升级还需经验值</string>
+</resources>

@@ -38,7 +38,7 @@
     <string name="snackbar_complete_task">Task completed!\nDesktop does not support undo at the moment, if needed, please go to the mobile phone to operate.</string>
     <string name="snackbar_purchase_item">Purchase success!</string>
     <string name="license">License</string>
-    <string name="license_desc">developed by Kei (LifeUp Teams)\n\nicon designed by 下车君\n\nusing Honor HONOR Sans Font\n\npowered by Kotlin, Jetpack Compose and Compose Desktop</string>
+    <string name="license_desc">developed by Kei (LifeUp Teams)\n\nusing Honor HONOR Sans Font\n\npowered by Kotlin, Jetpack Compose and Compose Desktop</string>
     <string name="auto_detect">Auto Detect</string>
     <string name="auto_detect_dialog_title">Auto Detect</string>
     <string name="auto_detect_dialog_empty_desc">The LifeUp Cloud service was not detected.\n\nPlease make sure that your "LifeUp Cloud" is in the same local area network, and the service has been activated.\n\nYou can try restarting the service, or try again later.</string>

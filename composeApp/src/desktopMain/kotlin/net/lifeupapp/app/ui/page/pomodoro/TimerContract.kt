@@ -1,6 +1,7 @@
 package net.lifeupapp.app.ui.page.pomodoro
 
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import net.lifeupapp.app.datasource.data.PomodoroRecord
@@ -26,6 +27,8 @@ internal data class PhoneTimer(
     val phoneMode: TimerMode? = null,
     val sessionId: String? = null,
     val countUpSessionId: String? = null,
+    val phase: String? = null,
+    val launchFieldsPresent: Boolean = false,
 ) {
     val taskLocked get() = down == RunState.RUNNING && stage == Stage.WORK
     fun session(mode: TimerMode) = if (mode == TimerMode.UP) countUpSessionId else sessionId
@@ -45,7 +48,9 @@ internal data class PhoneTimer(
         if (state(mode) != shown.state(mode) || taskId != shown.taskId) return false
         if (session(mode) != shown.session(mode) || mode == TimerMode.DOWN && stage != shown.stage) return false
         return when (action) {
-            "start" -> running == null
+            "start" -> running == null && down == shown.down && up == shown.up && stage == shown.stage &&
+                sessionId == shown.sessionId && countUpSessionId == shown.countUpSessionId &&
+                phase == shown.phase && phoneMode == shown.phoneMode
             "pause" -> state(mode) == RunState.RUNNING
             "skip" -> mode == TimerMode.DOWN
             "complete" -> mode == TimerMode.UP && up != RunState.STOPPED
@@ -57,6 +62,8 @@ internal data class PhoneTimer(
 
     companion object {
         fun parse(reply: Reply): PhoneTimer? {
+            val countdownId = reply["countdown_session_id"] as? JsonPrimitive
+            val mode = TimerMode.entries.find { it.token == reply.text("mode") }
             return PhoneTimer(
                 RunState.entries.find { it.token == reply.text("countdown_state") } ?: return null,
                 RunState.entries.find { it.token == reply.text("count_up_state") } ?: return null,
@@ -66,10 +73,16 @@ internal data class PhoneTimer(
                 reply.text("count_up_elapsed_millis")?.toLongOrNull(),
                 reply.text("selected_task_id")?.toLongOrNull()?.takeIf { it > 0 },
                 reply.text("can_start_in_background")?.toBooleanStrictOrNull(),
-                TimerMode.entries.find { it.token == reply.text("mode") },
+                mode,
                 // Legacy Cloud can stringify a null Bundle value.
                 reply.text("countdown_session_id")?.takeUnless { it == "null" },
                 reply.text("count_up_session_id"),
+                reply.text("countdown_phase"),
+                // Legacy/partial status is displayable, but not evidence that the phone is idle.
+                reply.text("selected_task_id")?.toLongOrNull()?.let { it >= 0 } == true &&
+                    (countdownId == JsonNull || countdownId?.isString == true) &&
+                    (reply["count_up_session_id"] as? JsonPrimitive)?.isString == true &&
+                    ("state" !in reply || reply.text("state") == reply.text("${mode?.token}_state")),
             )
         }
     }

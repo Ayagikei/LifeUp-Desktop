@@ -74,7 +74,8 @@ import org.jetbrains.compose.resources.vectorResource
 internal fun FeelingsContent(
     modifier: Modifier = Modifier,
     items: List<Feelings>,
-    onItemClicked: (id: Long) -> Unit,
+    onItemClicked: (Feelings) -> Unit,
+    onEditClicked: (id: Long) -> Unit,
     onFavoriteClicked: (id: Long) -> Unit,
     onDeleteClicked: (id: Long) -> Unit,
     onExportClicked: () -> Unit,
@@ -119,10 +120,9 @@ internal fun FeelingsContent(
                     val time = Instant.ofEpochMilli(item.time).atZone(zone)
                     fun dayAt(i: Int) = visible.getOrNull(i)?.let { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
                     val day = time.toLocalDate()
-                    val edit = { onItemClicked(item.id ?: 0L) }
-                    JournalEntry(day, dayAt(index - 1) != day, dayAt(index + 1) != day, edit) {
+                    JournalEntry(day, dayAt(index - 1) != day, dayAt(index + 1) != day, { onItemClicked(item) }) {
                         FeelingRow(
-                            item, timeFormat.format(time), edit, onAttachmentClicked,
+                            item, timeFormat.format(time), { item.id?.let(onEditClicked) }, onAttachmentClicked,
                             onFavoriteClicked = { item.id?.let(onFavoriteClicked) },
                             onDeleteClicked = { item.id?.let(onDeleteClicked) },
                         )
@@ -138,7 +138,7 @@ internal fun FeelingsContent(
 
 @Composable
 private fun JournalEntry(
-    day: LocalDate, first: Boolean, last: Boolean, edit: () -> Unit, content: @Composable ColumnScope.() -> Unit,
+    day: LocalDate, first: Boolean, last: Boolean, open: () -> Unit, content: @Composable ColumnScope.() -> Unit,
 ) {
     val scale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = if (last) AppDimens.space16 else 0.dp)) {
@@ -149,7 +149,7 @@ private fun JournalEntry(
                 if (inline) Box(Modifier.width(112.dp * scale).padding(top = AppDimens.space12)) {
                     if (first) JournalDate(day, inline = true)
                 }
-                AppCard(onClick = edit, group = CardGroup(first, last),
+                AppCard(onClick = open, group = CardGroup(first, last),
                     contentPadding = PaddingValues(start = AppDimens.space16, end = AppDimens.space12,
                         top = AppDimens.space8, bottom = AppDimens.space16),
                     content = content)
@@ -226,34 +226,38 @@ private fun FeelingRow(
                         color = lerp(LocalAppPalette.current.ink, LocalAppPalette.current.muted, .38f)))
             }
         }
-        if (item.attachments.isNotEmpty()) {
-            val listState = rememberLazyListState()
-            LazyRow(state = listState) {
-                itemsIndexed(item.attachments) { index, attachment ->
-                    key(attachment) { AsyncImage(
-                        condition = attachment.isNotBlank(),
-                        load = { loadImageBitmap(ApiServiceImpl.getIconUrl(attachment)) },
-                        painterFor = { remember(it) { BitmapPainter(it) } },
+        FeelingAttachments(item.attachments, onAttachmentClicked)
+    }
+}
+
+@Composable
+internal fun ColumnScope.FeelingAttachments(attachments: List<String>, onAttachmentClicked: (String) -> Unit) {
+    if (attachments.isEmpty()) return
+    val listState = rememberLazyListState()
+    LazyRow(state = listState) {
+        itemsIndexed(attachments) { index, attachment ->
+            key(attachment) { AsyncImage(
+                condition = attachment.isNotBlank(),
+                load = { loadImageBitmap(ApiServiceImpl.getIconUrl(attachment)) },
+                painterFor = { remember(it) { BitmapPainter(it) } },
+                contentDescription = stringResource(Res.string.feelings_input_attachment_desc, index + 1),
+                modifier = Modifier
+                    .padding(end = AppDimens.space8, top = AppDimens.space8)
+                    .size(156.dp)
+                    .clip(RoundedCornerShape(AppDimens.radiusCard))
+                    .clickable { onAttachmentClicked(attachment) },
+                onError = {
+                    Image(
+                        painter = painterResource(Res.drawable.ic_pic_loading_cir),
                         contentDescription = stringResource(Res.string.feelings_input_attachment_desc, index + 1),
-                        modifier = Modifier
-                            .padding(end = AppDimens.space8, top = AppDimens.space8)
-                            .size(156.dp)
-                            .clip(RoundedCornerShape(AppDimens.radiusCard))
-                            .clickable { onAttachmentClicked(attachment) },
-                        onError = {
-                            Image(
-                                painter = painterResource(Res.drawable.ic_pic_loading_cir),
-                                contentDescription = stringResource(Res.string.feelings_input_attachment_desc, index + 1),
-                                modifier = Modifier.size(156.dp)
-                            )
-                        }
-                    ) }
+                        modifier = Modifier.size(156.dp)
+                    )
                 }
-            }
-            HorizontalScrollbar(
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-                adapter = rememberScrollbarAdapter(scrollState = listState)
-            )
+            ) }
         }
     }
+    HorizontalScrollbar(
+        modifier = Modifier.align(Alignment.CenterHorizontally),
+        adapter = rememberScrollbarAdapter(scrollState = listState)
+    )
 }

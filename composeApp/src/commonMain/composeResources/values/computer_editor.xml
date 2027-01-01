@@ -1,0 +1,30 @@
+<resources>
+    <string name="computer_editor_title">Desktop effects</string>
+    <string name="computer_editor_local">Only on this computer. Phone effects still run.</string>
+    <string name="computer_editor_about">Saved only on this computer. After you use the item here, these effects run in order. Phone effects still run.</string>
+    <string name="computer_editor_add">Add effect</string>
+    <string name="computer_editor_edit">Edit</string>
+    <string name="computer_editor_up">Move effect up</string>
+    <string name="computer_editor_down">Move effect down</string>
+    <string name="computer_editor_test">Run test</string>
+    <string name="computer_editor_test_note">Testing runs the selected effect immediately without consuming the item.</string>
+    <string name="computer_editor_app">Launch an app on this computer</string>
+    <string name="computer_editor_web">Open a website on this computer</string>
+    <string name="computer_editor_link">Open an app link on this computer</string>
+    <string name="computer_editor_file">Open a file or folder on this computer</string>
+    <string name="computer_editor_message">Show a message on this computer</string>
+    <string name="computer_editor_countdown">Start a countdown on this computer</string>
+    <string name="computer_editor_shortcut">Run a macOS shortcut on this Mac</string>
+    <string name="computer_editor_webhook">Send a local webhook from this computer</string>
+    <string name="computer_editor_app_hint">Choose an installed app or executable</string>
+    <string name="computer_editor_web_hint">Enter an HTTP or HTTPS URL</string>
+    <string name="computer_editor_link_hint">Enter a supported app link, e.g. obsidian://open?vault=Notes</string>
+    <string name="computer_editor_file_hint">Choose a local file or folder</string>
+    <string name="computer_editor_message_hint">Enter a message to display</string>
+    <string name="computer_editor_countdown_hint">Enter a positive whole number</string>
+    <string name="computer_editor_shortcut_hint">Enter a shortcut name that does not start with a hyphen</string>
+    <string name="computer_editor_webhook_hint">HTTP POST to 127.0.0.1 or [::1] only, without credentials</string>
+    <string name="computer_editor_minutes">min</string>
+    <string name="computer_editor_duration">%1$s min</string>
+    <string name="computer_editor_label">%1$s: %2$s</string>
+</resources>

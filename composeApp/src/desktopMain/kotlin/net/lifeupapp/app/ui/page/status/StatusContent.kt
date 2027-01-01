@@ -28,7 +28,7 @@ import net.lifeupapp.app.ui.theme.unimportantText
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-private enum class Form { ATM, SETTINGS, STEPS, ADJUST, SKILL, HIDDEN, GROUP, LEVELS }
+private enum class Form { ATM, SETTINGS, STEPS, ADJUST, DETAIL, SKILL, HIDDEN, GROUP, LEVELS }
 
 @Composable
 internal fun StatusContent(data: StatusStore.State, actions: GrowthActions, reload: () -> Unit) {
@@ -91,14 +91,14 @@ internal fun StatusContent(data: StatusStore.State, actions: GrowthActions, relo
                         }
                     }
                     if (!section.collapsed || search.isNotBlank()) cardRows(members, columns) { item ->
-                        AppCard(onClick = { open(Form.SKILL, item) }) { SkillRow(item) }
+                        AppCard(onClick = { open(Form.DETAIL, item) }) { SkillRow(item) }
                     }
                 }
             }
             val ungrouped = visible.filter { it.groupId !in existing }
             if (ungrouped.isNotEmpty() && existing.isNotEmpty()) item { Text(stringResource(Res.string.growthx_ungrouped), Modifier.padding(vertical = AppDimens.space8), style = MaterialTheme.typography.subtitle2) }
             cardRows(ungrouped, columns) { item ->
-                AppCard(onClick = { open(Form.SKILL, item) }) { SkillRow(item) }
+                AppCard(onClick = { open(Form.DETAIL, item) }) { SkillRow(item) }
             }
         }
     }
@@ -109,6 +109,11 @@ internal fun StatusContent(data: StatusStore.State, actions: GrowthActions, relo
         Form.STEPS -> StepsForm(actions, ::close)
         Form.ADJUST -> AdjustForm(data, actions, ::close)
         Form.HIDDEN -> if (canRestore) HiddenSkills(actions, ::close)
+        Form.DETAIL -> skill?.let { item ->
+            net.lifeupapp.app.ui.page.list.Dialog(stringResource(Res.string.status_skill_details), ::close, preferredHeight = 520.dp) {
+                SkillDetail(item, data.groups) { open(Form.SKILL, item) }
+            }
+        }
         Form.SKILL -> SkillForm(skill, data.groups, actions, ::close)
         Form.GROUP -> GroupForm(group, actions, ::close)
         null -> Unit
@@ -185,6 +190,53 @@ internal fun SkillPicture(item: Skill, size: Dp) {
     }
 }
 
+// The phone reports XP earned since the level start and XP left to the next threshold.
+// Lifetime EXP is separate. There is no next threshold to show at the level cap.
+internal val Skill.levelSpan: Long?
+    get() = if (untilNextLevelExp > 0) currentLevelExp.toLong() + untilNextLevelExp else null
+
+@Composable
+internal fun SkillDetail(item: Skill, groups: List<SkillGroup>, onEdit: () -> Unit) {
+    val color = if (item.color == 0) MaterialTheme.colors.primary else Color(item.color)
+    val groupName = if ((item.groupId ?: 0L) == 0L) stringResource(Res.string.growthx_ungrouped)
+        else groups.firstOrNull { it.id == item.groupId }?.content ?: stringResource(Res.string.status_unknown_group)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
+        DetailSection {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+                SkillPicture(item, AppDimens.iconLg)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.space4)) {
+                    Text(item.name, style = MaterialTheme.typography.h6)
+                    RewardPill(stringResource(Res.string.level_display, item.level), color)
+                }
+                if ((item.id ?: 0L) > 0L) DeskOutline(onEdit) { Text(stringResource(Res.string.growthx_edit)) }
+            }
+            DetailFact(stringResource(Res.string.growthx_group), groupName)
+        }
+        DetailSection(stringResource(Res.string.status_level_progress)) {
+            SkillProgressBar(item, color)
+            val span = item.levelSpan
+            DetailFact(stringResource(Res.string.status_level_exp),
+                if (span == null) item.currentLevelExp.toString() else "${item.currentLevelExp} / $span")
+            DetailFact(stringResource(Res.string.status_remaining_exp),
+                if (span == null) stringResource(Res.string.desk_level_max) else item.untilNextLevelExp.toString())
+            DetailFact(stringResource(Res.string.lvl_exp), item.exp.toString())
+        }
+        if (item.desc.isNotBlank()) DetailSection(stringResource(Res.string.skill_desc)) {
+            Text(item.desc, style = MaterialTheme.typography.body1)
+        }
+    }
+}
+
+@Composable
+private fun SkillProgressBar(item: Skill, color: Color) {
+    LinearProgressIndicator(
+        progress = levelProgress(item.currentLevelExp, item.untilNextLevelExp),
+        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(AppDimens.radiusChip)),
+        color = color,
+        backgroundColor = MaterialTheme.colors.cardBorder
+    )
+}
+
 @Composable
 private fun SkillRow(item: Skill) {
     val color = if (item.color == 0) MaterialTheme.colors.primary else Color(item.color)
@@ -196,12 +248,7 @@ private fun SkillRow(item: Skill) {
                     overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.subtitle1, fontWeight = FontWeight.SemiBold)
                 RewardPill(Strings.level_display.format(item.level), color)
             }
-            LinearProgressIndicator(
-                progress = levelProgress(item.currentLevelExp, item.untilNextLevelExp),
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(AppDimens.radiusChip)),
-                color = color,
-                backgroundColor = MaterialTheme.colors.cardBorder
-            )
+            SkillProgressBar(item, color)
             Row(horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
                 Text(Strings.total_exp_display.format(item.exp), Modifier.weight(1f),
                     style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText)

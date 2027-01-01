@@ -34,13 +34,14 @@ import net.lifeupapp.app.ui.theme.AccentPresets
 import net.lifeupapp.app.ui.theme.AppPalette
 import net.lifeupapp.app.ui.theme.ThemeStyle
 import net.lifeupapp.app.ui.theme.cardBorder
-import net.lifeupapp.app.ui.theme.success
+import net.lifeupapp.app.ui.ConnectionStatus
 import net.lifeupapp.app.ui.theme.unimportantText
 import net.lifeupapp.app.base.Val
 import net.lifeupapp.app.service.MdnsServiceDiscovery
 import net.lifeupapp.app.ui.AppStore
 import net.lifeupapp.app.ui.ScaffoldState
 import net.lifeupapp.app.ui.Strings
+import net.lifeupapp.app.ui.text.DesktopLanguage
 import net.lifeupapp.app.ui.page.list.Dialog
 import net.lifeupapp.app.ui.component.AppCard
 import net.lifeupapp.app.ui.component.AppList
@@ -58,17 +59,23 @@ fun ConfigScreen(modifier: Modifier = Modifier, startFocus: (() -> Unit)? = null
         AppList {
             item {
                 AppCard(contentPadding = PaddingValues(0.dp)) {
+                    val status = globalStore.connectionStatus.takeIf { model.state.endpoint == globalStore.lastAttempt }
+                        ?: ConnectionStatus.IDLE
+                    val address = if (status == ConnectionStatus.ONLINE) {
+                        stringResource(Res.string.desk_connected, globalStore.ip, globalStore.port)
+                    } else null
+                    val focus = startFocus.takeUnless { globalStore.isReadyToCall }
                     BoxWithConstraints {
+                        val tint = MaterialTheme.colors.primary.copy(alpha = .07f)
                         if (maxWidth >= 720.dp) {
-                            val tint = MaterialTheme.colors.primary.copy(alpha = .07f)
                             Row(Modifier.drawBehind { drawRect(tint, size = Size(size.width * .4f, size.height)) },
                                 verticalAlignment = Alignment.CenterVertically) {
-                                PairingIntro(Modifier.weight(.4f), compact = false, startFocus = startFocus)
+                                PairingIntro(status, address, focus, Modifier.weight(.4f))
                                 ConnectionFields(model, Modifier.weight(.6f))
                             }
                         } else {
                             Column {
-                                PairingIntro(Modifier.fillMaxWidth(), compact = true, startFocus = startFocus)
+                                PairingIntro(status, address, focus, Modifier.fillMaxWidth().background(tint))
                                 ConnectionFields(model, Modifier.fillMaxWidth())
                             }
                         }
@@ -106,40 +113,23 @@ fun ConfigScreen(modifier: Modifier = Modifier, startFocus: (() -> Unit)? = null
 }
 
 @Composable
-private fun PairingIntro(modifier: Modifier, compact: Boolean, startFocus: (() -> Unit)?) {
-    val store = AppStore.current
-    val colors = MaterialTheme.colors
-    val status = when {
-        store.connecting -> stringResource(Res.string.desk_connecting)
-        store.connectionIssue -> stringResource(Res.string.desk_connection_issue)
-        store.isReadyToCall -> stringResource(Res.string.desk_connected, store.ip, store.port)
-        else -> stringResource(Res.string.utilityui_offline)
-    }
-    val info: @Composable (Modifier) -> Unit = { container ->
-        Column(container, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(Res.string.desk_phone), style = MaterialTheme.typography.h6)
-            Text(stringResource(Res.string.desk_connect_help), style = MaterialTheme.typography.body2)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (store.isReadyToCall && !store.connectionIssue) Icon(Icons.Default.CheckCircle, null, Modifier.size(16.dp), tint = colors.success)
-                else Box(Modifier.size(8.dp).background(if (store.connecting) colors.primary else colors.unimportantText, CircleShape))
-                Text(status, style = MaterialTheme.typography.body2)
+internal fun PairingIntro(
+    status: ConnectionStatus, address: String?, startFocus: (() -> Unit)?, modifier: Modifier = Modifier,
+) {
+    val palette = LocalAppPalette.current
+    Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(Res.string.desk_phone), style = MaterialTheme.typography.h6)
+        PairingArt(status)
+        when {
+            status.advice != null -> Column(Modifier.fillMaxWidth().background(palette.page, MaterialTheme.shapes.small)
+                .padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(status.title), style = MaterialTheme.typography.subtitle2, color = palette.error)
+                Text(stringResource(status.advice), style = MaterialTheme.typography.body2)
             }
-            if (!store.isReadyToCall && startFocus != null) DeskOutline(startFocus) {
-                Text(stringResource(Res.string.desk_focus_without_phone))
-            }
+            address != null -> Text(address, style = MaterialTheme.typography.body2, color = palette.success)
+            status == ConnectionStatus.IDLE -> Text(stringResource(Res.string.desk_connect_help), style = MaterialTheme.typography.body2)
         }
-    }
-    val panel = (if (compact) modifier.background(colors.primary.copy(alpha = .07f)) else modifier).padding(20.dp)
-    if (compact) {
-        Row(panel, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            info(Modifier.weight(1f))
-            PairingArt(Modifier.width(134.dp).height(82.dp))
-        }
-    } else {
-        Column(panel, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
-            PairingArt(Modifier.fillMaxWidth().height(112.dp))
-            info(Modifier.fillMaxWidth())
-        }
+        if (startFocus != null) DeskOutline(startFocus) { Text(stringResource(Res.string.desk_focus_without_phone)) }
     }
 }
 
@@ -185,17 +175,14 @@ private fun ConnectionFields(model: ConfigStore, modifier: Modifier) {
             label = { Text(stringResource(Res.string.desk_password)) })
         Text(stringResource(Res.string.utilityui_privacy), style = MaterialTheme.typography.caption,
             color = MaterialTheme.colors.unimportantText)
-        val error = when {
-            state.address.isNotEmpty() && !valid -> stringResource(Res.string.desk_bad_address)
-            globalStore.isReadyToCall || state.endpoint != globalStore.lastAttempt -> null
-            else -> globalStore.lastError
+        if (state.address.isNotEmpty() && !valid) {
+            Text(stringResource(Res.string.desk_bad_address), color = MaterialTheme.colors.error, style = MaterialTheme.typography.body2)
         }
-        if (error != null) Text(error, color = MaterialTheme.colors.error, style = MaterialTheme.typography.body2)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             DeskButton(onClick = model::connect, enabled = valid && !globalStore.connecting) {
                 Text(stringResource(when {
                     globalStore.connecting -> Res.string.desk_connecting
-                    current && globalStore.connectionIssue -> Res.string.desk_connection_retry
+                    state.endpoint == globalStore.lastAttempt && globalStore.connectionIssue -> Res.string.desk_connection_retry
                     else -> Res.string.desk_connect
                 }))
             }
@@ -212,6 +199,8 @@ private fun ConnectionFields(model: ConfigStore, modifier: Modifier) {
 private fun AppearancePanel() {
     val store = AppStore.current
     AppCard {
+        LanguagePicker(store.language, store.startupLanguage, store::selectLanguage)
+        Spacer16dpH()
         Subtitle(stringResource(Res.string.appearance))
         Spacer8dpH()
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -230,6 +219,34 @@ private fun AppearancePanel() {
         AccentRow(store.accentArgb, MaterialTheme.colors.primary, { store.updateAccent(it) },
             stringResource(Res.string.theme_accent_custom))
     }
+}
+
+@Composable
+internal fun LanguagePicker(selected: DesktopLanguage, active: DesktopLanguage, select: (DesktopLanguage) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val system = stringResource(Res.string.desktop_language_system)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Subtitle(stringResource(Res.string.desktop_language), Modifier.weight(1f))
+        Box {
+            DeskOutline({ expanded = true }) {
+                Text(selected.nativeName.ifEmpty { system })
+                net.lifeupapp.app.ui.component.Glyph(net.lifeupapp.app.ui.component.Mark.Down)
+            }
+            DropdownMenu(expanded, { expanded = false }, Modifier.heightIn(max = 348.dp)) {
+                DesktopLanguage.entries.forEach { option ->
+                    DropdownMenuItem({
+                        expanded = false
+                        select(option)
+                    }) {
+                        Text(option.nativeName.ifEmpty { system }, Modifier.weight(1f))
+                        if (option == selected) net.lifeupapp.app.ui.component.Glyph(net.lifeupapp.app.ui.component.Mark.Check)
+                    }
+                }
+            }
+        }
+    }
+    if (selected != active) Text(stringResource(Res.string.desktop_language_restart),
+        style = MaterialTheme.typography.body2, color = LocalAppPalette.current.accentInk)
 }
 
 @Composable

@@ -71,7 +71,8 @@ private fun ExperiencePill(reward: Rewards, catalog: RewardCatalog) {
     val xp = stringResource(Res.string.desk_reward_exp, reward.exp)
     val ids = reward.skillIds.distinct()
     if (ids.isEmpty()) {
-        RewardPill(xp, palette.reward) { Glyph(Mark.Stats, modifier = Modifier.size(16.dp)) }
+        // Legacy tasks may expose XP without attribute ids. Do not imply a specific attribute.
+        RewardPill(xp, palette.reward)
         return
     }
     val skills = ids.map { catalog.skillLabels[it] }
@@ -95,7 +96,7 @@ private fun ExperiencePill(reward: Rewards, catalog: RewardCatalog) {
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 skills.forEachIndexed { index, skill ->
                     key(ids[index], skill?.icon) {
-                        val size = Modifier.size(19.dp).clip(CircleShape)
+                        val size = Modifier.size(23.dp).clip(CircleShape)
                         if (skill != null && (skill.icon.isNotBlank() || skill.type in 1..6)) {
                             SkillIcon(skill, size)
                         } else {

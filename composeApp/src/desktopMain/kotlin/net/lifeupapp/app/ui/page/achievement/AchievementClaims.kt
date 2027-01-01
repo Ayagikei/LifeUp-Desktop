@@ -8,10 +8,14 @@ import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.Achievement
 import net.lifeupapp.app.ui.page.status.request
 
+internal fun Achievement.canComplete(mode: UnlockMode?) = mode == UnlockMode.MANUAL && status == 0 &&
+    isNormalAchievement() && (id ?: 0) > 0 && secret != true && secretMasked != true
+
+internal fun Achievement.canClaim() = isNormalAchievement() && status == 1 && (id ?: 0) > 0 &&
+    secretMasked != true && (unclaimedCount ?: 1) > 0
+
 internal fun List<Achievement>.pendingIds(): Set<Long> = mapNotNullTo(linkedSetOf()) {
-    if (it.isNormalAchievement() && it.status == 1 && (it.unclaimedCount ?: 1) > 0) {
-        it.id?.takeIf { id -> id > 0 }
-    } else null
+    if (it.canClaim()) it.id else null
 }
 
 internal fun claimParams(id: Long) = listOf("id" to id.toString(), "claim_only" to "true")
@@ -31,6 +35,8 @@ internal class AchievementClaims(
         private set
     var outcome by mutableStateOf<ClaimOutcome?>(null)
         private set
+    var total by mutableIntStateOf(0)
+        private set
     var checked by mutableIntStateOf(0)
         private set
 
@@ -42,6 +48,7 @@ internal class AchievementClaims(
         if (requested.isEmpty()) return
         val session = generation()
         outcome = null
+        total = requested.size
         checked = 0
         busy = true
         scope.launch {
@@ -51,7 +58,8 @@ internal class AchievementClaims(
             try {
                 // This endpoint also unlocks manual achievements. Only send IDs still pending
                 // on the same phone and in the same list as the original selection.
-                val fresh = request { load(category).pendingIds() }.getOrNull()
+                suspend fun freshIds() = request { load(category).filter { it.categoryId == category }.pendingIds() }.getOrNull()
+                val fresh = freshIds()
                 if (fresh != null) {
                     val eligible = requested.intersect(fresh)
                     skipped = requested.size - eligible.size
@@ -60,7 +68,7 @@ internal class AchievementClaims(
                         if (session != generation()) return@launch
                         // Legacy phones also unlock manual achievements. Recheck after each earlier claim.
                         if (!claimOnly && attempted) {
-                            val remaining = request { load(category).pendingIds() }.getOrNull() ?: break
+                            val remaining = freshIds() ?: break
                             if (session != generation()) return@launch
                             if (id !in remaining) {
                                 skipped++

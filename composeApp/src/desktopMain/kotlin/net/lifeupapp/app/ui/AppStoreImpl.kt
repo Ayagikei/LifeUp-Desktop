@@ -10,8 +10,6 @@ import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.base.OkHttpClientHolder
 import net.lifeupapp.app.datasource.ApiService
 import net.lifeupapp.app.datasource.ApiServiceImpl
-import net.lifeupapp.app.datasource.net.ApiError
-import net.lifeupapp.app.datasource.net.HttpException
 import net.lifeupapp.app.service.MdnsServiceDiscovery
 import net.lifeupapp.app.ui.theme.ThemeStyle
 import net.lifeupapp.app.ui.theme.CoverStyle
@@ -19,11 +17,11 @@ import net.lifeupapp.app.ui.theme.CoverImages
 import androidx.compose.ui.graphics.ImageBitmap
 import java.io.IOException
 import net.lifeupapp.app.ui.text.Localization
+import net.lifeupapp.app.ui.text.DesktopLanguage
 import net.lifeupapp.app.ui.text.StringText
 import net.lifeupapp.app.utils.ifNullOrBlank
 import net.lifeupapp.app.utils.logger
 import okhttp3.HttpUrl
-import org.jetbrains.compose.resources.getString
 import java.io.File
 import java.util.prefs.Preferences
 
@@ -65,6 +63,14 @@ class AppStoreImpl(
         private set
 
     private val preferences = Preferences.userRoot()
+    internal val startupLanguage = DesktopLanguage.from(preferences.get(DesktopLanguage.preference, ""))
+    internal var language by mutableStateOf(startupLanguage)
+        private set
+
+    internal fun selectLanguage(value: DesktopLanguage) {
+        preferences.put(DesktopLanguage.preference, value.tag)
+        language = value
+    }
 
     var ip by mutableStateOf(preferences.get("ip", ""))
     var port by mutableStateOf(preferences.get("port", "13276"))
@@ -142,8 +148,9 @@ class AppStoreImpl(
     var isReadyToCall by mutableStateOf(false)
         private set
 
-    var connecting by mutableStateOf(false)
+    internal var connectionStatus by mutableStateOf(ConnectionStatus.IDLE)
         private set
+    val connecting get() = connectionStatus == ConnectionStatus.CHECKING
     internal val desktopFocus = net.lifeupapp.app.ui.page.pomodoro.DesktopFocusStore(
         coroutineScope, endpoint = { if (isReadyToCall) "$ip:$port" else null },
         capabilities = { cloudInfo?.capabilities.orEmpty() }
@@ -154,15 +161,12 @@ class AppStoreImpl(
     internal val manualAdds = net.lifeupapp.app.ui.page.pomodoro.ManualAddsByPhone()
     internal var lastAttempt by mutableStateOf<HttpUrl?>(null)
         private set
-    var connectionIssue by mutableStateOf(false)
-        private set
+    val connectionIssue get() = connectionStatus.advice != null
+    private var statusJob: Job? = null
     private var checkJob: Job? = null
     private var walletJob: Job? = null
     internal val mdnsServiceDiscovery = MdnsServiceDiscovery()
     private var coinReadAt: Long? = null
-
-    var lastError: String? by mutableStateOf(null)
-        private set
 
     private fun initStrings(): StringText {
         return Localization.get()
@@ -208,16 +212,15 @@ class AppStoreImpl(
     fun connect(address: String, portText: String, token: String) {
         val endpoint = connectionUrl(address, portText) ?: return
         checkJob?.cancel()
+        statusJob?.cancel()
         desktopFocus.setAuto(false)
         walletJob?.cancel()
         skillDirectory.disconnect()
         lastAttempt = endpoint
-        connectionIssue = false
         isReadyToCall = false
-        connecting = true
+        connectionStatus = ConnectionStatus.CHECKING
         coinValue = null
         coinReadAt = null
-        lastError = null
         cloudInfo = null
         OkHttpClientHolder.connect(endpoint, token.trim())
         checkJob = coroutineScope.launch {
@@ -236,18 +239,23 @@ class AppStoreImpl(
                 ensureActive()
                 cloudInfo = info
                 isReadyToCall = true
-                connecting = false
+                connectionStatus = ConnectionStatus.ONLINE
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                lastError = getString(when ((e as? HttpException)?.error) {
-                    ApiError.AuthenticationError -> Res.string.desk_auth
-                    ApiError.LifeUpNotRunning -> Res.string.desk_check_phone
-                    else -> Res.string.api_check_network_error
-                })
-            } finally {
-                if (isActive) connecting = false
+                ensureActive()
+                reportConnection(e)
             }
+        }
+    }
+
+    private fun reportConnection(failure: Throwable?) {
+        statusJob?.cancel()
+        val status = ConnectionStatus.from(failure)
+        connectionStatus = status
+        // Show the original result immediately. A slow optional probe must not delay wallet reads.
+        if (status.canDiagnose) {
+            statusJob = coroutineScope.launch { connectionStatus = status.diagnose() }
         }
     }
 
@@ -273,7 +281,7 @@ class AppStoreImpl(
         return coroutineScope.async {
             val result = read()
             ensureActive()
-            connectionIssue = result.isFailure
+            reportConnection(result.exceptionOrNull())
             coinReadAt = if (result.isSuccess) System.nanoTime() else null
             result.onSuccess { coinValue = it }
         }.also { walletJob = it }

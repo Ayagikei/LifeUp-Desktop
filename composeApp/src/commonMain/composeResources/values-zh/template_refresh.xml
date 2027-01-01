@@ -1,0 +1,12 @@
+<resources>
+    <string name="template_browse">使用或管理範本</string>
+    <string name="template_save_draft">另存為範本</string>
+    <string name="template_select">選取範本</string>
+    <string name="template_copy_draft">複製到草稿</string>
+    <string name="template_apply_separate">「建立任務」會在手機上套用完整範本，另建一個任務，並保留目前的草稿。</string>
+    <string name="template_copy_warning">將「%1$s」複製到草稿？文字、清單、類型、排程和獎勵可能會被取代。現有標籤會保留。子任務、背景及手機進階設定不會複製。儲存前請核對日期和提醒。</string>
+    <string name="template_save_limits">只建立新範本，不會儲存任務。範本不含物品獎勵、子任務、背景、相對提醒和依截止日開始的規則。自動獎勵將改為固定數值。手機會設定截止時刻，也可能為重複任務加上截止日期。</string>
+    <string name="template_draft_saved">已建立範本，任務仍為草稿。</string>
+    <string name="template_selection_changed">手機上的範本已變更或刪除，請重新選取。</string>
+    <string name="template_copy_no_preview">沒有手機預覽，無法複製範本的開始時間。重複任務的截止日期可能依本機日曆計算。</string>
+</resources>

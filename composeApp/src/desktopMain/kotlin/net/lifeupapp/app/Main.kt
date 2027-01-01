@@ -50,6 +50,8 @@ import net.lifeupapp.app.ui.page.status.StatusScreen
 import net.lifeupapp.app.ui.page.synthesis.SynthesisScreen
 import net.lifeupapp.app.ui.page.template.TemplateContent
 import net.lifeupapp.app.ui.text.StringText
+import net.lifeupapp.app.ui.text.DesktopLanguage
+import java.util.Locale
 import net.lifeupapp.app.ui.shell.AppSidebar
 import net.lifeupapp.app.ui.view.fakeDialog
 import org.jetbrains.compose.resources.stringResource
@@ -157,6 +159,7 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
             }
             Scaffold(
                 scaffoldState = scaffoldState,
+                snackbarHost = { net.lifeupapp.app.ui.component.FeedbackHost(it) },
                 backgroundColor = MaterialTheme.colors.background,
                 modifier = Modifier.onPreviewKeyEvent(shortcuts::handle),
             ) {
@@ -181,12 +184,8 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
                             selectedItem = selectedItem,
                             coinValue = globalStore.coinValue,
                             highlights = globalStore.skillDirectory.highest,
-                            connected = globalStore.coinValue != null && !globalStore.connectionIssue,
-                            connectionLabel = stringResource(when {
-                                globalStore.connectionIssue -> Res.string.desk_connection_issue
-                                globalStore.coinValue != null -> Res.string.connection_online
-                                else -> Res.string.desk_ui_no_phone
-                            }),
+                            connected = globalStore.isReadyToCall && !globalStore.connectionIssue,
+                            connectionLabel = stringResource(globalStore.connectionStatus.title),
                             coinLabel = globalStore.coinValue?.let {
                                 stringResource(if (globalStore.connectionIssue) Res.string.desk_balance_previous
                                     else Res.string.coins_count, it)
@@ -240,9 +239,14 @@ fun CustomNavigationHost(
 
 
 @OptIn(ExperimentalUnitApi::class, ExperimentalComposeUiApi::class)
-fun main() {
+suspend fun main() {
     var lastError: Throwable? by mutableStateOf(null)
 
+    // Resolve before Compose creates its first locale or background update request.
+    val language = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        DesktopLanguage.from(java.util.prefs.Preferences.userRoot().get(DesktopLanguage.preference, ""))
+    }
+    Locale.setDefault(language.resolve(DesktopLanguage.systemLocale))
     application(exitProcessOnExit = false) {
         if (System.getProperty("os.name").startsWith("Windows")) {
             // To fix the window crash issue: https://github.com/JetBrains/compose-jb/issues/610

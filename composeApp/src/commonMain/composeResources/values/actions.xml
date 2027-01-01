@@ -6,7 +6,6 @@
     <string name="desk_automated">Complete the conditions above to unlock this achievement.</string>
     <string name="desk_conditions_reset">Saving these changes replaces all conditions and resets their progress. Existing external shortcuts will need new links. Continue?</string>
     <string name="desk_copy_link">Copy shortcut link</string>
-    <string name="desk_negative">Checking a negative task applies its penalty on the phone.</string>
     <string name="desk_gave_up">The phone marked the negative task as given up and applied its penalty.</string>
     <string name="desk_actual">Value saved on the phone: %1$s</string>
     <string name="desk_uncertain">Sent to phone. Refresh to check the saved value.</string>

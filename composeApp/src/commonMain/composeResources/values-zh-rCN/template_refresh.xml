@@ -1,0 +1,12 @@
+<resources>
+    <string name="template_browse">使用或管理模板</string>
+    <string name="template_save_draft">另存为模板</string>
+    <string name="template_select">选择模板</string>
+    <string name="template_copy_draft">复制到草稿</string>
+    <string name="template_apply_separate">“创建任务”会在手机上应用完整模板，另建一个任务，并保留当前草稿。</string>
+    <string name="template_copy_warning">将“%1$s”复制到草稿？文字、清单、类型、日程和奖励可能会被替换。现有标签会保留。子任务、背景和手机高级设置不会复制。保存前请核对日期和提醒。</string>
+    <string name="template_save_limits">只创建新模板，不会保存任务。模板不含物品奖励、子任务、背景、相对提醒和按截止日开始的规则。自动奖励将改为固定数值。手机会设置截止时刻，也可能为重复任务添加截止日期。</string>
+    <string name="template_draft_saved">已创建模板，任务仍为草稿。</string>
+    <string name="template_selection_changed">手机上的模板已更改或删除，请重新选择。</string>
+    <string name="template_copy_no_preview">没有手机预览，无法复制模板的开始时间。重复任务的截止日期可能按本机日历计算。</string>
+</resources>

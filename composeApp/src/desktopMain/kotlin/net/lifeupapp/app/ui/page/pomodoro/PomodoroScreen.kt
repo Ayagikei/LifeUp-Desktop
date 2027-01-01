@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.base.OkHttpClientHolder
 import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.AppStore
 import net.lifeupapp.app.ui.CloudChange
@@ -42,9 +43,10 @@ fun PomodoroScreen(modifier: Modifier = Modifier) {
     val local = global.desktopFocus
     val connected = global.isReadyToCall
     val capabilities = rememberApiCapabilities()
-    val store = key(global, connected, global.ip, global.port, global.apiToken, capabilities) {
+    val generation = OkHttpClientHolder.generation
+    val store = key(global, connected, global.ip, global.port, global.apiToken, capabilities, generation) {
         val scope = rememberCoroutineScope()
-        remember { PomodoroStore(scope, global, capabilities) }
+        remember { PomodoroStore(scope, global, capabilities, generation) }
     }
     var phone by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
@@ -140,7 +142,13 @@ internal fun ReadFailure(error: String?, retry: () -> Unit) {
 @Composable
 internal fun TimerFeedback(store: PomodoroStore) {
     if (store.sending) LinearProgressIndicator(Modifier.fillMaxWidth())
-    store.error?.let {
+    store.startNotice?.let { notice ->
+        val observed = notice == StartNotice.OBSERVED
+        Text(stringResource(if (observed) Res.string.tmx_observed else Res.string.tmx_launch_unconfirmed),
+            Modifier.padding(horizontal = pageGutter), style = MaterialTheme.typography.body2,
+            color = if (observed) MaterialTheme.colors.onSurface else MaterialTheme.colors.error)
+    }
+    store.error?.takeIf { store.startNotice == null }?.let {
         val background = it.contains("background_start_not_allowed") || it.contains("from the background")
         Text(if (background) stringResource(Res.string.tmx_background) else stringResource(Res.string.tmx_failed) + " " + it,
             Modifier.padding(horizontal = pageGutter), color = MaterialTheme.colors.error)

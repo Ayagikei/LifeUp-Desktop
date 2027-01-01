@@ -1,9 +1,12 @@
 package net.lifeupapp.app
 
 import androidx.compose.ui.graphics.ImageBitmap
+import lifeupdesktop.composeapp.generated.resources.taskx_recorded
 import com.sun.net.httpserver.HttpServer
 import net.lifeupapp.app.base.OkHttpClientHolder
 import net.lifeupapp.app.ui.view.IconMemory
+import net.lifeupapp.app.ui.ConnectionStatus
+import net.lifeupapp.app.ui.LinkState
 import okhttp3.Request
 import kotlinx.serialization.json.*
 import net.lifeupapp.app.datasource.ApiServiceImpl
@@ -21,7 +24,125 @@ import java.net.ServerSocket
 import kotlin.concurrent.thread
 import java.util.concurrent.ConcurrentHashMap
 
+private suspend fun connectionChecks() {
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    val replies = listOf(
+        Triple(200, """{"code":10001,"message":"not available","data":null}""", ConnectionStatus.APP_ACCESS),
+        Triple(200, """{"code":10002,"message":"query failed","data":null}""", ConnectionStatus.APP_READ),
+        Triple(200, """{"code":200,"message":"ok","data":{}}""", ConnectionStatus.APP_READ),
+        Triple(401, "", ConnectionStatus.AUTH),
+        Triple(403, "", ConnectionStatus.AUTH),
+        Triple(503, """{"code":10003,"message":"busy","data":null}""", ConnectionStatus.BUSY),
+        Triple(200, "<html>not Cloud</html>", ConnectionStatus.REPLY),
+        Triple(200, """{"code":200,"message":"ok","data":{"value":0}}""", ConnectionStatus.ONLINE)
+    )
+    val current = java.util.concurrent.atomic.AtomicReference(replies.first())
+    val probes = java.util.concurrent.atomic.AtomicInteger()
+    val access = java.util.concurrent.atomic.AtomicReference("check_authorization")
+    val diagnostic = java.util.concurrent.atomic.AtomicReference("""{"schemaVersion":1,"cloudVersion":40000}""")
+    server.createContext("/diagnostics") { exchange ->
+        exchange.use {
+            val body = """{"code":200,"message":"success","data":${diagnostic.get()}}""".toByteArray()
+            it.sendResponseHeaders(if (it.requestHeaders.getFirst("Authorization") == "read-test") 200 else 401, body.size.toLong())
+            it.responseBody.write(body)
+        }
+    }
+    server.createContext("/slow-body") { exchange ->
+        exchange.use {
+            it.sendResponseHeaders(200, 2)
+            it.responseBody.write('{'.code)
+            it.responseBody.flush()
+            Thread.sleep(400)
+        }
+    }
+    server.createContext("/slow") { exchange -> exchange.use { Thread.sleep(220) } }
+    server.createContext("/lifeup_status") { exchange ->
+        exchange.use {
+            probes.incrementAndGet()
+            val status = access.get()
+            val body = """{"code":200,"message":"success","data":{"status":"$status"}}""".toByteArray()
+            val code = when {
+                it.requestHeaders.getFirst("Authorization") != "read-test" -> 401
+                status == "old_cloud" -> 404
+                else -> 200
+            }
+            it.sendResponseHeaders(code, body.size.toLong())
+            it.responseBody.write(body)
+        }
+    }
+    server.createContext("/coin") { exchange ->
+        exchange.use {
+            val (status, body) = current.get()
+            val bytes = body.toByteArray()
+            it.sendResponseHeaders(status, bytes.size.toLong())
+            it.responseBody.write(bytes)
+        }
+    }
+    server.start()
+    try {
+        val origin = checkNotNull(net.lifeupapp.app.ui.connectionUrl("127.0.0.1", server.address.port.toString()))
+        OkHttpClientHolder.connect(origin, "read-test")
+        for (reply in replies) {
+            current.set(reply)
+            val status = ConnectionStatus.from(ApiServiceImpl.getCoin().exceptionOrNull())
+            check(status == reply.third) { "Expected ${reply.third}, got $status" }
+            val refined = status.diagnose()
+            if (status in setOf(ConnectionStatus.APP_READ, ConnectionStatus.APP_ACCESS)) {
+                check(refined == ConnectionStatus.PERMISSION && refined.http == LinkState.OK)
+            } else check(status == refined)
+        }
+        check(probes.get() == 3)
+        for ((wire, expected) in mapOf(
+            "not_running" to ConnectionStatus.STOPPED,
+            "not_installed" to ConnectionStatus.MISSING,
+            "unknown" to ConnectionStatus.APP_ACCESS,
+            "future" to ConnectionStatus.APP_ACCESS,
+            "ready" to ConnectionStatus.APP_ACCESS,
+            "old_cloud" to ConnectionStatus.APP_ACCESS,
+        )) {
+            access.set(wire)
+            check(ConnectionStatus.APP_ACCESS.diagnose() == expected)
+        }
+        check(probes.get() == 9)
+        val slow = OkHttpClientHolder.okHttpClient.newBuilder().readTimeout(80, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+        val timedOut = runCatching {
+            slow.newCall(Request.Builder().url(origin.resolve("/slow")!!).build()).execute().close()
+        }.exceptionOrNull()
+        check(ConnectionStatus.from(timedOut) == ConnectionStatus.TIMEOUT) { "Wrong timeout stage: $timedOut" }
+        check(ConnectionStatus.TIMEOUT.diagnose() == ConnectionStatus.APP_TIMEOUT)
+        val slowBody = slow.newCall(Request.Builder().url(origin.resolve("/slow-body")!!).build())
+        val bodyError = slowBody.execute().use { response ->
+            check(response.code == 200)
+            runCatching { ApiServiceImpl.readBalanceBody(response) }.exceptionOrNull()
+        }
+        check(ConnectionStatus.from(bodyError) == ConnectionStatus.TIMEOUT)
+        check(ConnectionStatus.from(bodyError).diagnose() == ConnectionStatus.APP_TIMEOUT)
+        diagnostic.set("{}")
+        check(ConnectionStatus.TIMEOUT.diagnose() == ConnectionStatus.TIMEOUT)
+        check(probes.get() == 9)
+        val stale = Request.Builder().url(origin.resolve("/coin")!!)
+            .tag(net.lifeupapp.app.base.SessionGuard::class.java, net.lifeupapp.app.base.SessionGuard(OkHttpClientHolder.generation))
+            .build()
+        OkHttpClientHolder.connect(origin, "new-test")
+        check(runCatching { OkHttpClientHolder.okHttpClient.newCall(stale).execute().close() }.exceptionOrNull()
+            ?.message == "Connection changed")
+    } finally {
+        server.stop(0)
+    }
+    val offline = ConnectionStatus.from(ApiServiceImpl.getCoin().exceptionOrNull())
+    check(offline == ConnectionStatus.PORT && offline.provider == LinkState.UNKNOWN) { "Closed loopback port: $offline" }
+    check(ConnectionStatus.from(java.net.SocketTimeoutException()) == ConnectionStatus.NETWORK)
+    check(ConnectionStatus.from(java.net.ConnectException("connect timed out")) == ConnectionStatus.NETWORK)
+    check(ConnectionStatus.from(java.net.UnknownHostException()) == ConnectionStatus.ADDRESS)
+    check(ConnectionStatus.from(java.net.NoRouteToHostException()) == ConnectionStatus.ADDRESS)
+    check(ConnectionStatus.from(IOException()) == ConnectionStatus.UNCONFIRMED)
+    check(ConnectionStatus.AUTH.provider == LinkState.UNKNOWN)
+    check(ConnectionStatus.APP_ACCESS.http == LinkState.OK && ConnectionStatus.APP_READ.http == LinkState.OK)
+    check(ConnectionStatus.ONLINE.provider == LinkState.OK && ConnectionStatus.ONLINE.http == LinkState.OK)
+}
+
 internal suspend fun networkChecks() {
+    connectionChecks()
     providerChecks()
     transferChecks()
     val hits = ConcurrentHashMap<String, Int>()
@@ -76,6 +197,16 @@ internal suspend fun networkChecks() {
         check(get("/info") == 401 && hits["/info"] == 1)
         check(get("/tasks") == 504 && hits["/tasks"] == 2)
         check(get("/api/contentprovider?url=example") == 503 && hits["/api/contentprovider"] == 1)
+        coroutineScope {
+            var walletReads = 0
+            var progressReads = 0
+            val action = net.lifeupapp.app.ui.page.list.TaskAction(this, { walletReads++ }, { progressReads++ })
+            action.submit("complete", listOf("id" to "5", "count" to "1"),
+                lifeupdesktop.composeapp.generated.resources.Res.string.taskx_recorded) { error("write rejected") }
+            withTimeout(5000) { while (action.busy) delay(10) }
+            check(action.failure != null && walletReads == 1 && progressReads == 1)
+            check(hits["/api/contentprovider"] == 2) { "Reconcile a lost count response without resubmitting it" }
+        }
         check(get("/data/export") == 503 && hits["/data/export"] == 1)
         check(get("/unknown") == 502 && hits["/unknown"] == 1)
     } finally {

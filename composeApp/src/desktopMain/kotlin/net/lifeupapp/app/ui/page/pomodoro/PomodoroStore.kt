@@ -2,7 +2,9 @@ package net.lifeupapp.app.ui.page.pomodoro
 
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
+import net.lifeupapp.app.base.OkHttpClientHolder
 import net.lifeupapp.app.datasource.ApiServiceImpl
+import net.lifeupapp.app.datasource.PhoneRejection
 import net.lifeupapp.app.datasource.net.ApiError
 import net.lifeupapp.app.datasource.net.HttpException
 import net.lifeupapp.app.ui.AppStoreImpl
@@ -76,6 +78,7 @@ internal class PomodoroStore(
     private val scope: CoroutineScope,
     private val globalStore: AppStoreImpl,
     val capabilities: Set<String> = emptySet(),
+    private val generation: Long = OkHttpClientHolder.generation,
 ) {
     private val api = ApiServiceImpl
     val manualAdds = globalStore.manualAdds.forPhone(globalStore.ip, globalStore.port)
@@ -109,6 +112,8 @@ internal class PomodoroStore(
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    var startNotice by mutableStateOf<StartNotice?>(null)
+        private set
     var lastResult by mutableStateOf<Reply?>(null)
         private set
     var lastApi by mutableStateOf("")
@@ -116,7 +121,7 @@ internal class PomodoroStore(
 
     private var remote: Boolean? = null
     private var authFailed = false
-    private val online get() = globalStore.isReadyToCall
+    private val online get() = generation == OkHttpClientHolder.generation && globalStore.isReadyToCall
     private val phoneVisible get() = remote == true && online
 
     fun showPhone(visible: Boolean) {
@@ -150,6 +155,7 @@ internal class PomodoroStore(
 
     fun clearMessage() {
         error = null
+        startNotice = null
         lastResult = null
     }
 
@@ -247,12 +253,17 @@ internal class PomodoroStore(
             if (!immediate) delay(timerPollDelay(phoneVisible, timer?.running != null, failures, authFailed) ?: return@launch)
             while (isActive && online && !authFailed) {
                 val previous = timer
-                val result = request {
-                    api.callApiWithResult("pomodoro_timer", listOf("action" to "status")).rawData
-                }
+                val result = request { timerStatus(generation) }
                 ensureActive()
+                if (!online) return@launch
+                if (startNotice == StartNotice.OBSERVED) startNotice = null
                 result.onSuccess { reply ->
                     val current = updateTimer(reply)
+                    // A delayed Activity can start after the first read. Show live state, not a stale warning.
+                    if (current?.running != null && startNotice == StartNotice.UNCONFIRMED) {
+                        startNotice = null
+                        error = null
+                    }
                     if (phoneVisible && previous != null && current != null &&
                         (previous.down == RunState.RUNNING && current.down != RunState.RUNNING ||
                             previous.up != RunState.STOPPED && current.up == RunState.STOPPED)) {
@@ -289,10 +300,14 @@ internal class PomodoroStore(
     fun command(shown: PhoneTimer, mode: TimerMode, args: Arguments) {
         val action = args.first { it.first == "action" }.second
         if (timer?.allowsCommand(shown, selectedMode, mode, action) != true) return
-        send("pomodoro_timer", shown.guard(args, mode, capabilities) ?: return)
+        if (action == "start") {
+            submit("pomodoro_timer", args, start = { startPhoneTimer(shown, mode, args, capabilities, generation) })
+        } else send("pomodoro_timer", shown.guard(args, mode, capabilities) ?: return)
     }
 
-    fun send(method: String, args: Arguments, done: () -> Unit = {}) {
+    fun send(method: String, args: Arguments, done: () -> Unit = {}) = submit(method, args, done)
+
+    private fun submit(method: String, args: Arguments, done: () -> Unit = {}, start: (suspend () -> TimerStart)? = null) {
         if (sending || !phoneVisible || authFailed) return
         sending = true
         clearMessage()
@@ -300,8 +315,11 @@ internal class PomodoroStore(
         if (isTimer) poll?.cancel()
         scope.launch {
             try {
+                var notice: StartNotice? = null
                 request {
-                    if (method == "add_pomodoro") {
+                    if (start != null) start().also { notice = it.notice }.reply
+                    else if (isTimer) checkNotNull(api.timerRequest(args, generation)).rawData
+                    else if (method == "add_pomodoro") {
                         if (RECORD_KEY in capabilities && manualAdds.status(args) == null) {
                             manualAdds.submitKeyed(args) { api.callApiWithResult(method, it).rawData }
                         } else if (manualAdds.keyedPending(args)) {
@@ -311,6 +329,7 @@ internal class PomodoroStore(
                         }
                     } else api.callApiWithResult(method, args).rawData
                 }.onSuccess { reply ->
+                    if (!online) return@onSuccess
                     if (reply == null) {
                         if (manualAdds.status(args) == FocusSync.Lookup.FOUND) {
                             loadRecords()
@@ -319,7 +338,8 @@ internal class PomodoroStore(
                         return@onSuccess
                     }
                     lastApi = method
-                    lastResult = reply
+                    startNotice = notice
+                    if (notice == null) lastResult = reply
                     if (isTimer) updateTimer(reply)
                     if (!authFailed && (!isTimer || args.toMap()["action"] in setOf("skip", "abandon", "complete"))) {
                         if (method != "tomato") loadRecords()
@@ -327,13 +347,17 @@ internal class PomodoroStore(
                     }
                     done()
                 }.onFailure {
+                    if (!online) return@onFailure
                     if (isTimer) timer = null
+                    if (start != null && it !is PhoneRejection && !it.isTimerAuthFailure()) {
+                        startNotice = StartNotice.UNCONFIRMED
+                    }
                     error = it.message.orEmpty()
                     stopOnAuth(it)
                 }
             } finally {
                 sending = false
-                if (isTimer && isActive && phoneVisible) pollStatus(immediate = error != null || timer == null)
+                if (isTimer && isActive && phoneVisible) pollStatus(immediate = error != null || timer == null || startNotice == StartNotice.UNCONFIRMED)
             }
         }
     }

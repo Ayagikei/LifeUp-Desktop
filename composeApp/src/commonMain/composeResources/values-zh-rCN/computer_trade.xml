@@ -1,0 +1,13 @@
+<resources>
+    <string name="pc_check_inventory">手机未确认结果。请先核对库存，不要重复操作。</string>
+    <string name="pc_changed">档案或商品已变化，请从刷新后的列表重新打开。</string>
+    <string name="pc_load_failed">无法核对商品或读取桌面端扩展效果，请检查连接和本机配置。</string>
+    <string name="pc_local_failure">无法保存或执行效果，请检查目标和本机权限。</string>
+    <string name="pc_tested">已测试，未消耗物品。</string>
+    <string name="pc_buy">购买不会触发电脑上的效果。请在背包中使用物品。</string>
+    <string name="pc_once">一次使用多件，电脑也只执行一遍。</string>
+    <string name="pc_unsupported">此商品暂时无法设置桌面端扩展效果。请确认人升和云人升均已更新，且商品有创建时间。</string>
+    <string name="pc_failed">物品已使用，部分电脑效果未确认完成。</string>
+    <string name="pc_retry">仅重试此效果</string>
+    <string name="pc_close">关闭</string>
+</resources>

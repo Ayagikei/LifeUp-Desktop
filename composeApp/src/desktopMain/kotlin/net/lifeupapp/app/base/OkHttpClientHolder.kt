@@ -10,23 +10,28 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.io.EOFException
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 import java.io.IOException
 import java.io.InputStream
 
+internal data class SessionGuard(val generation: Long)
+
+// A network interceptor runs after TCP connects, unlike a connect timeout.
+internal class ResponseTimeout(cause: SocketTimeoutException) : SocketTimeoutException(cause.message) {
+    init { initCause(cause) }
+}
+
 object OkHttpClientHolder {
-    private class Connection(val origin: HttpUrl, val token: String, @Volatile var shortLived: Boolean)
+    private class Connection(val origin: HttpUrl, val token: String, val generation: Long, @Volatile var shortLived: Boolean)
 
     @Volatile private var connection: Connection? = null
     val host: String get() = connection?.origin?.toString()?.removeSuffix("/").orEmpty()
 
-    private val session = AtomicLong()
-    val generation get() = session.get()
+    val generation get() = connection?.generation ?: 0L
 
+    @Synchronized
     fun connect(origin: HttpUrl, token: String) {
         val previous = connection
-        connection = Connection(origin, token, previous?.origin == origin && previous.shortLived)
-        session.incrementAndGet()
+        connection = Connection(origin, token, generation + 1, previous?.origin == origin && previous.shortLived)
     }
 
     private fun Connection.matches(url: HttpUrl) =
@@ -51,6 +56,8 @@ object OkHttpClientHolder {
         .addInterceptor { chain ->
             val request = chain.request()
             val active = connection?.takeIf { it.matches(request.url) } ?: throw IOException("Connection changed")
+            val guard = request.tag(SessionGuard::class.java)
+            if (guard != null && guard.generation != active.generation) throw IOException("Connection changed")
             val read = retryable(request)
             val outgoing = request.newBuilder().apply {
                 if (active.token.isNotEmpty()) header("Authorization", active.token)
@@ -80,7 +87,13 @@ object OkHttpClientHolder {
             if (request.tag(Once::class.java)?.started?.getAndSet(true) == true) {
                 throw java.net.ProtocolException("This operation cannot be sent twice")
             }
-            val response = chain.proceed(request)
+            val guard = request.tag(SessionGuard::class.java)
+            if (guard != null && guard.generation != generation) throw IOException("Connection changed")
+            val response = try {
+                chain.proceed(request)
+            } catch (e: SocketTimeoutException) {
+                throw ResponseTimeout(e)
+            }
             // OkHttp otherwise follows Retry-After: 0 internally, outside the read budget.
             if (response.code == 503 && response.header("Retry-After")?.toLongOrNull() == 0L)
                 response.newBuilder().header("Retry-After", "1").build()

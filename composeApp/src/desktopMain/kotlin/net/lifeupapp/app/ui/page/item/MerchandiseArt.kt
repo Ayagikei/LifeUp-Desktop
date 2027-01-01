@@ -3,7 +3,9 @@ package net.lifeupapp.app.ui.page.item
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,10 +36,19 @@ internal fun MerchandiseArt(
             if (art == null) {
                 Image(painterResource(Res.drawable.ic_default_shop_item), name, Modifier.size(size * .86f))
             } else {
-                Image(art.first, name, Modifier.size(size * art.second))
+                val (bitmap, scale) = art
+                FittedArtwork(name, bitmap, size * scale)
             }
         }
     }
+}
+
+// Clip the fitted image itself, not the square around a wide or tall image.
+@Composable
+internal fun FittedArtwork(name: String, bitmap: ImageBitmap, limit: Dp) {
+    Image(bitmap, name, Modifier.sizeIn(maxWidth = limit, maxHeight = limit)
+        .aspectRatio(bitmap.width.toFloat() / bitmap.height)
+        .clip(MaterialTheme.shapes.small))
 }
 
 // App icons include different amounts of transparent padding. Measure a small alpha mask off

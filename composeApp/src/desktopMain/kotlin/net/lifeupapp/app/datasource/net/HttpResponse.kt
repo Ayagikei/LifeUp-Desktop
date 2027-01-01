@@ -16,6 +16,7 @@ data class ApiBatchResult(
 sealed class ApiError {
     data object NetworkError : ApiError()
     data object AuthenticationError : ApiError()
+    data object MissingBalance : ApiError()
     data object LifeUpNotRunning : ApiError()
     data class ServerError(val msg: String) : ApiError()
     data class UnknownError(val code: Int) : ApiError()

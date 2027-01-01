@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.base.OkHttpClientHolder
 import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.ShopCategory
 import net.lifeupapp.app.datasource.data.ShopItem
@@ -26,6 +27,20 @@ internal class ShopStore(private val scope: CoroutineScope, private val globalSt
     var failed by mutableStateOf(false)
         private set
     private var load: Job? = null
+    var session by mutableStateOf(ShopSession(0, null))
+        private set
+    val bindings = ComputerBindings()
+
+    private suspend fun profile(generation: Long): String? {
+        if ("item.profile_guard" !in capabilities) return null
+        return try {
+            ShopSession(generation, null).currentProfile()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // Keep the original shop usable, but never guess which actions to run.
+        }
+    }
 
     fun refresh() {
         load?.cancel()
@@ -34,13 +49,18 @@ internal class ShopStore(private val scope: CoroutineScope, private val globalSt
         load = scope.launch {
             while (!globalStore.isReadyToCall) delay(500)
             try {
+                val generation = OkHttpClientHolder.generation
+                val archive = profile(generation)
                 val lists = api.getShopItemCategories(includeHidden = true)
                 val listed = api.getAllItems()
                 val owned = if ("item.inventory" in capabilities) {
                     api.read<List<ShopItem>>("/items?inventory=true")
                 } else emptyList()
                 val catalog = mergeCatalog(listed, owned).map { it.copy(icon = api.getIconUrl(it.icon)) }
+                if (archive != null && profile(generation) != archive) throw StaleShopItem()
                 ensureActive()
+                if (generation != OkHttpClientHolder.generation) throw StaleShopItem()
+                session = ShopSession(generation, archive)
                 categories = lists
                 items = catalog
                 loading = false
@@ -107,16 +127,45 @@ internal class ShopStore(private val scope: CoroutineScope, private val globalSt
         api.callApiWithResult("category", params)
     }
 
-    suspend fun transact(item: ShopItem, buy: Boolean, quantity: Int): StringResource {
+    suspend fun transact(
+        trade: ShopDialog.Trade, quantity: Int, snapshot: TradeSnapshot,
+    ): TradeOutcome {
+        val item = trade.item
         val id = requireNotNull(item.id)
-        if (buy && item.price != query(id).price.toLong()) throw StaleShopItem()
-        if (!buy) item.checkUse(quantity) { query(id) }
-        val data = api.callApiWithResult(
-            if (buy) "purchase_item" else "use_item", transactionParams(id, buy, quantity)
-        ).rawData
-        val result = data.value("result")?.toIntOrNull()
-        if ((!buy && result == 0) || (buy && result == 4)) globalStore.skillDirectory.afterReward()
-        return transactionResult(buy, result)
+        val session = snapshot.session
+        if (session.generation != OkHttpClientHolder.generation || session != this.session) throw StaleShopItem()
+        val key = snapshot.key
+        if (trade.buy && item.price != query(id).price.toLong()) throw StaleShopItem()
+        if (!trade.buy) snapshot.review(item, quantity) { query(id) }
+        val outcome = if (key != null && !trade.buy) {
+            session.use(key, item.name, quantity, snapshot.actions)
+        } else {
+            snapshot.verify(item)
+            val method = if (trade.buy) "purchase_item" else "use_item"
+            TradeOutcome(session.trade(method, transactionParams(id, trade.buy, quantity)))
+        }
+        if ((!trade.buy && outcome.result == 0) || (trade.buy && outcome.result == 4)) {
+            globalStore.skillDirectory.afterReward()
+        }
+        return outcome
+    }
+}
+
+internal data class TradeSnapshot(
+    val session: ShopSession, val key: ItemIdentity?, val actions: List<ComputerAction>,
+) {
+    suspend fun verify(item: ShopItem) {
+        if (session.identity(requireNotNull(item.id), item.name) != key) throw StaleShopItem()
+    }
+
+    suspend fun review(item: ShopItem, count: Int, query: suspend () -> ItemDraft) {
+        try {
+            item.checkUse(count, query)
+        } catch (review: ReviewUse) {
+            // The preview may change, but it must never switch to another item or archive.
+            verify(item)
+            throw review
+        }
     }
 }
 

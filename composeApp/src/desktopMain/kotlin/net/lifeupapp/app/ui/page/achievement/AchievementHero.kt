@@ -58,7 +58,7 @@ internal fun AchievementHero(items: List<Achievement>, claims: AchievementClaims
                     if (pending > 0 && (allowClaim || claims.busy)) {
                         if (showIcons) {
                             Row(horizontalArrangement = Arrangement.spacedBy((-7).dp), modifier = Modifier.clearAndSetSemantics {}) {
-                                normal.asSequence().filter { it.status == 1 }.take(3).forEach { reward ->
+                                normal.asSequence().filter { it.canClaim() }.take(3).forEach { reward ->
                                     Box(Modifier.size(38.dp).background(palette.page, CircleShape),
                                         contentAlignment = Alignment.Center) {
                                         AchievementIcon(reward, Modifier.size(28.dp))
@@ -72,7 +72,7 @@ internal fun AchievementHero(items: List<Achievement>, claims: AchievementClaims
                         DeskButton(onClaim, enabled = !claims.busy) {
                             Glyph(Mark.Gift, hint, modifier = Modifier.size(18.dp))
                             Text(if (claims.busy) stringResource(Res.string.desk_ach_claiming,
-                                (claims.checked + 1).coerceAtMost(pending), pending) else stringResource(Res.string.desk_ach_redeem))
+                                (claims.checked + 1).coerceAtMost(claims.total), claims.total) else stringResource(Res.string.desk_ach_redeem))
                         }
                     } else if (pending == 0 && unlocked > 0) {
                         Glyph(Mark.Check, tint = palette.accentInk)

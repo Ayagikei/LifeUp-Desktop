@@ -4,6 +4,9 @@ import net.lifeupapp.app.ui.theme.LocalAppPalette
 import net.lifeupapp.app.ui.component.HeaderAdd
 import net.lifeupapp.app.ui.component.HeaderRefresh
 import net.lifeupapp.app.ui.component.DeskTextButton
+import net.lifeupapp.app.ui.component.DeskButton
+import net.lifeupapp.app.ui.component.DeskTonal
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -54,6 +57,10 @@ internal fun AchievementContent(
     catalog: RewardCatalog,
     claims: AchievementClaims,
     onClaim: () -> Unit,
+    modes: UnlockModes?,
+    onClaimOne: (Achievement) -> Unit,
+    onComplete: (Achievement) -> Unit,
+    writing: Boolean,
     modifier: Modifier = Modifier,
     items: List<Achievement>,
     categories: List<AchievementCategory>,
@@ -79,12 +86,13 @@ internal fun AchievementContent(
         categories = CategoryPicker(
             selectedCategory?.name ?: StringText.module_achievements, selectedCategory?.id,
             categories.mapNotNull { c -> c.id?.let { CategoryOption(it, c.name) } },
-            enabled = !claims.busy, onSelect = onCategoryClicked,
+            enabled = !claims.busy && !writing, onSelect = onCategoryClicked,
         ),
         actions = {
-            DeskTextButton(onAddCategoryClicked, enabled = !claims.busy) { Text(stringResource(Res.string.growthx_lists)) }
-            HeaderRefresh(stringResource(Res.string.growthx_refresh), onRefreshClick, enabled = !claims.busy)
-            HeaderAdd(stringResource(Res.string.achievement_add), onAddClicked, enabled = !claims.busy && selectedCategory?.type == AchievementCategory.AchievementType.USER.type)
+            val enabled = !claims.busy && !writing
+            DeskTextButton(onAddCategoryClicked, enabled = enabled) { Text(stringResource(Res.string.growthx_lists)) }
+            HeaderRefresh(stringResource(Res.string.growthx_refresh), onRefreshClick, enabled = enabled)
+            HeaderAdd(stringResource(Res.string.achievement_add), onAddClicked, enabled = enabled && selectedCategory?.type == AchievementCategory.AchievementType.USER.type)
         },
         pageState = pageState,
         emptyText = stringResource(Res.string.empty_achievements)
@@ -93,7 +101,7 @@ internal fun AchievementContent(
             PageSearch(searchQuery, { searchQuery = it })
             AppList {
                 if (items.any { it.isNormalAchievement() } && (searchQuery.isBlank() || claims.busy || claims.outcome != null)) {
-                    item { AchievementHero(items, claims, onClaim, allowClaim = searchQuery.isBlank()) }
+                    item { AchievementHero(items, claims, onClaim, allowClaim = searchQuery.isBlank() && !writing) }
                 }
                 if (catalog.itemError || catalog.skillError) item { RewardRetry(catalog) }
                 if (visible.isEmpty()) item { Text(stringResource(if (items.isEmpty()) Res.string.empty_achievements else Res.string.growthx_no_match)) }
@@ -104,8 +112,10 @@ internal fun AchievementContent(
                             Text(stringResource(Res.string.ach_hidden_help), style = MaterialTheme.typography.body2)
                         }
                     } else if (item.isNormalAchievement()) {
-                        AppCard(onClick = if (claims.busy) null else ({ item.id?.takeIf { it > 0 }?.let(onItemClicked) })) {
-                            AchievementRow(item, catalog)
+                        val enabled = !claims.busy && !writing
+                        LaunchedEffect(modes, item.id) { modes?.resolve(item) }
+                        AppCard(onClick = if (!enabled) null else ({ item.id?.takeIf { it > 0 }?.let(onItemClicked) })) {
+                            AchievementRow(item, catalog, item.id?.let { modes?.get(it) }, enabled, onClaimOne, onComplete)
                         }
                     } else {
                         Text(item.name, style = MaterialTheme.typography.subtitle1, fontWeight = FontWeight.SemiBold)
@@ -131,7 +141,21 @@ internal fun AchievementIcon(item: Achievement?, modifier: Modifier) {
 }
 
 @Composable
-private fun AchievementRow(item: Achievement, catalog: RewardCatalog) {
+internal fun achievementStatus(item: Achievement): String =
+    if (item.status == 1 && (item.unclaimedCount ?: 0) > 1) {
+        stringResource(Res.string.ach_unclaimed_count, item.unclaimedCount ?: 0)
+    } else stringResource(when (item.status) {
+        1 -> Res.string.desk_earned
+        2 -> Res.string.desk_claimed
+        else -> Res.string.growthx_locked
+    })
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AchievementRow(
+    item: Achievement, catalog: RewardCatalog, mode: UnlockMode?, enabled: Boolean,
+    onClaim: (Achievement) -> Unit, onComplete: (Achievement) -> Unit,
+) {
     val tone = when (item.status) {
         1 -> LocalAppPalette.current.accentInk
         2 -> MaterialTheme.colors.success
@@ -147,27 +171,30 @@ private fun AchievementRow(item: Achievement, catalog: RewardCatalog) {
                     style = MaterialTheme.typography.body2, color = MaterialTheme.colors.unimportantText)
             }
             RewardStrip(item.rewards(), catalog, Modifier.padding(vertical = 3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
-                val label = if (item.status == 1 && (item.unclaimedCount ?: 0) > 1) {
-                    stringResource(Res.string.ach_unclaimed_count, item.unclaimedCount ?: 0)
-                } else stringResource(when (item.status) {
-                    1 -> Res.string.desk_earned
-                    2 -> Res.string.desk_claimed
-                    else -> Res.string.growthx_locked
-                })
-                Text(label, style = MaterialTheme.typography.caption, color = tone)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(AppDimens.space12),
+                verticalArrangement = Arrangement.spacedBy(AppDimens.space4)) {
+                Text(achievementStatus(item), style = MaterialTheme.typography.caption, color = tone)
+                if (mode == UnlockMode.MANUAL) Text(stringResource(Res.string.ach_manual_mode),
+                    style = MaterialTheme.typography.caption, color = LocalAppPalette.current.muted)
                 if (item.unlockedTime != null && item.unlockedTime != 0L) {
                     Text(dateTimeFormatter.format(item.unlockedTime),
                         style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText)
                 }
             }
         }
-        Column(Modifier.width(92.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
-            Text("${item.progress}%", style = MaterialTheme.typography.subtitle1, fontWeight = FontWeight.SemiBold, color = tone)
-            LinearProgressIndicator((item.progress / 100f).coerceIn(0f, 1f),
-                Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
-                color = if (item.status == 2) MaterialTheme.colors.success else LocalAppPalette.current.accentInk,
-                backgroundColor = MaterialTheme.colors.cardBorder)
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+            if (mode == UnlockMode.AUTOMATIC) {
+                Text("${item.progress}%", style = MaterialTheme.typography.subtitle1, color = tone)
+                LinearProgressIndicator((item.progress / 100f).coerceIn(0f, 1f),
+                    Modifier.width(92.dp).height(AppDimens.space4).clip(CircleShape),
+                    color = if (item.status == 2) MaterialTheme.colors.success else LocalAppPalette.current.accentInk,
+                    backgroundColor = MaterialTheme.colors.cardBorder)
+            }
+            if (item.canClaim()) DeskButton({ onClaim(item) }, enabled = enabled) {
+                Text(stringResource(Res.string.desk_claim))
+            } else if (item.canComplete(mode)) DeskTonal({ onComplete(item) }, enabled = enabled) {
+                Text(stringResource(Res.string.desk_manual))
+            }
         }
     }
 }

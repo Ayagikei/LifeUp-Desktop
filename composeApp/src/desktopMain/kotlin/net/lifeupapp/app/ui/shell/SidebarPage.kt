@@ -32,7 +32,7 @@ internal enum class SidebarPage(
 
     companion object {
         val groups = listOf(
-            Res.string.desk_daily to listOf(Tasks, History, Templates, Pomodoro, Feelings),
+            Res.string.desk_daily to listOf(Tasks, History, Pomodoro, Feelings),
             Res.string.desk_growth to listOf(Status, Achievements, Shop, Inventory, Synthesis),
             Res.string.desk_tools to listOf(Reports, Settings)
         )

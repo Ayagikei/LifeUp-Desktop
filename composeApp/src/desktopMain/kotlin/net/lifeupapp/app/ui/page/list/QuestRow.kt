@@ -57,6 +57,10 @@ internal fun QuestRow(
                 if (task.notes.isNotBlank()) ClickableTextWithUrl(task.notes,
                     style = MaterialTheme.typography.body2.copy(color = theme.muted),
                     urlColor = theme.accentInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (task.taskType == 2) Text(stringResource(Res.string.taskx_negative),
+                    style = MaterialTheme.typography.caption, color = theme.error)
+                if (task.taskType == 4) Text(stringResource(Res.string.task_timed_phone),
+                    style = MaterialTheme.typography.caption, color = theme.muted)
                 val progress = task.countProgress
                 if (progress != null || task.subTasks.isNotEmpty() || task.startTime > now) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -122,33 +126,28 @@ internal fun QuestRow(
 @Composable
 private fun TaskCheck(item: TodoItem, busy: Boolean, complete: () -> Unit) {
     val theme = LocalAppPalette.current
-    val canEdit = !busy && !item.isDone && item.task.isFrozen != true
+    val canEdit = !busy && !item.isDone && item.task.isFrozen != true && item.task.taskType != 4
     val source = remember { MutableInteractionSource() }
     val hover by source.collectIsHoveredAsState()
     val focus by source.collectIsFocusedAsState()
-    val name = if (item.task.countProgress != null) stringResource(Res.string.taskx_record) + " " + item.text
-        else stringResource(Res.string.desk_ui_done, item.text)
-    val warning = stringResource(Res.string.desk_negative)
-    TooltipArea(tooltip = {
-        Surface(shape = MaterialTheme.shapes.small, color = theme.ink, contentColor = theme.page) {
-            Text(if (canEdit) warning else item.text, Modifier.widthIn(max = 280.dp).padding(10.dp),
-                style = MaterialTheme.typography.caption)
+    val name = when {
+        item.task.taskType == 2 -> stringResource(Res.string.taskx_penalty) + " " + item.text
+        item.task.countProgress != null -> stringResource(Res.string.taskx_record) + " " + item.text
+        else -> stringResource(Res.string.desk_ui_done, item.text)
+    }
+    Box(Modifier.size(44.dp).semantics { contentDescription = if (canEdit) name else item.text }
+        .clip(CircleShape)
+        .toggleable(item.isDone, source, null, enabled = canEdit, role = Role.Checkbox) { complete() }
+        .background(if (hover || focus) theme.accentSoft else Color.Transparent), contentAlignment = Alignment.Center) {
+        val edge = when {
+            item.isDone || hover || focus -> theme.accentInk
+            !canEdit -> theme.secondaryLine
+            else -> lerp(theme.muted, theme.page, .23f)
         }
-    }, delayMillis = 360) {
-        Box(Modifier.size(44.dp).semantics { contentDescription = if (canEdit) "$name. $warning" else item.text }
-            .clip(CircleShape)
-            .toggleable(item.isDone, source, null, enabled = canEdit, role = Role.Checkbox) { complete() }
-            .background(if (hover || focus) theme.accentSoft else Color.Transparent), contentAlignment = Alignment.Center) {
-            val edge = when {
-                item.isDone || hover || focus -> theme.accentInk
-                !canEdit -> theme.secondaryLine
-                else -> lerp(theme.muted, theme.page, .23f)
-            }
-            Box(Modifier.size(21.dp).clip(CircleShape).border(1.7.dp, edge, CircleShape)
-                .background(if (item.isDone) theme.accentInk else Color.Transparent), contentAlignment = Alignment.Center) {
-                if (item.isDone || hover && canEdit) Glyph(Mark.Check, modifier = Modifier.size(15.dp),
-                    tint = if (item.isDone) theme.page else theme.accentInk, weight = 2.4f)
-            }
+        Box(Modifier.size(21.dp).clip(CircleShape).border(1.7.dp, edge, CircleShape)
+            .background(if (item.isDone) theme.accentInk else Color.Transparent), contentAlignment = Alignment.Center) {
+            if (item.isDone || hover && canEdit) Glyph(Mark.Check, modifier = Modifier.size(15.dp),
+                tint = if (item.isDone) theme.page else theme.accentInk, weight = 2.4f)
         }
     }
 }

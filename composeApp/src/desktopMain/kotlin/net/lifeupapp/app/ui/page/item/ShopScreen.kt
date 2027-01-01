@@ -29,6 +29,8 @@ import net.lifeupapp.app.ui.CloudChange
 import net.lifeupapp.app.ui.OnCloudChange
 import net.lifeupapp.app.ui.ScaffoldState
 import net.lifeupapp.app.ui.component.AppCard
+import net.lifeupapp.app.ui.component.FeedbackBanner
+import net.lifeupapp.app.ui.component.FeedbackTone
 import net.lifeupapp.app.ui.component.CoinAmount
 import net.lifeupapp.app.ui.theme.LocalAppPalette
 import net.lifeupapp.app.ui.component.NamePicker
@@ -55,6 +57,10 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
     val global = AppStore.current
     val host = ScaffoldState.current.snackbarHostState
     val store = remember(global) { ShopStore(scope, global) }
+    var failedActions by remember { mutableStateOf(emptyList<ComputerAction>()) }
+    if (failedActions.isNotEmpty()) {
+        FailedActions(failedActions) { failedActions = it }
+    }
     var dialog by remember { mutableStateOf<ShopDialog?>(null) }
     OnCloudChange(CloudChange.Shop, busy = dialog != null || store.loading) { store.refresh() }
     val capabilities = rememberApiCapabilities()
@@ -67,7 +73,8 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
         ShopContent(modifier, store, section, openShop, onOpen = { dialog = it })
     }
     val current = dialog ?: return
-    val title = when (current) {
+    var editing by remember(current) { mutableStateOf(false) }
+    val title = if (editing) Res.string.computer_editor_title else when (current) {
         ShopDialog.Lists -> Res.string.shopx_lists
         is ShopDialog.Relist -> Res.string.market_relist
         is ShopDialog.Trade -> if (current.buy) Res.string.btn_purchase else Res.string.btn_use
@@ -75,7 +82,10 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
     }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<StringResource?>(null) }
-    fun close() { if (!busy) dialog = null }
+    fun close() {
+        if (busy) return
+        if (editing) editing = false else dialog = null
+    }
     fun submit(block: suspend () -> StringResource) {
         if (busy) return
         busy = true
@@ -92,8 +102,15 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
                 dialog = ShopDialog.Trade(e.latest, buy = false)
                 error = e.reason
                 store.refresh()
+            } catch (_: TradeUnconfirmed) {
+                dialog = null
+                store.refresh()
+                scope.launch { host.showSnackbar(getString(Res.string.pc_check_inventory)) }
             } catch (_: StaleShopItem) {
-                error = Res.string.shopx_stale
+                if (current is ShopDialog.Trade) {
+                    dialog = null
+                    scope.launch { host.showSnackbar(getString(Res.string.pc_changed)) }
+                } else error = Res.string.shopx_stale
                 store.refresh()
             } catch (_: Exception) {
                 error = Res.string.shopx_failure
@@ -105,13 +122,54 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
     }
     val height = when (current) {
         is ShopDialog.Relist -> 236.dp
-        is ShopDialog.Trade -> if (current.buy || current.item.effects.isNullOrEmpty()) 376.dp else 570.dp
+        is ShopDialog.Trade -> if (current.item.effects.isNullOrEmpty()) 636.dp else 720.dp
         else -> null
+    }
+    // Keep the selected item and connection pinned even if a catalog refresh finishes behind the dialog.
+    val session = remember { store.session }
+    var snapshot by remember { mutableStateOf<TradeSnapshot?>(null) }
+    var localMessage by remember(current) { mutableStateOf<StringResource?>(null) }
+    if (current is ShopDialog.Trade) {
+        LaunchedEffect(Unit) {
+            try {
+                val key = session.identity(requireNotNull(current.item.id), current.item.name)
+                val actions = if (key != null) store.bindings.read(key) else emptyList()
+                snapshot = TradeSnapshot(session, key, actions)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: StaleShopItem) {
+                dialog = null
+                store.refresh()
+                scope.launch { host.showSnackbar(getString(Res.string.pc_changed)) }
+            } catch (_: Exception) {
+                localMessage = Res.string.pc_load_failed
+            }
+        }
+    }
+    fun local(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        localMessage = null
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: StaleShopItem) {
+                dialog = null
+                store.refresh()
+                scope.launch { host.showSnackbar(getString(Res.string.pc_changed)) }
+            } catch (_: Exception) {
+                localMessage = Res.string.pc_local_failure
+            } finally {
+                busy = false
+            }
+        }
     }
     Dialog(stringResource(title), ::close, scrollContent = current !is ShopDialog.Edit, preferredHeight = height) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            error?.let { Text(stringResource(it), Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colors.error) }
+            error?.let { FeedbackBanner(stringResource(it), FeedbackTone.Error) }
             when (current) {
                 is ShopDialog.Relist -> {
                     AppCard {
@@ -132,8 +190,40 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
                 is ShopDialog.Edit -> ItemEditor(current, store, busy, ::close) { old, new ->
                     submit { store.save(old, new) }
                 }
-                is ShopDialog.Trade -> TradeEditor(current, busy, store, ::close) { count ->
-                    submit { store.transact(current.item, current.buy, count) }
+                is ShopDialog.Trade -> {
+                    localMessage?.let {
+                        FeedbackBanner(stringResource(it), if (it == Res.string.pc_tested) FeedbackTone.Success else FeedbackTone.Error)
+                    }
+                    val shown = snapshot
+                    when {
+                        shown == null -> if (localMessage == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            else DeskTextButton(::close) { Text(stringResource(Res.string.cancel)) }
+                        editing && shown.key != null -> ComputerEditor(current.item.name, shown.actions, busy,
+                            onCancel = { localMessage = null; close() },
+                            onSave = { actions -> local {
+                                session.verify(shown.key, current.item.name)
+                                store.bindings.save(shown.key, actions)
+                                snapshot = shown.copy(actions = actions)
+                                editing = false
+                            } },
+                            onTest = { action -> local {
+                                session.verify(shown.key, current.item.name)
+                                localMessage = if (runComputerAction(action)) Res.string.pc_tested else Res.string.pc_local_failure
+                            } },
+                        )
+                        else -> TradeEditor(current, busy, ::close,
+                            effects = { preview, count -> UseDetails(preview, count, store) },
+                            computer = {
+                                TradeEffects(shown, current.buy, busy) { editing = true }
+                            }
+                        ) { count ->
+                            submit {
+                                val outcome = store.transact(current, count, shown)
+                                failedActions = outcome.failed
+                                transactionResult(current.buy, outcome.result)
+                            }
+                        }
+                    }
                 }
             }
             if (current == ShopDialog.Lists) {
@@ -144,29 +234,68 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
 }
 
 @Composable
+private fun FailedActions(failed: List<ComputerAction>, update: (List<ComputerAction>) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    Dialog(stringResource(Res.string.computer_editor_title), { if (!busy) update(emptyList()) },
+        preferredHeight = 360.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+            FeedbackBanner(stringResource(Res.string.pc_failed), FeedbackTone.Error)
+            for (action in failed) {
+                Text(action.label())
+                if (action.kind != ComputerKind.WEBHOOK && action.kind != ComputerKind.SHORTCUT) {
+                    DeskTextButton({
+                        if (!busy) {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    if (runComputerAction(action)) update(failed - action)
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    }, enabled = !busy) { Text(stringResource(Res.string.pc_retry)) }
+                }
+            }
+            DeskButton({ update(emptyList()) }, enabled = !busy) { Text(stringResource(Res.string.pc_close)) }
+        }
+    }
+}
+
+@Composable
 private fun TradeActions(label: StringResource, valid: Boolean, busy: Boolean, close: () -> Unit, submit: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppDimens.space12, Alignment.End)) {
         DeskTextButton(close, enabled = !busy) { Text(stringResource(Res.string.cancel)) }
-        DeskButton(submit, enabled = valid && !busy) { Text(stringResource(label)) }
+        DeskButton(submit, Modifier.widthIn(min = 96.dp), enabled = valid && !busy) { Text(stringResource(label)) }
     }
+}
+
+@Composable
+internal fun TradeEffects(shown: TradeSnapshot, buy: Boolean, busy: Boolean, edit: () -> Unit) {
+    if (shown.key != null) {
+        ComputerSummary(shown.actions, buy, busy, edit)
+    } else Text(stringResource(Res.string.pc_unsupported),
+        style = MaterialTheme.typography.caption, color = LocalAppPalette.current.muted)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TradeEditor(
-    trade: ShopDialog.Trade, busy: Boolean, store: ShopStore, close: () -> Unit, submit: (Int) -> Unit
+    trade: ShopDialog.Trade, busy: Boolean, close: () -> Unit,
+    effects: @Composable (UsePreview, Int) -> Unit, computer: @Composable () -> Unit, submit: (Int) -> Unit
 ) {
     val item = trade.item
     var quantity by remember { mutableStateOf("1") }
     val count = quantity.toIntOrNull() ?: 0
     val preview = if (!trade.buy) remember(item) { item.usePreview() } else null
     val limit = preview?.limit ?: item.maxPurchaseNumber ?: Int.MAX_VALUE
-    AppCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
+    AppCard(contentPadding = PaddingValues(AppDimens.space24)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
             MerchandiseArt(item.name, item.icon, 60.dp, Modifier.size(76.dp))
             Column(Modifier.weight(1f)) {
-                ClickableTextWithUrl(item.name, style = MaterialTheme.typography.subtitle1)
+                ClickableTextWithUrl(item.name, style = MaterialTheme.typography.h6)
                 if (item.desc.isNotBlank()) ClickableTextWithUrl(item.desc, modifier = Modifier.padding(top = AppDimens.space4),
                     style = MaterialTheme.typography.body2.copy(color = MaterialTheme.colors.unimportantText))
                 Text(stringResource(Res.string.shopx_owned, item.ownNumber),
@@ -189,8 +318,7 @@ internal fun TradeEditor(
             }
         }
         if (preview != null) {
-            Spacer(Modifier.height(AppDimens.space12))
-            UseDetails(preview, count, store)
+            effects(preview, count)
         } else if (count !in 1..limit) {
             Text(stringResource(Res.string.shopx_range, limit), Modifier.padding(top = AppDimens.space8),
                 color = MaterialTheme.colors.error)
@@ -199,6 +327,7 @@ internal fun TradeEditor(
                 style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText)
         }
     }
+    computer()
     TradeActions(if (trade.buy) Res.string.btn_purchase else Res.string.btn_use, count in 1..limit, busy, close) {
         submit(count)
     }

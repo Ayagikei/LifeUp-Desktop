@@ -4,7 +4,7 @@ import kotlinx.coroutines.*
 import java.time.*
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
-import java.util.Locale
+import net.lifeupapp.app.ui.text.DesktopLanguage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
@@ -76,6 +76,7 @@ internal data class TemplateData(
     val frequency: Int? = null, val ignoreDays: List<Int>? = null, val words: String? = null,
     val selectedSkillIds: List<Long>? = null, val coinData: Coin? = null, val expData: Exp? = null,
     val taskType: Type? = null, val deadline: Deadline? = null, val repeatEnd: End? = null,
+    val remindTime: Reminder? = null, val startTime: Start? = null,
     val shopItemReward: Item? = null, val shopItemRewards: List<Item>? = null,
 ) {
     @Serializable data class Input(val contentText: String? = null, val remarkText: String? = null)
@@ -91,16 +92,21 @@ internal data class TemplateData(
         val isAffectShopReward: Boolean? = null, val enableProportionalSettlement: Boolean? = null
     )
     @Serializable data class Deadline(val date: Long? = null, val isNoDeadline: Boolean? = null)
+    @Serializable data class Start(val isDefaultStartTime: Boolean? = null, val isAtTheDeadline: Boolean? = null)
+    @Serializable data class Reminder(
+        val time: Long? = null, val isNoRemind: Boolean? = null,
+        val beforeStartTime: Boolean? = null, val beforeDeadline: Boolean? = null,
+    )
     @Serializable data class End(val targetTimes: Int? = null, val endDateMillis: Long? = null, val behavior: Int? = null)
     @Serializable data class Item(val itemId: Long, val amount: Int = 1)
 }
 
 // Only resolve relative deadlines when the user actually opens the creation form.
-// Cloud does not expose the phone's week-start preference. Use this computer's locale.
+// Cloud does not expose the phone's week-start preference. Use the host region, not the UI language.
 internal fun TaskTemplate.forCreation(
     zone: ZoneId = ZoneId.systemDefault(),
     today: LocalDate = LocalDate.now(zone),
-    weekStart: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek,
+    weekStart: DayOfWeek = WeekFields.of(DesktopLanguage.systemLocale).firstDayOfWeek,
 ): TaskDraft {
     val original = draft()
     if (template == null || template.deadline?.isNoDeadline == true) return original

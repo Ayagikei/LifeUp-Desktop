@@ -32,15 +32,15 @@ import java.io.IOException
 private data class Snapshot(val title: String, val entries: List<TodoItem>)
 
 @Composable
-internal fun TaskShareButton(title: String, entries: List<TodoItem>, compact: Boolean) {
+internal fun TaskShareButton(title: String, entries: List<TodoItem>, compact: Boolean, enabled: Boolean = true) {
     var snapshot by remember { mutableStateOf<Snapshot?>(null) }
     val open = { snapshot = Snapshot(title, entries.toList()) }
     if (compact) {
-        DeskIconButton(open, enabled = entries.isNotEmpty()) {
+        DeskIconButton(open, enabled = enabled && entries.isNotEmpty()) {
             Icon(Icons.Default.Share, stringResource(Res.string.desktop_share_title))
         }
     } else {
-        DeskOutline(open, enabled = entries.isNotEmpty()) {
+        DeskOutline(open, enabled = enabled && entries.isNotEmpty()) {
             Icon(Icons.Default.Share, null, Modifier.size(17.dp))
             Text(stringResource(Res.string.desktop_share_button))
         }
@@ -60,19 +60,40 @@ private data class Notice(val text: String, val error: Boolean = false)
 internal fun SharePreview(title: String, entries: List<TodoItem>, busy: Boolean, setBusy: (Boolean) -> Unit) {
     var picture by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf(false) }
+    val includeNotes = notes
+    SharePreviewContent(
+        title, picture, busy, setBusy,
+        source = remember(title, entries, includeNotes) { { shareBlocks(title, entries, includeNotes) } },
+        caption = stringResource(Res.string.desktop_share_count, entries.size),
+        failed = stringResource(Res.string.desktop_share_imagefail),
+    ) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SegmentedChoice(listOf("Markdown", stringResource(Res.string.desktop_share_image)),
+                if (picture) 1 else 0, { if (!busy) picture = it == 1 })
+            DeskCheckbox(stringResource(Res.string.desktop_share_notes), notes, enabled = !busy) { notes = it }
+        }
+    }
+}
+
+@Composable
+internal fun SharePreviewContent(
+    title: String, picture: Boolean, busy: Boolean, setBusy: (Boolean) -> Unit,
+    source: () -> List<ShareBlock>, caption: String, failed: String,
+    cardFooter: String? = null, controls: @Composable () -> Unit = {},
+) {
     val palette = LocalAppPalette.current
     val scope = rememberCoroutineScope()
-    var notice by remember(picture, notes) { mutableStateOf<Notice?>(null) }
-    var page by remember(picture, notes) { mutableStateOf(0) }
-    var markdown by remember(title, entries, notes, picture) { mutableStateOf<String?>(null) }
-    var cards by remember(title, entries, notes, picture, palette) { mutableStateOf<ShareCards?>(null) }
+    var notice by remember(picture, source) { mutableStateOf<Notice?>(null) }
+    var page by remember(picture, source) { mutableStateOf(0) }
+    var markdown by remember(source, cardFooter, picture) { mutableStateOf<String?>(null) }
+    var cards by remember(source, cardFooter, picture, palette) { mutableStateOf<ShareCards?>(null) }
     var image by remember(cards, page) { mutableStateOf<Rendered?>(null) }
-    val failed = stringResource(Res.string.desktop_share_imagefail)
-    LaunchedEffect(title, entries, notes, picture, palette) {
-        val blocks = withContext(Dispatchers.Default) { shareBlocks(title, entries, notes) }
+    LaunchedEffect(source, cardFooter, picture, palette) {
+        val blocks = withContext(Dispatchers.Default) { source() }
         if (picture) {
             try {
-                cards = withContext(Dispatchers.Default) { layoutCards(blocks, palette) }
+                cards = withContext(Dispatchers.Default) { layoutCards(blocks, palette, cardFooter) }
             } catch (_: IllegalArgumentException) {
                 notice = Notice(failed, true)
             }
@@ -91,12 +112,7 @@ internal fun SharePreview(title: String, entries: List<TodoItem>, busy: Boolean,
     val ready = !busy && if (picture) image != null else markdown != null
     val save = stringResource(if (multiple) Res.string.desktop_share_saveall else Res.string.desktop_share_save)
     Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SegmentedChoice(listOf("Markdown", stringResource(Res.string.desktop_share_image)),
-                if (picture) 1 else 0, { if (!busy) picture = it == 1 })
-            DeskCheckbox(stringResource(Res.string.desktop_share_notes), notes, enabled = !busy) { notes = it }
-        }
+        controls()
         Surface(Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = palette.page,
             border = BorderStroke(1.dp, palette.border)) {
             Box(contentAlignment = Alignment.Center) {
@@ -133,7 +149,7 @@ internal fun SharePreview(title: String, entries: List<TodoItem>, busy: Boolean,
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(Res.string.desktop_share_count, entries.size),
+            Text(caption,
                 Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
                 style = MaterialTheme.typography.body2, color = palette.muted)
             DeskOutline(onClick = {

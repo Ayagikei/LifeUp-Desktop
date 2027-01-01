@@ -1,0 +1,8 @@
+<resources>
+    <string name="feeling_detail_title">感想详情</string>
+    <string name="feeling_detail_copy">复制正文</string>
+    <string name="feeling_detail_share">分享卡片</string>
+    <string name="feeling_detail_local">仅在本机保存或复制 PNG 图片，不含附件，不会发布到网络。</string>
+    <string name="feeling_detail_image_failed">无法生成卡片，仍可在感想详情中复制正文。</string>
+    <string name="feeling_detail_empty">暂无正文或附件。</string>
+</resources>

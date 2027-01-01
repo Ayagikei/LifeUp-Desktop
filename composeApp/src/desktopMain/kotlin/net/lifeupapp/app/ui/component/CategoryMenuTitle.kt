@@ -35,6 +35,7 @@ internal data class CategoryPicker(
     val selectedId: Long?,
     val options: List<CategoryOption>,
     val enabled: Boolean = true,
+    val smartHeading: String? = null,
     val onSelect: (Long) -> Unit,
 ) {
     fun matching(query: String): List<CategoryOption> {
@@ -103,7 +104,8 @@ private fun CategoryPopup(picker: CategoryPicker, dismiss: () -> Unit) {
         Column(Modifier.padding(horizontal = AppDimens.space8).selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(AppDimens.space4)) {
             if (matches.isEmpty()) NoCategoriesFound()
-            matches.forEach { option ->
+            matches.forEachIndexed { index, option ->
+                CategoryHeading(picker, matches, index)
                 CategoryEntry(option, picker.selectedId == option.id, picker.enabled, true) { pick(option.id) }
             }
         }
@@ -190,7 +192,8 @@ private fun CategoryOptions(
             verticalArrangement = Arrangement.spacedBy(AppDimens.space4)) {
             if (options.isEmpty()) item { NoCategoriesFound() }
             itemsIndexed(options) { index, option ->
-                if (index > 0 && option.id >= 0 && options[index - 1].id < 0) {
+                CategoryHeading(picker, options, index)
+                if (picker.smartHeading == null && index > 0 && option.id >= 0 && options[index - 1].id < 0) {
                     Divider(Modifier.padding(horizontal = AppDimens.space12, vertical = AppDimens.space8), color = palette.border)
                 }
                 CategoryEntry(option, index == selected, picker.enabled, showFullName) { pick(option.id) }
@@ -200,6 +203,16 @@ private fun CategoryOptions(
             VerticalScrollbar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
     }
+}
+
+@Composable
+private fun CategoryHeading(picker: CategoryPicker, options: List<CategoryOption>, index: Int) {
+    val heading = picker.smartHeading ?: return
+    val smart = options[index].id < 0
+    if (index > 0 && (options[index - 1].id < 0) == smart) return
+    Text(if (smart) heading else stringResource(Res.string.lists_regular),
+        Modifier.padding(horizontal = AppDimens.space12, vertical = AppDimens.space8),
+        style = MaterialTheme.typography.caption, color = LocalAppPalette.current.muted)
 }
 
 @Composable

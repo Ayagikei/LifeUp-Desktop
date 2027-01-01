@@ -23,7 +23,7 @@ import net.lifeupapp.app.ui.page.list.share.TaskShareButton
 import net.lifeupapp.app.ui.text.StringText
 import net.lifeupapp.app.ui.theme.*
 import net.lifeupapp.app.ui.view.PageState
-import net.lifeupapp.app.ui.AppStore
+import androidx.compose.ui.graphics.ImageBitmap
 import net.lifeupapp.app.ui.view.StateLayout
 import org.jetbrains.compose.resources.stringResource
 import java.time.*
@@ -45,6 +45,7 @@ internal fun TodoItem.matchesFilter(filter: TaskFilter, now: Long, zone: ZoneId 
 @Composable
 internal fun TaskContent(
     modifier: Modifier = Modifier,
+    coverStyle: CoverStyle, coverImage: ImageBitmap?,
     categories: List<TaskCategory>,
     selectedCategory: TaskCategory?,
     items: List<TodoItem>,
@@ -55,15 +56,11 @@ internal fun TaskContent(
     onCategoryClicked: (Long) -> Unit,
     onRefreshClick: () -> Unit,
     onAddClicked: () -> Unit,
-    onAddCategoryClicked: () -> Unit,
-    onHideCategory: () -> Unit,
-    canHideCategory: Boolean,
+    onManageLists: () -> Unit,
     pageState: PageState
 ) {
     val palette = LocalAppPalette.current
-    val store = AppStore.current
-    val decorated = store.coverStyle != CoverStyle.MINIMAL
-    LaunchedEffect(store.coverStyle) { if (store.coverStyle == CoverStyle.IMAGE) store.loadCover() }
+    val decorated = coverStyle != CoverStyle.MINIMAL
     var search by remember(selectedCategory?.id) { mutableStateOf("") }
     var filter by remember(selectedCategory?.id) { mutableStateOf(TaskFilter.ALL) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -87,6 +84,8 @@ internal fun TaskContent(
     val picker = CategoryPicker(
         selectedCategory?.name ?: StringText.module_tasks, selectedCategory?.id,
         categories.mapNotNull { c -> c.id?.let { CategoryOption(it, c.name) } },
+        enabled = !busy,
+        smartHeading = stringResource(Res.string.lists_smart),
         onSelect = onCategoryClicked,
     )
     DesktopPage(modifier, picker) { hasRail ->
@@ -127,7 +126,7 @@ internal fun TaskContent(
                     Box(Modifier.fillMaxWidth().padding(horizontal = pageGutter, vertical = AppDimens.space12)
                         .clip(MaterialTheme.shapes.medium).heightIn(min = if (short) 84.dp else 132.dp),
                         contentAlignment = Alignment.CenterStart) {
-                        QuestLandscape(store.coverStyle, store.coverImage, Modifier.matchParentSize())
+                        QuestLandscape(coverStyle, coverImage, Modifier.matchParentSize())
                         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppDimens.space4)) {
@@ -152,10 +151,13 @@ internal fun TaskContent(
                             Glyph(Mark.Calendar, modifier = Modifier.size(16.dp), tint = palette.muted)
                             Text(date, style = MaterialTheme.typography.body2, color = palette.muted)
                         }
-                        if (pageState == PageState.Content && !busy && visible.isNotEmpty()) {
-                            TaskShareButton(selectedCategory?.name ?: StringText.module_tasks, visible, compact)
+                        if (pageState == PageState.Content && visible.isNotEmpty()) {
+                            TaskShareButton(selectedCategory?.name ?: StringText.module_tasks, visible, compact, enabled = !busy)
                         }
-                        ListActions(showListLabel, busy, canHideCategory, onAddCategoryClicked, onHideCategory)
+                        if (showListLabel) DeskOutline(onManageLists, enabled = !busy) {
+                            Glyph(Mark.Sliders)
+                            Text(stringResource(Res.string.taskx_lists))
+                        } else HeaderIcon(Mark.Sliders, stringResource(Res.string.taskx_lists), !busy, onManageLists)
                         if (decorated) HeaderRefresh(stringResource(Res.string.taskx_refresh), onRefreshClick, enabled = !busy)
                     }
                     Spacer(Modifier.height(AppDimens.space12))
@@ -176,38 +178,10 @@ internal fun TaskContent(
                                     }
                                 }
                                 RewardRetry(rewardCatalog)
-                                Row(Modifier.padding(top = 9.dp, start = 3.dp), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Glyph(Mark.Info, modifier = Modifier.size(15.dp), tint = palette.muted)
-                                    Text(stringResource(Res.string.desk_negative), style = MaterialTheme.typography.caption,
-                                        color = palette.muted)
-                                }
                             }
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ListActions(
-    showListLabel: Boolean, busy: Boolean, canHideCategory: Boolean,
-    onAddCategoryClicked: () -> Unit, onHideCategory: () -> Unit,
-) {
-    var more by remember { mutableStateOf(false) }
-    Box {
-        DeskOutline({ more = true }) {
-            Glyph(Mark.Sliders, stringResource(Res.string.desk_ui_more))
-            if (showListLabel) Text(stringResource(Res.string.taskx_lists))
-        }
-        DropdownMenu(more, { more = false }) {
-            DropdownMenuItem({ more = false; onAddCategoryClicked() }, enabled = !busy) {
-                Text(stringResource(Res.string.taskx_lists))
-            }
-            if (canHideCategory) DropdownMenuItem({ more = false; onHideCategory() }, enabled = !busy) {
-                Text(stringResource(Res.string.category_archive))
             }
         }
     }

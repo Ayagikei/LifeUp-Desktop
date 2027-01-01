@@ -6,7 +6,6 @@
     <string name="desk_automated">满足以上条件后即可解锁。</string>
     <string name="desk_conditions_reset">保存后将替换全部条件并重置进度，原有的外部快捷指令也需要更换链接。是否继续？</string>
     <string name="desk_copy_link">复制快捷指令链接</string>
-    <string name="desk_negative">勾选负面任务会按手机端设置执行惩罚。</string>
     <string name="desk_gave_up">手机已按放弃处理这条负面任务，并执行了相应惩罚。</string>
     <string name="desk_actual">手机实际保存的值为 %1$s</string>
     <string name="desk_uncertain">已发送到手机，请刷新确认实际保存的值。</string>

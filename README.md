@@ -39,6 +39,8 @@ Use a trusted local network. Traffic between Desktop and Cloud uses HTTP. Pairin
 - See your balance and highest-level attributes in the sidebar. Open Status to review your wallet and level progress. Set achievement conditions and claim earned rewards.
 - Buy items in **Shop** (`Ctrl+4`) and use them in **Inventory** (`Ctrl+B`). On macOS, use Command instead of Ctrl. Each page keeps its own filters and scroll position as you switch between them.
 - Craft recipes and configure item effects by choosing items and skills by name.
+- With a phone and Cloud build advertising `item.profile_guard`, add **Desktop effects** to a voucher. For example, open Steam and start a 30-minute reminder after the phone confirms use. Effects stay on this computer and do not replace phone effects.
+- Select **Settings → Language**, then restart Desktop. Follow the system or choose English, Simplified or Traditional Chinese, Japanese, Korean, Spanish, German, French, Italian, Portuguese, Turkish, Russian, Indonesian or Arabic.
 - Write journal entries, attach pictures and export entries or favorites as Markdown. Type a tag and press Enter to add it. Select a tag to rename it. Tags are stored as readable hashtags in notes or journal text.
 - Run a countdown or stopwatch on the computer, even offline. Sync completed focus records later, or control the phone timer when you want the phone to handle rewards.
 - Review and export statistics, balances, experience, inventory changes, step counts and level rules. Save backups on the computer and send a backup to the phone for restoration.
@@ -52,23 +54,42 @@ Keep LifeUp Cloud running to read or change phone data. Local focus sessions can
 - If a submission loses its reply, check the phone before creating another record. Retrying a saved desktop session reuses the same identifier on supported phones. Older versions compare times and duration.
 - Review backup options before sharing a file. Older phone builds can include account information even when media is excluded. Use `.lfbak` to restore a backup. Compatible phones can also open older `.db` and `.zip` files. Keep Cloud in the foreground and confirm the restore on your phone.
 
-### Run from source
+### Build and run from source
+
+Use a **full JDK 17** matching your CPU architecture (including `jpackage` for installers). The repository includes Gradle 8.7. You do not need an Android SDK, a phone, a signing key or a separate Gradle installation for local development. The first build downloads dependencies from the Gradle plugin portal, Maven Central and Google Maven.
 
 ```sh
+git clone https://github.com/Ayagikei/LifeUp-Desktop.git
+cd LifeUp-Desktop
+# Until 2.0 lands on master:
+git switch feat/desktop-2
+./gradlew --version
+./gradlew :composeApp:verifyDesktop
 ./gradlew :composeApp:run
 ```
 
-Run the offline contract and Compose interaction checks after dependencies are installed.
+On Windows use `.\gradlew.bat` instead of `./gradlew`. In IntelliJ IDEA, open the repository root and select JDK 17 as the Gradle JVM. If the terminal and IDE disagree, compare the JVM in `./gradlew --version` with the IDE setting. On macOS you can run `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`.
 
-```sh
-./gradlew --offline -I scripts/verify-desktop.gradle :composeApp:verifyDesktop
-```
+| Goal | Gradle task |
+| --- | --- |
+| Check logic and render Compose interactions with sample data | `:composeApp:verifyDesktop` |
+| Compile the desktop JAR (not a standalone installer) | `:composeApp:desktopJar` |
+| Run the checkout without installing it | `:composeApp:run` |
+| Create a native installer on the current OS | `packageDistributionForCurrentOS` |
 
-If you need to develop more functions linked with LifeUp, please also check
-the [LifeUp SDK](https://github.com/Ayagikei/LifeUp-SDK).
+Once dependencies are cached, append `--offline`. Tests use local loopback servers and a graphics-capable desktop environment, not a paired phone. Running the app itself can reuse an existing installation’s preferences and reconnect to the last phone. Use a test profile for writes. Never attach access tokens, private journals or personal backups to issues.
 
-### Contribution
+**Packaging:** run `./gradlew packageDistributionForCurrentOS --stacktrace` on the target OS. Look under `composeApp/build/compose/binaries/main/` for `dmg/` (macOS), `msi/` (Windows, WiX 3) or `deb/` (Debian/Ubuntu, dpkg and fakeroot). Local packaging does not publish a release. A version tag or a manual release workflow is **not** a test build.
 
-We're glad to review your pull requests. Feel free to improve this project.
+**Optional macOS install:** quit the installed app first. `./scripts/install-macos.sh` builds the package, checks its architecture, backs up the existing app under `~/Library/Application Support/`, then replaces and launches `/Applications/LifeUp Desktop.app`. It does not fetch sources or reset preferences. Use `:composeApp:run` if you do not want to replace an installed copy.
 
-Please follow our commit message standard. Other than that, there are no special requirements.
+### Contributing and adapting the client
+
+Start with a small change. For example, to add a new desktop effect, look at `ComputerAction.kt`, `ComputerEditor.kt` and `ComputerRuntime.kt` under `composeApp/src/desktopMain/kotlin/net/lifeupapp/app/ui/page/item/`. Keep the phone’s confirmation and the local action separate. The [LifeUp SDK](https://github.com/Ayagikei/LifeUp-SDK) documents the phone and Cloud APIs.
+
+- **UI and behavior:** desktop code lives in `composeApp/src/desktopMain/kotlin/`. Reuse shared components and check light and dark themes.
+- **Translations:** edit `composeApp/src/commonMain/composeResources/values*/`. English is the default; `values-zh` is Traditional Chinese and `values-zh-rCN` is Simplified Chinese. Preserve format arguments such as `%1$s`. Do not edit generated accessors.
+- **Tests:** add focused checks under `composeApp/src/desktopTest/kotlin/` and register new groups in `DesktopChecks.kt`. Include the command and result, OS, JDK version and screenshots for visible changes in your PR.
+- **Forks:** review package names, Windows upgrade UUID, preference keys, icons, update and download URLs before distributing a separate client. Check the rights to names, artwork, fonts and dependencies separately. Do not point a fork’s release automation at the official project.
+
+See [AGENTS.md](AGENTS.md) for project conventions. Use a focused branch and English Conventional Commit messages, for example `fix(shop): 🐛 keep the selected quantity visible`.

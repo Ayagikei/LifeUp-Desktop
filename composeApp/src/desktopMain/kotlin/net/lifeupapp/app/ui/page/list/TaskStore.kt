@@ -6,7 +6,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import net.lifeupapp.app.ui.component.*
-import net.lifeupapp.app.ui.theme.LocalAppPalette
 import androidx.compose.material.Text
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
@@ -17,6 +16,9 @@ import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import lifeupdesktop.composeapp.generated.resources.*
 import net.lifeupapp.app.datasource.ApiServiceImpl
+import net.lifeupapp.app.datasource.PhoneRejection
+import net.lifeupapp.app.datasource.net.ApiError
+import net.lifeupapp.app.datasource.net.HttpException
 import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.AppStoreImpl
 import net.lifeupapp.app.ui.view.PageState
@@ -49,12 +51,16 @@ internal suspend fun <T> taskResult(block: suspend () -> T): Result<T> = try {
     Result.failure(e)
 }
 
-internal class TaskAction(private val scope: CoroutineScope, private val refreshWallet: () -> Unit = {}) {
+internal class TaskAction(
+    private val scope: CoroutineScope,
+    private val refreshWallet: () -> Unit = {},
+    private val reloadCount: () -> Unit = {},
+) {
     var busy by mutableStateOf(false)
         private set
     var success by mutableStateOf<StringResource?>(null)
         private set
-    var failure by mutableStateOf<String?>(null)
+    var failure by mutableStateOf<Throwable?>(null)
         private set
 
     fun clear() {
@@ -69,7 +75,14 @@ internal class TaskAction(private val scope: CoroutineScope, private val refresh
         scope.launch {
             try {
                 taskResult { taskRequest(api, params) }
-                    .onFailure { failure = it.message.orEmpty() }
+                    .onFailure {
+                        failure = it
+                        // Android may have persisted progress and proportional rewards before rejecting completion.
+                        if (api == "complete" && params.any { field -> field.first == "count" }) {
+                            refreshWallet()
+                            reloadCount()
+                        }
+                    }
                     .onSuccess {
                         success = if (api == "complete" && (it.rawData["operation"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "give_up")
                             Res.string.desk_gave_up else message
@@ -84,30 +97,30 @@ internal class TaskAction(private val scope: CoroutineScope, private val refresh
 }
 
 @Composable
-internal fun TaskNotice(action: TaskAction) {
-    val colors = LocalAppPalette.current
-    val failure = action.failure
+internal fun taskFailureLabel(error: Throwable): String = when {
+    error is PhoneRejection -> error.message.orEmpty()
+    error is HttpException && error.error == ApiError.AuthenticationError -> stringResource(Res.string.desk_auth)
+    error is HttpException && error.error == ApiError.LifeUpNotRunning -> stringResource(Res.string.desk_check_phone)
+    else -> stringResource(Res.string.taskx_failed)
+}
+
+@Composable
+internal fun TaskNotice(action: TaskAction, floating: Boolean = false) {
+    TaskFeedback(action.busy, action.success, action.failure, floating, action::clear)
+}
+
+@Composable
+internal fun TaskFeedback(busy: Boolean, success: StringResource?, failure: Throwable?, floating: Boolean, dismiss: () -> Unit) {
     val label = when {
-        action.busy -> stringResource(Res.string.taskx_saving)
-        failure != null -> stringResource(Res.string.taskx_failed, failure)
-        else -> action.success?.let { stringResource(it) } ?: return
+        busy -> stringResource(Res.string.taskx_saving)
+        failure != null -> taskFailureLabel(failure)
+        else -> success?.let { stringResource(it) } ?: return
     }
-    val color = when {
-        action.busy -> colors.accentInk
-        failure != null -> colors.error
-        else -> colors.success
-    }
-    Surface(Modifier.fillMaxWidth(), color = color.copy(.08f), contentColor = color) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (action.busy) CircularProgressIndicator(Modifier.size(16.dp), color = color, strokeWidth = 2.dp)
-            else Glyph(if (failure != null) Mark.Info else Mark.Check)
-            Text(label, Modifier.weight(1f).padding(vertical = 5.dp), style = MaterialTheme.typography.body2, maxLines = 4)
-            if (!action.busy) DeskIconButton(action::clear) {
-                Glyph(Mark.Close, stringResource(Res.string.desk_ui_dismiss))
-            }
-        }
-    }
+    FeedbackBanner(label, when {
+        busy -> FeedbackTone.Busy
+        failure != null -> FeedbackTone.Error
+        else -> FeedbackTone.Success
+    }, floating, dismiss)
 }
 
 internal fun Task.matchesQuery(query: String): Boolean =
@@ -117,15 +130,24 @@ internal fun Task.matchesQuery(query: String): Boolean =
 // Android uses zero for its editable default list and negative IDs for aggregate views.
 internal fun TaskCategory.canHoldTasks() = id != null && id >= 0 && type == 0
 
-internal enum class TaskView(val key: Long, val label: StringResource, val path: String?) {
-    ALL(-1, Res.string.taskx_all, null),
-    DAY(-2, Res.string.taskx_day, "daily"),
-    WEEK(-3, Res.string.taskx_week, "weekly"),
-    MONTH(-4, Res.string.taskx_month, "monthly");
+internal enum class TaskView(val key: Long, val label: StringResource, val path: String?, val phoneType: Int?) {
+    ALL(-1, Res.string.taskx_all, null, null),
+    DAY(-2, Res.string.taskx_day, "daily", 10),
+    WEEK(-3, Res.string.taskx_week, "weekly", 11),
+    MONTH(-4, Res.string.taskx_month, "monthly", 12);
+
+    // Picker keys are local. Category writes must always use the phone row's real id.
+    fun source(rows: List<TaskCategory>) = rows.firstOrNull {
+        if (this == ALL) it.id == key else it.type == phoneType
+    }
 
     suspend fun load(): List<Task> = if (path == null) ApiServiceImpl.getAllTasks()
         else ApiServiceImpl.read("/smart_lists/$path/tasks?withSubTasks=true")
 }
+
+internal fun taskViews(rows: List<TaskCategory>): List<TaskView> =
+    TaskView.entries.filter { it == TaskView.ALL || it.source(rows)?.isNotArchived() == true }
+        .sortedBy { it.source(rows)?.order ?: Int.MIN_VALUE }
 
 internal fun Task.needsFreezeNotice(increment: Int, capabilities: Set<String>): Boolean {
     val rule = repeatEndCondition ?: return false
@@ -137,9 +159,13 @@ internal fun Task.needsFreezeNotice(increment: Int, capabilities: Set<String>): 
         currentCycle >= rule.targetCycleCount
 }
 
+internal fun TaskCountProgress.incrementForCompletion(amount: Int) =
+    if (currentCount >= targetCount) 0 else amount
+
 internal class TaskStore(private val scope: CoroutineScope, private val globalStore: AppStoreImpl) {
     data class TaskState(
         val categories: List<TaskCategory> = emptyList(),
+        val smartCategories: List<TaskCategory> = emptyList(),
         val archivedCategories: List<TaskCategory> = emptyList(),
         val currentCategoryId: Long? = null,
         val items: List<TodoItem> = emptyList(),
@@ -149,7 +175,7 @@ internal class TaskStore(private val scope: CoroutineScope, private val globalSt
     )
 
     val state = MutableStateFlow(TaskState())
-    val action = TaskAction(scope, globalStore::refreshRewards)
+    val action = TaskAction(scope, globalStore::refreshRewards) { onRefresh(reloadLists = false) }
     private var refresh: Job? = null
 
     init { onRefresh() }
@@ -163,20 +189,23 @@ internal class TaskStore(private val scope: CoroutineScope, private val globalSt
             while (!globalStore.isReadyToCall) delay(500)
             taskResult {
                 val all = if (reloadLists) {
-                    ApiServiceImpl.getTaskCategories().dataOrThrow().filter { it.canHoldTasks() }.sortedBy { it.order }
-                } else previous.categories + previous.archivedCategories
-                val (visible, archived) = all.partition { it.isNotArchived() }
-                val view = TaskView.entries.find { it.key == (category ?: TaskView.ALL.key) }
-                val id = view?.key ?: category?.takeIf { id -> visible.any { it.id == id } } ?: visible.firstOrNull()?.id
-                val records = view?.load() ?: id?.let { ApiServiceImpl.getTasks(it).dataOrThrow() }.orEmpty()
+                    ApiServiceImpl.getTaskCategories().dataOrThrow().sortedBy { it.order }
+                } else previous.smartCategories + previous.categories + previous.archivedCategories
+                val smart = all.filter { it.id != null && (it.id == TaskView.ALL.key || it.type >= 10) }
+                val (visible, archived) = all.filter { it.canHoldTasks() }.partition { it.isNotArchived() }
+                val view = taskViews(smart).find { it.key == category }
+                    ?: TaskView.ALL.takeUnless { visible.any { row -> row.id == category } }
+                val id = view?.key ?: requireNotNull(category)
+                ensureActive()
+                // List edits are already committed even if the following task query fails.
+                state.value = state.value.copy(categories = visible, smartCategories = smart,
+                    archivedCategories = archived, currentCategoryId = id)
+                val records = view?.load() ?: ApiServiceImpl.getTasks(id).dataOrThrow()
                 val tasks = records.mapNotNull { task ->
                     task.id?.let { TodoItem(it, task.nameExtended.ifBlank { task.name }, task, task.status == 1, task) }
                 }
                 ensureActive()
                 state.value.copy(
-                    categories = visible,
-                    archivedCategories = archived,
-                    currentCategoryId = id,
                     items = tasks,
                     editing = state.value.editing?.let { active -> tasks.find { it.id == active.id } },
                     loading = false,
@@ -208,20 +237,23 @@ internal class TaskStore(private val scope: CoroutineScope, private val globalSt
     }
 
     private fun submitCompletion(item: TodoItem, amount: Int) {
+        val snapshot = state.value
+        if (snapshot.loading || snapshot.pageState != PageState.Content || item !in snapshot.items) return
         val progress = item.task.countProgress
         val params = mutableListOf("id" to item.id.toString(), "ui" to "false")
         if (progress != null) {
-            params += "count" to amount.toString()
+            params += "count" to progress.incrementForCompletion(amount).toString()
             params += "count_set_type" to "relative"
         }
         action.submit("complete", params, Res.string.taskx_recorded) { onRefresh(reloadLists = false) }
     }
 
-    fun category(name: String?, id: Long?, hidden: Boolean?, done: () -> Unit) {
+    fun category(name: String?, id: Long?, hidden: Boolean?, order: Int? = null, done: () -> Unit) {
         val params = buildList {
             add("type" to "tasks")
             id?.let { add("edit_id" to it.toString()) }
             name?.let { add("name" to it) }
+            order?.let { add("order" to it.toString()) }
             hidden?.let { add("hidden" to it.toString()) }
         }
         action.submit("category", params, Res.string.taskx_saved) {

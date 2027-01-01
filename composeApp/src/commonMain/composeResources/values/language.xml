@@ -1,0 +1,6 @@
+<resources>
+    <string name="desktop_language">Language</string>
+    <string name="desktop_language_system">Follow system</string>
+    <string name="desktop_language_restart">Restart LifeUp Desktop to apply this change.</string>
+    <string name="desktop_time_alert">A sound plays when time is up.</string>
+</resources>

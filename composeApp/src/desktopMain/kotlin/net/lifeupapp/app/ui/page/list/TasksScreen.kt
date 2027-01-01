@@ -9,12 +9,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import lifeupdesktop.composeapp.generated.resources.*
-import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.ui.component.*
 import net.lifeupapp.app.ui.page.list.Dialog
 import net.lifeupapp.app.ui.page.list.add.*
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import net.lifeupapp.app.ui.AppStore
 import net.lifeupapp.app.ui.CloudChange
@@ -24,6 +22,9 @@ import net.lifeupapp.app.ui.OnCloudChange
 fun TasksScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val global = AppStore.current
+    LaunchedEffect(global.coverStyle) {
+        if (global.coverStyle == net.lifeupapp.app.ui.theme.CoverStyle.IMAGE) global.loadCover()
+    }
     val model = remember { TaskStore(scope, global) }
     val state by model.state.collectAsState()
     val action = model.action
@@ -37,21 +38,29 @@ fun TasksScreen(modifier: Modifier = Modifier) {
     )
     var lists by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
-    var archive by remember { mutableStateOf<TaskCategory?>(null) }
     val current = state.categories.find { it.id == state.currentCategoryId }
-    val views = TaskView.entries.map { view ->
-        val label = stringResource(view.label)
+    val views = taskViews(state.smartCategories).map { view ->
+        val source = view.source(state.smartCategories)
+        val label = source?.name?.takeIf { it.isNotBlank() } ?: stringResource(view.label)
         TaskCategory.builder { setId(view.key); setName(label) }
     }
+    LaunchedEffect(action.success, adding, lists, state.editing?.id) {
+        if (action.success != null && !adding && !lists && state.editing == null) {
+            kotlinx.coroutines.delay(3000)
+            action.clear()
+        }
+    }
     val busy = state.loading || action.busy || model.freezeConfirmation != null
-    OnCloudChange(CloudChange.Tasks, busy = busy || adding || lists || archive != null || state.editing != null) {
+    OnCloudChange(CloudChange.Tasks, busy = busy || adding || lists || state.editing != null) {
         model.onRefresh(reloadLists = CloudChange.Recheck in it || state.categories.isEmpty())
     }
-    Column(modifier) {
-        if (!adding && !lists && state.editing == null) TaskNotice(action)
-        if (state.loading && state.pageState != net.lifeupapp.app.ui.view.PageState.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    TaskViewport(modifier, refreshing = state.loading && state.pageState != net.lifeupapp.app.ui.view.PageState.Loading,
+        feedback = {
+            if (!adding && !lists && state.editing == null) TaskNotice(action, floating = true)
+        }) {
         TaskContent(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxSize(),
+            coverStyle = global.coverStyle, coverImage = global.coverImage,
             items = state.items,
             rewardCatalog = rewardCatalog,
             categories = views + state.categories,
@@ -62,43 +71,12 @@ fun TasksScreen(modifier: Modifier = Modifier) {
             onCategoryClicked = { model.onRefresh(it, false) },
             onRefreshClick = { rewardCatalog.refresh(); model.onRefresh() },
             onAddClicked = { action.clear(); adding = true },
-            onAddCategoryClicked = { action.clear(); lists = true },
-            onHideCategory = { archive = current },
-            canHideCategory = current != null,
+            onManageLists = { action.clear(); lists = true },
             pageState = state.pageState
         )
     }
-    archive?.let { category ->
-        ConfirmDialog(
-            stringResource(Res.string.category_archive),
-            stringResource(Res.string.taskx_archive, category.name),
-            onConfirm = { model.category(null, category.id, true) {}; archive = null },
-            onDismiss = { archive = null }
-        )
-    }
-    if (lists) Dialog(stringResource(Res.string.taskx_lists), { lists = false }) {
-        var name by remember { mutableStateOf("") }
-        var rename by remember { mutableStateOf(current?.name.orEmpty()) }
-        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Field(Res.string.category_name, name) { name = it }
-            DeskButton({ model.category(name.trim(), null, null) { lists = false } }, enabled = !busy && name.isNotBlank()) {
-                Text(stringResource(Res.string.category_add))
-            }
-            if (current != null) {
-                Divider()
-                Field(Res.string.category_rename, rename) { rename = it }
-                DeskOutline(
-                    { model.category(rename.trim(), current.id, null) { lists = false } },
-                    enabled = !busy && rename.isNotBlank() && rename.trim() != current.name
-                ) { Text(stringResource(Res.string.task_save)) }
-            }
-            TaskNotice(action)
-            state.archivedCategories.forEach { category ->
-                DeskOutline({ model.category(null, category.id, false) { lists = false } }, enabled = !busy) {
-                    Text(stringResource(Res.string.category_unarchive) + "   " + category.name)
-                }
-            }
-        }
+    if (lists) Dialog(stringResource(Res.string.taskx_lists), { if (!action.busy) lists = false }, scrollContent = false) {
+        TaskListManager(state, action, onRefresh = { model.onRefresh() }, save = model::category)
     }
     if (adding) Dialog(stringResource(Res.string.add_tasks_dialog_title), { if (!action.busy) adding = false }, scrollContent = false) {
         TaskEditor(TaskDraft(category = current?.id ?: state.categories.firstOrNull()?.id), state.categories, action, catalog = rewardCatalog, cancel = { adding = false }) {
@@ -115,5 +93,18 @@ fun TasksScreen(modifier: Modifier = Modifier) {
             onConfirm = { model.confirmCompletion(true) },
             onDismiss = { model.confirmCompletion(false) }
         )
+    }
+}
+
+@Composable
+internal fun TaskViewport(
+    modifier: Modifier, refreshing: Boolean, feedback: @Composable () -> Unit, content: @Composable () -> Unit
+) {
+    Box(modifier.fillMaxSize()) {
+        content()
+        Box(Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 480.dp)) {
+            feedback()
+        }
+        if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
     }
 }
