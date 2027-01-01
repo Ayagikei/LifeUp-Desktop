@@ -93,3 +93,9 @@ Start with a small change. For example, to add a new desktop effect, look at `Co
 - **Forks:** review package names, Windows upgrade UUID, preference keys, icons, update and download URLs before distributing a separate client. Check the rights to names, artwork, fonts and dependencies separately. Do not point a fork’s release automation at the official project.
 
 See [AGENTS.md](AGENTS.md) for project conventions. Use a focused branch and English Conventional Commit messages, for example `fix(shop): 🐛 keep the selected quantity visible`.
+
+### License
+
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE) is a source-available license, not standard MIT. It excludes Anthropic and the other parties defined in Section 2(a). Under Section 2(c), independent users may choose their own tools for their own non-Anthropic purposes.
+
+This license covers the project's own code. The [HONOR Sans font](composeApp/src/commonMain/composeResources/font/LICENSE.txt), icons and other separately licensed or rights-reserved materials retain their own terms.
