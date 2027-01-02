@@ -30,7 +30,9 @@ internal data class ShopSession(val generation: Long, val profile: String?) {
         if (generation != OkHttpClientHolder.generation) throw StaleShopItem()
         if (profile == null) return null
         val info = read(id)
-        if (info.value("profile_id") != profile || info.value("item_name") != name) throw StaleShopItem()
+        if (info.value("profile_id") != profile || info.value("item_name") != name ||
+            "item_id" in info && info.value("item_id")?.toLongOrNull() != id
+        ) throw StaleShopItem()
         val created = info.value("item_created_at")?.toLongOrNull()?.takeIf { it > 0 } ?: return null
         return ItemIdentity(profile, id, created)
     }

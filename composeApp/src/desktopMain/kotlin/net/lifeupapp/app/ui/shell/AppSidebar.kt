@@ -35,7 +35,9 @@ internal fun AppSidebar(
     timer: DesktopTimer?,
     brand: ImageBitmap, pixel: Boolean, dense: Boolean, title: String, selectedItem: SidebarPage, coinValue: Long?,
     highlights: List<Skill>, connected: Boolean, connectionLabel: String, coinLabel: String,
-    collapsed: Boolean, onCollapse: (() -> Unit)?, onItemSelected: (SidebarPage) -> Unit,
+    collapsed: Boolean, onCollapse: (() -> Unit)?,
+    onItemSelected: (SidebarPage) -> Unit,
+    updateReady: Boolean = false,
 ) {
     val colors = LocalAppPalette.current
     val width = if (collapsed) AppDimens.sidebarCompact else AppDimens.sidebarWidth
@@ -92,7 +94,8 @@ internal fun AppSidebar(
                         }
                         if (collapsed || groupIndex !in hiddenGroups) pages.forEach { page ->
                             NavigationItem(page, selectedItem == page, collapsed, pixel, dense,
-                                if (page == SidebarPage.Pomodoro) timer else null) { onItemSelected(page) }
+                                if (page == SidebarPage.Pomodoro) timer else null,
+                                showBadge = updateReady && page == SidebarPage.Settings) { onItemSelected(page) }
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -131,7 +134,7 @@ internal fun AppSidebar(
 @Composable
 private fun NavigationItem(
     page: SidebarPage, selected: Boolean, compact: Boolean, pixel: Boolean, dense: Boolean,
-    timer: DesktopTimer?, onClick: () -> Unit,
+    timer: DesktopTimer?, showBadge: Boolean = false, onClick: () -> Unit,
 ) {
     val region = remember { BringIntoViewRequester() }
     LaunchedEffect(selected) { if (selected) region.bringIntoView() }
@@ -169,6 +172,7 @@ private fun NavigationItem(
                 style = MaterialTheme.typography.body1, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
             if (!compact && timer?.active == true) RunningTime(timer)
+            else if (!compact && showBadge) Box(Modifier.size(7.dp).background(colors.accent, CircleShape))
         }
     }
 }

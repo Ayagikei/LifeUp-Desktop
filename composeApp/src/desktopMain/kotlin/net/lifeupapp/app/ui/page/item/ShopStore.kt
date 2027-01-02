@@ -84,28 +84,85 @@ internal class ShopStore(private val scope: CoroutineScope, private val globalSt
         return data.getValue("items").arrayValue().map { it.jsonObject.reward() }
     }
 
-    suspend fun save(original: ItemDraft, draft: ItemDraft): StringResource {
-        val id = original.id
-        require(draft.valid(original, "item.clear_desc" in capabilities))
-        val files = listOfNotNull(draft.iconFile) + draft.effects.orEmpty().mapNotNull { it.soundFile }
-        require(files.isEmpty() || "item.upload_media" in capabilities)
-        val uploads = files.distinct().associateWith {
-            api.uploadMarketFile(it).also { uri ->
-                require(uri.startsWith("content://net.lifeupapp.lifeup.http.fileprovider/temp_files/"))
-            }
-        }
-        if (id != null && draft.conflicts(original, query(id))) throw StaleShopItem()
-        val result = api.callApiWithResult(if (id == null) "add_item" else "item", draft.params(original, uploads))
-        // Once accepted, never leave a create button active just because readback failed.
-        val saved = id ?: result.rawData.value("item_id")?.toLongOrNull() ?: return Res.string.shopx_verify
-        val actual = try {
-            query(saved)
+    private fun checkSession(pinned: ShopSession) {
+        if (pinned != session || pinned.generation != OkHttpClientHolder.generation) throw StaleShopItem()
+    }
+
+    suspend fun openForm(request: ShopDialog.Edit, pinned: ShopSession): ItemForm {
+        checkSession(pinned)
+        val item = request.item ?: return ItemForm(ItemDraft(category = request.category), pinned)
+        val id = requireNotNull(item.id)
+        val original = query(id)
+        if (original.name != item.name || original.unlisted != item.unlist) throw StaleShopItem()
+        // The profile query excludes unlisted inventory. It can still be edited on the phone.
+        val key = if (original.unlisted) null else pinned.identity(id, item.name)
+        val actions = try {
+            key?.let { bindings.read(it) } ?: emptyList()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            return Res.string.shopx_verify
+            null // A damaged local file must not be silently overwritten by an empty draft.
         }
-        return if (draft.matchesSaved(original, actual)) Res.string.shopx_saved else Res.string.shopx_verify
+        return ItemForm(original, pinned, key, actions).also { verifyForm(it) }
+    }
+
+    suspend fun verifyForm(form: ItemForm) {
+        val pinned = form.session
+        checkSession(pinned)
+        val id = form.original.id
+        if (id != null && !form.original.unlisted) {
+            if (pinned.identity(id, form.original.name) != form.key) throw StaleShopItem()
+        } else {
+            if (pinned.profile != null && pinned.currentProfile() != pinned.profile) throw StaleShopItem()
+            if (id != null) {
+                val current = query(id)
+                if (!current.unlisted || current.name != form.original.name) throw StaleShopItem()
+            }
+        }
+        checkSession(pinned)
+    }
+
+    suspend fun save(form: ItemForm, draft: ItemDraft, actions: List<ComputerAction>): StringResource {
+        val original = form.original
+        val id = original.id
+        require(id == draft.id)
+        checkSession(form.session)
+        val params = if (draft == original) emptyList() else {
+            require(draft.valid(original, "item.clear_desc" in capabilities))
+            val files = listOfNotNull(draft.iconFile) + draft.effects.orEmpty().mapNotNull { it.soundFile }
+            require(files.isEmpty() || "item.upload_media" in capabilities)
+            if (files.isNotEmpty()) verifyForm(form)
+            val uploads = files.distinct().associateWith {
+                api.uploadMarketFile(it).also { uri ->
+                    require(uri.startsWith("content://net.lifeupapp.lifeup.http.fileprovider/temp_files/"))
+                }
+            }
+            if (id != null && draft.conflicts(original, query(id))) throw StaleShopItem()
+            draft.params(original, uploads)
+        }
+        val existingIds = itemsById.keys
+        return form.commit(draft, actions,
+            verify = { verifyForm(form) },
+            write = {
+                api.shopRequest(if (id == null) "add_item" else "item", params, form.session.generation)
+            },
+            read = { saved ->
+                checkSession(form.session)
+                val actual = query(saved)
+                val profile = form.session.profile
+                if (actual.unlisted && profile != null && form.session.currentProfile() != profile) throw StaleShopItem()
+                checkSession(form.session)
+                actual
+            },
+            identity = { saved, name ->
+                checkSession(form.session)
+                if (id == null && saved in existingIds) throw StaleShopItem()
+                form.session.identity(saved, name).also { checkSession(form.session) }
+            },
+            bind = { key, updated ->
+                bindings.save(key, updated) { checkSession(form.session) }
+            },
+        )
     }
 
     suspend fun relist(item: ShopItem): StringResource {
@@ -170,6 +227,79 @@ internal data class TradeSnapshot(
 }
 
 internal class StaleShopItem : Exception()
+
+internal data class ItemForm(
+    val original: ItemDraft,
+    val session: ShopSession,
+    val key: ItemIdentity? = null,
+    val actions: List<ComputerAction>? = emptyList(),
+) {
+    val canConfigure get() = !original.unlisted && session.profile != null && (original.id == null || key != null) && actions != null
+
+    suspend fun commit(
+        draft: ItemDraft, updated: List<ComputerAction>, verify: suspend () -> Unit,
+        write: suspend () -> Map<String, JsonElement>, read: suspend (Long) -> ItemDraft,
+        identity: suspend (Long, String) -> ItemIdentity?,
+        bind: suspend (ItemIdentity, List<ComputerAction>) -> Unit,
+    ): StringResource {
+        val localChange = updated != actions.orEmpty()
+        require(!localChange || canConfigure && !draft.unlisted && updated.all { it.valid() } && updated.distinctBy { it.kind }.size == updated.size)
+        require(original.id == draft.id && (draft != original || original.id != null && localChange))
+        verify()
+        if (draft == original) {
+            val pinned = requireNotNull(key)
+            if (pinned.id != draft.id || pinned.profile != session.profile || identity(pinned.id, draft.name) != pinned)
+                throw StaleShopItem()
+            bind(pinned, updated)
+            return Res.string.shopx_saved
+        }
+
+        // After dispatch, readback or disk failures must never return to an active create button.
+        var fallback = Res.string.item_desktop_unconfirmed
+        val receipt = try {
+            write()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return fallback
+        }
+        // internal_error can follow a successful item insert and a failed inventory insert.
+        if (receipt["api_result"] == JsonPrimitive(false) && receipt.value("error_code") in
+            setOf("missing_required_parameter", "invalid_format", "unsupported_api", "entity_not_found", "invalid_parameter")
+        ) throw IllegalArgumentException("Item save rejected")
+        if (receipt["api_result"] != JsonPrimitive(true) || "error_code" in receipt) return fallback
+        return try {
+            if (!localChange) fallback = Res.string.shopx_verify
+            val reported = receipt.value("item_id")?.toLongOrNull()
+            val saved = original.id ?: reported ?: return fallback
+            if (saved <= 0 || "item_id" in receipt && saved != reported) return fallback
+            val pinned = if (localChange) {
+                val current = identity(saved, draft.name) ?: return fallback
+                if (current.id != saved || current.profile != session.profile || current.createdAt <= 0 ||
+                    key != null && current != key ||
+                    "profile_id" in receipt && receipt.value("profile_id") != current.profile ||
+                    "item_created_at" in receipt && receipt.value("item_created_at")?.toLongOrNull() != current.createdAt
+                ) return fallback
+                current
+            } else null
+            val actual = read(saved)
+            if (actual.id != saved || actual.name != draft.name || actual.unlisted != draft.unlisted || !draft.matchesSaved(original, actual)) return fallback
+            if (pinned != null) {
+                fallback = Res.string.item_desktop_not_saved
+                if (identity(saved, draft.name) != pinned) return fallback
+                bind(pinned, updated)
+            } else if (session.profile != null && !draft.unlisted) {
+                val current = identity(saved, draft.name)
+                if (key != null && current != key) return fallback
+            }
+            Res.string.shopx_saved
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+}
 
 internal fun mergeCatalog(listed: List<ShopItem>, owned: List<ShopItem>): List<ShopItem> {
     if (owned.isEmpty()) return listed

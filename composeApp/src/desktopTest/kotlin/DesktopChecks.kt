@@ -29,6 +29,8 @@ fun main() = runBlocking {
         java.util.Locale.setDefault(requested)
     }
     println("PASS: system fallback and 14 desktop translations")
+    pagingChecks()
+    println("PASS: paging on scroll, local filters, end of data and refresh")
     val api = ApiServiceImpl
     val current = """{"versionCode":102001,"localeInfo":{"en":{"downloadWebsite":"https://example.org/en"},"zh":{"downloadWebsite":"https://example.org/zh"}}}"""
     check(api.parseUpdate(current, java.util.Locale.TAIWAN).downloadWebsite == "https://example.org/zh")
@@ -121,6 +123,12 @@ fun main() = runBlocking {
     qrChecks()
     mdnsChecks()
     println("PASS: QR encoding, mDNS lifecycle and network changes")
+    statsOverviewChecks()
+    println("PASS: responsive statistics, exact tomatoes, date-independent totals and empty periods")
+    itemFormChecks()
+    println("PASS: create and edit local effects, profile switches, cancellation and receipts")
     componentChecks()
     println("PASS: Compose tags, picker, filters, menus, task editor tabs, validation and live reward preview")
+    desktopUpdateChecks()
+    println("PASS: desktop auto-update routing, SHA-256 verification, ZIP safety and fallbacks")
 }

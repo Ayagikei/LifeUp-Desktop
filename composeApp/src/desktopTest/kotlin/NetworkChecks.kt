@@ -70,6 +70,18 @@ private suspend fun connectionChecks() {
             it.responseBody.write(body)
         }
     }
+    for (path in listOf("/items_categories", "/synthesis_categories")) {
+        server.createContext(path) { exchange ->
+            exchange.use {
+                val rows = listOf(-1, 0, 9).joinToString { id ->
+                    """{"id":$id,"name":"All lists","isAsc":true,"sort":"","order":0}"""
+                }
+                val body = """{"code":200,"message":"ok","data":[$rows]}""".toByteArray()
+                it.sendResponseHeaders(200, body.size.toLong())
+                it.responseBody.write(body)
+            }
+        }
+    }
     server.createContext("/coin") { exchange ->
         exchange.use {
             val (status, body) = current.get()
@@ -82,6 +94,8 @@ private suspend fun connectionChecks() {
     try {
         val origin = checkNotNull(net.lifeupapp.app.ui.connectionUrl("127.0.0.1", server.address.port.toString()))
         OkHttpClientHolder.connect(origin, "read-test")
+        check(ApiServiceImpl.getShopItemCategories(true).map { it.id } == listOf(0L, 9L)) { "Duplicate aggregate in shop" }
+        check(ApiServiceImpl.getSynthesisCategories(true).map { it.id } == listOf(0L, 9L)) { "Duplicate aggregate in synthesis" }
         for (reply in replies) {
             current.set(reply)
             val status = ConnectionStatus.from(ApiServiceImpl.getCoin().exceptionOrNull())

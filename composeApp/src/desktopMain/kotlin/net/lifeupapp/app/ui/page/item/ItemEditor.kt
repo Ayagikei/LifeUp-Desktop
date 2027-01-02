@@ -48,15 +48,16 @@ internal fun Toggle(label: StringResource, checked: Boolean, change: (Boolean) -
 
 @Composable
 internal fun ItemEditor(
-    request: ShopDialog.Edit, store: ShopStore, busy: Boolean, cancel: () -> Unit, submit: (ItemDraft, ItemDraft) -> Unit,
+    request: ShopDialog.Edit, store: ShopStore, session: ShopSession, busy: Boolean, cancel: () -> Unit,
+    onTest: (ItemForm, ComputerAction) -> Unit, submit: (ItemForm, ItemDraft, List<ComputerAction>) -> Unit,
 ) {
-    var loaded by remember { mutableStateOf<ItemDraft?>(null) }
+    var loaded by remember { mutableStateOf<ItemForm?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
     LaunchedEffect(attempt) {
         failed = false
         try {
-            loaded = request.item?.id?.let { store.query(it) } ?: ItemDraft(category = request.category)
+            loaded = store.openForm(request, session)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -77,7 +78,11 @@ internal fun ItemEditor(
         DeskTextButton(cancel) { Text(stringResource(Res.string.cancel)) }
         return
     }
-    ItemEditorContent(old, store, busy, cancel = cancel, submit = submit)
+    val lists = store.categories.mapNotNull { c -> c.id?.takeIf { it >= 0 }?.let { PickerOption(it, c.name) } }
+    ItemEditorContent(old, lists, store.capabilities, busy, cancel = cancel, onTest = { onTest(old, it) },
+        submit = { draft, actions -> submit(old, draft, actions) }) { draft, originals, remove, update ->
+        EffectsEditor(draft, store, itemOptions(store), originals, remove, update)
+    }
 }
 
 @Composable
@@ -95,16 +100,8 @@ internal fun MarketSection(
 }
 
 @Composable
-internal fun ItemEditorContent(
-    old: ItemDraft, store: ShopStore, busy: Boolean, initialTab: Int = 0, cancel: () -> Unit = {},
-    submit: (ItemDraft, ItemDraft) -> Unit,
-) {
-    var draft by remember(old) { mutableStateOf(old) }
-    // Effects can be removed or appended. Keep each original selection aligned across tab changes.
-    var originals by remember(old) { mutableStateOf(old.effects.orEmpty()) }
-    var tab by remember(old) { mutableStateOf(initialTab) }
-    val lists = store.categories.mapNotNull { c -> c.id?.takeIf { it >= 0 }?.let { PickerOption(it, c.name) } }
-    val options = remember(store.items, store.categories) {
+private fun itemOptions(store: ShopStore): List<PickerOption> =
+    remember(store.items, store.categories) {
         val names = store.categories.associate { it.id to it.name }
         val duplicates = store.items.groupingBy { it.name }.eachCount()
         store.items.mapNotNull { item ->
@@ -115,32 +112,63 @@ internal fun ItemEditorContent(
             }
         }
     }
-    val tabs = listOf(Res.string.shopx_basic, Res.string.shopx_effects, Res.string.shopx_more)
+
+@Composable
+internal fun ItemEditorContent(
+    form: ItemForm, lists: List<PickerOption>, capabilities: Set<String>, busy: Boolean,
+    cancel: () -> Unit, onTest: (ComputerAction) -> Unit, submit: (ItemDraft, List<ComputerAction>) -> Unit,
+    effects: @Composable (ItemDraft, List<Effect>, (Int) -> Unit, (List<Effect>) -> Unit) -> Unit,
+) {
+    val old = form.original
+    var draft by remember(form) { mutableStateOf(old) }
+    val actions = remember(form) { form.actions.orEmpty().toMutableStateList() }
+    // Effects can be removed or appended. Keep each original selection aligned across tab changes.
+    var originals by remember(form) { mutableStateOf(old.effects.orEmpty()) }
+    var tab by remember(form) { mutableStateOf(0) }
+    val tabs = listOf(Res.string.shopx_basic, Res.string.shopx_effects, Res.string.shopx_more, Res.string.computer_editor_title)
     EditorPane(
         page = tab,
         header = { SegmentedChoice(tabs.map { stringResource(it) }, tab, { tab = it }) },
-        footer = { SaveItem(old, draft, busy, cancel, submit, tab, tabs, store.capabilities) { tab = it } }
+        footer = {
+            SaveItem(form, draft, actions, busy, cancel, submit, tab, tabs, capabilities) { tab = it }
+        }
     ) {
         when (tab) {
             0 -> BasicEditor(draft, old, lists) { draft = it }
-            1 -> EffectsEditor(draft, store, options, originals, remove = { index ->
+            1 -> effects(draft, originals, { index ->
                 if (index in originals.indices) originals = originals.filterIndexed { i, _ -> i != index }
                 draft = draft.copy(effects = draft.effects?.filterIndexed { i, _ -> i != index })
             }) { draft = draft.copy(effects = it) }
-            else -> MoreEditor(draft, old, "item.upload_media" in store.capabilities) { draft = it }
+            2 -> MoreEditor(draft, old, "item.upload_media" in capabilities) { draft = it }
+            else -> when {
+                draft.unlisted -> {
+                    if (actions == form.actions.orEmpty()) Text(stringResource(Res.string.item_desktop_unlisted))
+                    if (!old.unlisted) Toggle(Res.string.item_unlist, true) { draft = draft.copy(unlisted = it) }
+                }
+                form.canConfigure -> ComputerEditor(draft.name, actions, busy, onTest)
+                form.actions == null -> Text(stringResource(Res.string.pc_load_failed))
+                else -> Text(stringResource(Res.string.item_desktop_setup))
+            }
         }
     }
 }
 
 @Composable
 private fun SaveItem(
-    old: ItemDraft, draft: ItemDraft, busy: Boolean, cancel: () -> Unit, submit: (ItemDraft, ItemDraft) -> Unit,
+    form: ItemForm, draft: ItemDraft, actions: List<ComputerAction>, busy: Boolean, cancel: () -> Unit,
+    submit: (ItemDraft, List<ComputerAction>) -> Unit,
     tab: Int, tabs: List<StringResource>, capabilities: Set<String>, openTab: (Int) -> Unit,
 ) {
+    val old = form.original
     val clearDesc = "item.clear_desc" in capabilities
-    val valid = draft.valid(old, clearDesc)
-    if (!valid && draft != old) {
+    val changed = draft != old || actions != form.actions.orEmpty()
+    val validActions = actions.all { it.valid() }
+    val unlistConflict = draft.unlisted && actions != form.actions.orEmpty()
+    val valid = !unlistConflict && validActions && (old.id != null && draft == old || draft.valid(old, clearDesc))
+    if (!valid && changed) {
         val (target, issue) = when {
+            unlistConflict -> 2 to Res.string.item_desktop_unlisted
+            !validActions -> 3 to Res.string.item_desktop_invalid
             draft.effects != old.effects && draft.effects?.validEffects() != true -> 1 to Res.string.shopx_effect_error
             draft.limits?.values?.any { (it.toIntOrNull() ?: 0) <= 0 } == true -> 2 to Res.string.shopx_limit_error
             draft.name.isBlank() -> 0 to Res.string.shopx_name_error
@@ -158,7 +186,7 @@ private fun SaveItem(
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppDimens.space12, Alignment.End)) {
         DeskTextButton(cancel, enabled = !busy) { Text(stringResource(Res.string.cancel)) }
-        DeskButton({ submit(old, draft) }, enabled = !busy && valid && draft != old) {
+        DeskButton({ submit(draft, actions.toList()) }, enabled = !busy && valid && changed) {
             Text(stringResource(Res.string.item_save))
         }
     }

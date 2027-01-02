@@ -131,7 +131,7 @@ object ApiServiceImpl : ApiService {
     override suspend fun getAchievement(categoryId: Long): List<Achievement> = read("/achievements/$categoryId")
 
     override suspend fun getShopItemCategories(includeHidden: Boolean): List<ShopCategory> =
-        read("/items_categories?include_hidden=$includeHidden")
+        read<List<ShopCategory>>("/items_categories?include_hidden=$includeHidden").filter { (it.id ?: -1) >= 0 }
 
     override suspend fun getShopItems(categoryId: Long): List<ShopItem> = read("/items/$categoryId")
 
@@ -481,7 +481,7 @@ object ApiServiceImpl : ApiService {
     override suspend fun getSynthesis(): List<Synthesis> = read("/synthesis")
 
     override suspend fun getSynthesisCategories(includeHidden: Boolean): List<SynthesisCategory> =
-        read("/synthesis_categories?include_hidden=$includeHidden")
+        read<List<SynthesisCategory>>("/synthesis_categories?include_hidden=$includeHidden").filter { (it.id ?: -1) >= 0 }
 
     override suspend fun getPomodoroRecords(offset: Int, limit: Int): List<PomodoroRecord> =
         read("/pomodoro_records?offset=$offset&limit=$limit")

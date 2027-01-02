@@ -5,13 +5,12 @@ import kotlinx.coroutines.*
 import net.lifeupapp.app.base.OkHttpClientHolder
 import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.Feelings
-import net.lifeupapp.app.ui.AppStoreImpl
 import net.lifeupapp.app.ui.view.PageState
 import java.io.File
 import java.io.IOException
 import java.util.UUID
 
-internal class FeelingsStore(private val scope: CoroutineScope, private val globalStore: AppStoreImpl) {
+internal class FeelingsStore(private val scope: CoroutineScope, private val cacheDir: () -> File) {
     private val api = ApiServiceImpl
     private val size = 30
     private var fetchJob: Job? = null
@@ -33,7 +32,8 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
         val saving: Boolean = false,
         val failed: Boolean = false,
         val conflict: Boolean = false,
-        val hasMore: Boolean = false
+        val hasMore: Boolean = false,
+        val moreError: Boolean = false
     ) {
         fun loadFailed() = if (feelings.isEmpty()) copy(pageState = PageState.Error(""), hasMore = false)
             else copy(failed = true)
@@ -43,7 +43,7 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
             val seen = feelings.mapNotNullTo(hashSetOf()) { it.id }
             val entries = feelings + page.filter { it.id == null || seen.add(it.id) }
             return copy(
-                feelings = entries, nextOffset = nextOffset + page.size, hasMore = page.size == pageSize,
+                feelings = entries, moreError = false, nextOffset = nextOffset + page.size, hasMore = page.size == pageSize,
                 pageState = if (entries.isEmpty()) PageState.Empty else PageState.Content
             )
         }
@@ -51,28 +51,39 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
 
     init { onRefresh() }
 
-    fun onRefresh() {
-        fetchJob?.cancel()
-        state = state.copy(pageState = PageState.Loading, feelings = emptyList(), nextOffset = 0, hasMore = true)
-        loadMore()
-    }
+    fun onRefresh() = fetch(append = false)
 
     fun loadMore() {
-        if (fetchJob?.isActive == true || !state.hasMore) return
+        if (fetching || !state.hasMore) return
+        fetch(append = true)
+    }
+
+    private fun fetch(append: Boolean) {
+        fetchJob?.cancel()
+        val offset = if (append) state.nextOffset else 0
+        if (state.feelings.isEmpty()) state = state.copy(pageState = PageState.Loading)
         fetching = true
         fetchJob = scope.launch {
             try {
-                val page = api.getFeelings(state.nextOffset, size)
+                val page = api.getFeelings(offset, size)
                 ensureActive()
-                state = state.appendPage(page, size)
+                val base = if (append) state else state.copy(feelings = emptyList(), nextOffset = 0)
+                state = base.appendPage(page, size)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                state = state.loadFailed()
+                ensureActive()
+                state = if (append) state.copy(moreError = true) else state.loadFailed()
             } finally {
                 if (isActive) fetching = false
             }
         }
+    }
+
+    // After a confirmed write the old rows are no longer a valid fallback.
+    private fun reloadAfterWrite() {
+        state = state.copy(feelings = emptyList(), nextOffset = 0, hasMore = false, moreError = false)
+        onRefresh()
     }
 
     fun onAdd() { state = state.copy(showAddedDialog = true, editingFeeling = null, failed = false, conflict = false) }
@@ -86,7 +97,7 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
         if (state.saving) return
         val refresh = state.conflict
         state = state.copy(showAddedDialog = false, editingFeeling = null, failed = false, conflict = false)
-        if (refresh) onRefresh()
+        if (refresh) reloadAfterWrite()
     }
 
     fun toggleFavorite(id: Long) {
@@ -106,7 +117,7 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
             if ("feeling.image_patch" in capabilities) entry.imageRevision?.let { add("expected_image_revision" to it) }
         }
         api.callApiWithResult("feeling", params)
-        onRefresh()
+        reloadAfterWrite()
     }
 
     private fun mutate(action: suspend () -> Unit) {
@@ -146,7 +157,7 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
             expectedImageRevision = entry?.imageRevision?.takeIf { canPatch && images?.append == false }
         ).getOrThrow()
         state = state.copy(showAddedDialog = false, editingFeeling = null)
-        onRefresh()
+        reloadAfterWrite()
     }
 
     fun showExport(show: Boolean) { state = state.copy(showingDialog = show) }
@@ -185,7 +196,7 @@ internal class FeelingsStore(private val scope: CoroutineScope, private val glob
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val file = downloadJournalImage(globalStore.cacheDir, "photo-${UUID.randomUUID()}", uri, ::download)
+                    val file = downloadJournalImage(cacheDir(), "photo-${UUID.randomUUID()}", uri, ::download)
                     java.awt.Desktop.getDesktop().open(file)
                 }
             } catch (e: CancellationException) {

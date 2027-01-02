@@ -92,7 +92,30 @@ internal data class Summary(
     val interestChanged: Long,
     val coinPurchaseConsumed: Long,
     val tomatoesExact: Double? = null,
+    val activity: StatisticsActivity? = null,
+    val coinIconUri: String? = null,
 )
+
+@Serializable
+internal data class StatisticsActivity(
+    val expGained: Long,
+    val expLost: Long,
+    val itemsGained: Long,
+    val itemsPurchased: Long,
+    val itemsFromLootBoxes: Long,
+    val itemsUsed: Long,
+    val itemsInSynthesis: Long,
+    val boxesOpened: Long,
+) {
+    val netXp get() = expGained - expLost
+    val otherItems get() = itemsGained - itemsPurchased - itemsFromLootBoxes
+    val consumed get() = itemsUsed.toBigInteger() + itemsInSynthesis.toBigInteger() + boxesOpened.toBigInteger()
+
+    // A third-party bridge may send inconsistent totals. Vico rejects negative slices.
+    fun consistent() = expGained >= 0 && expLost >= 0 && itemsGained >= 0 &&
+        itemsPurchased >= 0 && itemsFromLootBoxes >= 0 && itemsGained - itemsPurchased >= itemsFromLootBoxes &&
+        itemsUsed >= 0 && itemsInSynthesis >= 0 && boxesOpened >= 0
+}
 
 @Serializable
 internal data class CoinEntry(

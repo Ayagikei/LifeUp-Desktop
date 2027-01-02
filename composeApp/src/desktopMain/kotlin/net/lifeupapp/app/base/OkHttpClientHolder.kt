@@ -110,9 +110,11 @@ object OkHttpClientHolder {
 
     private class Once(val started: AtomicBoolean = AtomicBoolean())
 
-    fun <T> readFile(url: String, read: (InputStream) -> T): T {
-        val request = Request.Builder().url(url).build()
-        val client = if (connection?.matches(request.url) == true) okHttpClient else publicClient
+    fun <T> readFile(url: String, read: (InputStream) -> T): T = readFile(url, null, read)
+
+    internal fun <T> readFile(url: String, guard: SessionGuard?, read: (InputStream) -> T): T {
+        val request = Request.Builder().url(url).tag(SessionGuard::class.java, guard).build()
+        val client = if (guard != null || connection?.matches(request.url) == true) okHttpClient else publicClient
         return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val body = response.body ?: throw IOException("Empty file")

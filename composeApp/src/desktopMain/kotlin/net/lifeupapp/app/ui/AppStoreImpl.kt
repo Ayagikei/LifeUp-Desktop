@@ -55,6 +55,14 @@ class AppStoreImpl(
         private set
 
     var updateInfo by mutableStateOf<ApiServiceImpl.LocalizedUpdateInfo?>(null)
+    internal val updater by lazy {
+        net.lifeupapp.app.service.update.DesktopUpdater(
+            scope = coroutineScope,
+            updatesRoot = net.lifeupapp.app.service.update.DesktopUpdateInstaller.defaultUpdatesDir(),
+            preferences = preferences,
+        )
+    }
+    var onRequestRestartForUpdate: (() -> Unit)? = null
 
     var coinValue: Long? by mutableStateOf(null)
         private set
@@ -178,12 +186,13 @@ class AppStoreImpl(
         coroutineScope.launch {
             var retryDelay = 15 * 60_000L
             while (true) {
-                if (checkUpdateAwait() != null) {
+                val result = updater.check(manual = false)
+                updater.legacyUpdateInfo?.let { updateInfo = it }
+                if (result !is net.lifeupapp.app.service.update.DesktopUpdateState.Failed) {
                     // Success, check for updates every 3 hours
                     retryDelay = 1000L * 60 * 60 * 3 // 3 hours
                 } else {
                     // Failure, retry with increasing delay
-
                     retryDelay *= 2 // Double the delay time
                     if (retryDelay > 1000L * 60 * 60 * 3) {
                         retryDelay = 1000L * 60 * 60 * 3

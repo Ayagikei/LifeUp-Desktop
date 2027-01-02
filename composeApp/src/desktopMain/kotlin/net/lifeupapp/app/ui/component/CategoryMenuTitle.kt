@@ -146,17 +146,19 @@ internal fun CategoryRail(picker: CategoryPicker, modifier: Modifier) {
     val state = rememberLazyListState()
     var query by remember { mutableStateOf<String?>(null) }
     val matches = picker.matching(query.orEmpty())
-    fun pick(id: Long) {
-        if (!picker.enabled) return
-        query = null
-        picker.onSelect(id)
+    // A local ::pick reference can compare equal across loads and retain the disabled picker.
+    val pick: (Long) -> Unit = { id ->
+        if (picker.enabled) {
+            query = null
+            picker.onSelect(id)
+        }
     }
     Row(modifier.fillMaxHeight().background(palette.sidebar)) {
         Column(Modifier.weight(1f)) {
             HeadingSpace {
                 if (query != null) {
                     Box(Modifier.padding(horizontal = AppDimens.space12)) {
-                        CategorySearch(query.orEmpty(), { query = it }, matches, ::pick) { query = null }
+                        CategorySearch(query.orEmpty(), { query = it }, matches, pick) { query = null }
                     }
                 } else Row(
                     Modifier.fillMaxWidth().padding(start = AppDimens.space24, end = AppDimens.space12),
@@ -169,7 +171,7 @@ internal fun CategoryRail(picker: CategoryPicker, modifier: Modifier) {
                     }
                 }
             }
-            CategoryOptions(picker, matches, state, Modifier.fillMaxSize(), query != null, ::pick)
+            CategoryOptions(picker, matches, state, Modifier.fillMaxSize(), query != null, pick)
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(palette.border))
     }

@@ -3,7 +3,6 @@
     <string name="computer_editor_local">仅限这台电脑，手机上的效果仍会执行。</string>
     <string name="computer_editor_about">设置只保存在这台电脑。在这里成功使用道具后，电脑会按顺序执行以下效果，手机上的效果仍会执行。</string>
     <string name="computer_editor_add">添加效果</string>
-    <string name="computer_editor_edit">编辑</string>
     <string name="computer_editor_up">上移效果</string>
     <string name="computer_editor_down">下移效果</string>
     <string name="computer_editor_test">测试</string>

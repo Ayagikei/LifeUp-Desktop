@@ -23,7 +23,7 @@ internal class SynthesisStore(scope: CoroutineScope, global: AppStoreImpl) :
     override suspend fun load(): State {
         val items = ApiServiceImpl.getSynthesis()
         val categories = request { ApiServiceImpl.getSynthesisCategories(includeHidden = true) }
-        return State(items, categories.getOrNull().orEmpty().filter { (it.id ?: -1) >= 0 },
+        return State(items, categories.getOrNull().orEmpty(),
             categories.exceptionOrNull()?.message)
     }
 }

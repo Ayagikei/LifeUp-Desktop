@@ -73,8 +73,7 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
         ShopContent(modifier, store, section, openShop, onOpen = { dialog = it })
     }
     val current = dialog ?: return
-    var editing by remember(current) { mutableStateOf(false) }
-    val title = if (editing) Res.string.computer_editor_title else when (current) {
+    val title = when (current) {
         ShopDialog.Lists -> Res.string.shopx_lists
         is ShopDialog.Relist -> Res.string.market_relist
         is ShopDialog.Trade -> if (current.buy) Res.string.btn_purchase else Res.string.btn_use
@@ -84,10 +83,10 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
     var error by remember { mutableStateOf<StringResource?>(null) }
     fun close() {
         if (busy) return
-        if (editing) editing = false else dialog = null
+        dialog = null
     }
-    fun submit(block: suspend () -> StringResource) {
-        if (busy) return
+    fun submit(failure: StringResource = Res.string.shopx_failure, block: suspend () -> StringResource) {
+        if (busy || dialog !== current) return
         busy = true
         error = null
         scope.launch {
@@ -113,7 +112,7 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
                 } else error = Res.string.shopx_stale
                 store.refresh()
             } catch (_: Exception) {
-                error = Res.string.shopx_failure
+                error = failure
                 store.refresh()
             } finally {
                 busy = false
@@ -133,7 +132,7 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
         LaunchedEffect(Unit) {
             try {
                 val key = session.identity(requireNotNull(current.item.id), current.item.name)
-                val actions = if (key != null) store.bindings.read(key) else emptyList()
+                val actions = if (!current.buy && key != null) store.bindings.read(key) else emptyList()
                 snapshot = TradeSnapshot(session, key, actions)
             } catch (e: CancellationException) {
                 throw e
@@ -142,7 +141,7 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
                 store.refresh()
                 scope.launch { host.showSnackbar(getString(Res.string.pc_changed)) }
             } catch (_: Exception) {
-                localMessage = Res.string.pc_load_failed
+                localMessage = Res.string.shopx_load
             }
         }
     }
@@ -187,35 +186,30 @@ internal fun ShopScreen(section: ShopSection, openShop: () -> Unit, modifier: Mo
                         Res.string.shopx_saved
                     }
                 }
-                is ShopDialog.Edit -> ItemEditor(current, store, busy, ::close) { old, new ->
-                    submit { store.save(old, new) }
-                }
-                is ShopDialog.Trade -> {
+                is ShopDialog.Edit -> {
                     localMessage?.let {
                         FeedbackBanner(stringResource(it), if (it == Res.string.pc_tested) FeedbackTone.Success else FeedbackTone.Error)
                     }
+                    ItemEditor(current, store, session, busy, ::close, onTest = { form, action ->
+                        local {
+                            store.verifyForm(form)
+                            localMessage = if (runComputerAction(action)) Res.string.pc_tested else Res.string.pc_local_failure
+                        }
+                    }) { form, draft, actions ->
+                        localMessage = null
+                        val failure = if (form.original == draft) Res.string.pc_local_failure else Res.string.shopx_failure
+                        submit(failure) { store.save(form, draft, actions) }
+                    }
+                }
+                is ShopDialog.Trade -> {
+                    localMessage?.let { FeedbackBanner(stringResource(it), FeedbackTone.Error) }
                     val shown = snapshot
                     when {
                         shown == null -> if (localMessage == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                             else DeskTextButton(::close) { Text(stringResource(Res.string.cancel)) }
-                        editing && shown.key != null -> ComputerEditor(current.item.name, shown.actions, busy,
-                            onCancel = { localMessage = null; close() },
-                            onSave = { actions -> local {
-                                session.verify(shown.key, current.item.name)
-                                store.bindings.save(shown.key, actions)
-                                snapshot = shown.copy(actions = actions)
-                                editing = false
-                            } },
-                            onTest = { action -> local {
-                                session.verify(shown.key, current.item.name)
-                                localMessage = if (runComputerAction(action)) Res.string.pc_tested else Res.string.pc_local_failure
-                            } },
-                        )
                         else -> TradeEditor(current, busy, ::close,
                             effects = { preview, count -> UseDetails(preview, count, store) },
-                            computer = {
-                                TradeEffects(shown, current.buy, busy) { editing = true }
-                            }
+                            computer = { TradeEffects(shown, current.buy) }
                         ) { count ->
                             submit {
                                 val outcome = store.transact(current, count, shown)
@@ -273,11 +267,8 @@ private fun TradeActions(label: StringResource, valid: Boolean, busy: Boolean, c
 }
 
 @Composable
-internal fun TradeEffects(shown: TradeSnapshot, buy: Boolean, busy: Boolean, edit: () -> Unit) {
-    if (shown.key != null) {
-        ComputerSummary(shown.actions, buy, busy, edit)
-    } else Text(stringResource(Res.string.pc_unsupported),
-        style = MaterialTheme.typography.caption, color = LocalAppPalette.current.muted)
+internal fun TradeEffects(shown: TradeSnapshot, buy: Boolean) {
+    if (!buy && shown.key != null && shown.actions.isNotEmpty()) ComputerSummary(shown.actions)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

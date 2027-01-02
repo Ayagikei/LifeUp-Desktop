@@ -25,15 +25,10 @@ import net.lifeupapp.app.ui.text.DesktopLanguage
 import net.lifeupapp.app.ui.page.config.LanguagePicker
 import net.lifeupapp.app.ui.shell.AppSidebar
 import net.lifeupapp.app.ui.view.PageState
-import androidx.compose.ui.platform.PlatformContext
-import androidx.compose.ui.platform.PlatformRootForTest
-import androidx.compose.ui.scene.CanvasLayersComposeScene
-import androidx.compose.ui.scene.ComposeSceneContext
 import androidx.compose.ui.unit.IntSize
 import org.jetbrains.skia.Surface
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -75,20 +70,12 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
     var note by mutableStateOf("Read")
     var selected by mutableStateOf<Long?>(null)
     val choices = (1L..60L).map { PickerOption(it, "Reward $it") }
-    val roots = mutableSetOf<PlatformRootForTest>()
-    val context = object : ComposeSceneContext {
-        override val platformContext = object : PlatformContext by PlatformContext.Empty {
-            override val rootForTestListener = object : PlatformContext.RootForTestListener {
-                override fun onRootForTestCreated(root: PlatformRootForTest) { roots.add(root) }
-                override fun onRootForTestDisposed(root: PlatformRootForTest) { roots.remove(root) }
-            }
-        }
-    }
     val zh = java.util.Locale.getDefault().language == "zh"
     fun sample(zhText: String, enText: String) = if (zh) zhText else enText
     val surface = Surface.makeRasterN32Premul(600, 670)
-    val scene = CanvasLayersComposeScene(density = Density(1f), size = IntSize(600, 670),
-        coroutineContext = coroutineContext, composeSceneContext = context)
+    val host = TestScene(coroutineContext, IntSize(600, 670))
+    val scene = host.scene
+    val roots = host.roots
     scene.setContent {
         AppTheme {
             Column {
@@ -100,7 +87,7 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
     suspend fun frame() {
         repeat(3) {
             surface.canvas.clear(org.jetbrains.skia.Color.TRANSPARENT)
-            scene.render(surface.canvas.asComposeCanvas(), System.nanoTime())
+            host.render(surface.canvas.asComposeCanvas())
             delay(20)
         }
     }
@@ -120,7 +107,24 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         check(node.config[SemanticsActions.SetText].action?.invoke(AnnotatedString(value)) == true)
         frame()
     }
-    try {
+    val action = TaskAction(this)
+    fun labels() = nodes().flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
+    fun descriptions() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+    fun visibleLabels() = roots.flatMap { it.semanticsOwner.unmergedRootSemanticsNode.descendants() }
+        .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { label -> label.text } }
+    fun labelBounds(label: String) = roots.flatMap { it.semanticsOwner.unmergedRootSemanticsNode.descendants() }
+        .single { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }
+        .boundsInRoot
+    fun snapshot(name: String) {
+        val dir = System.getenv("LIFEUP_DESKTOP_SCREENSHOTS") ?: return
+        surface.makeImageSnapshot().use { image ->
+            checkNotNull(image.encodeToData()).use { data ->
+                java.io.File(dir, "$name.png").writeBytes(data.bytes)
+            }
+        }
+    }
+
+    suspend fun checkInputsAndRewards() {
         frame()
         input("旅行")
         click(getString(Res.string.desk_add))
@@ -190,19 +194,14 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         }, { listOf(ShopItem.builder { setId(4); setName("Tea") }) })
         val draft = TaskDraft(name = "Morning run", exp = "24", skills = setOf(1L, 2L),
             coins = "10", max = "16", rewards = listOf(ItemAmount(4, "2")))
-        val action = TaskAction(this)
         scene.setContent {
             AppTheme { TaskEditor(draft, emptyList(), action, catalog = catalog, cancel = {}) {} }
         }
-        fun labels() = nodes().flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
         fun inputs() = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
         frame()
         val xp = getString(Res.string.desk_reward_exp, 24)
-        fun visibleLabels() = roots.flatMap { it.semanticsOwner.unmergedRootSemanticsNode.descendants() }
-            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { label -> label.text } }
         check(visibleLabels().count { it == xp } == 1) { "Show the full XP once for all icons" }
         check("Focus" !in visibleLabels() && "Endurance" !in visibleLabels())
-        fun descriptions() = nodes().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
         check(descriptions().any { "Focus" in it && "Endurance" in it && "24" in it })
         input("Evening run")
         input("DraftTag", 2)
@@ -234,6 +233,9 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         input("19", 1)
         check("10–19" in labels() && getString(Res.string.taskx_coin_error) !in labels())
 
+    }
+
+    suspend fun checkSchedules() {
         val dormant = TaskDraft(name = "Read", frequency = 0, cycles = "7")
         var schedule by mutableStateOf(dormant)
         scene.setContent { AppTheme { Column { Schedule(schedule, dormant) { schedule = it } } } }
@@ -293,14 +295,18 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         frame()
         click(reminder)
         check(none !in labels())
+    }
 
+
+    suspend fun checkCategoryModes() {
         // Both presentation modes use the same selection, including the synthetic "All" entry.
         val categories = listOf(CategoryOption(-1L, "All items"), CategoryOption(3L, "Books"))
         var category by mutableStateOf(categories.first())
         var useRail by mutableStateOf(true)
+        var loadingLists by mutableStateOf(true)
         scene.setContent {
             AppTheme {
-                val picker = CategoryPicker(category.name, category.id, categories) { id ->
+                val picker = CategoryPicker(category.name, category.id, categories, enabled = !loadingLists, smartHeading = "Smart") { id ->
                     category = categories.single { it.id == id }
                 }
                 if (useRail) CategoryRail(picker, Modifier.width(180.dp))
@@ -308,8 +314,21 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
             }
         }
         frame()
-        click("Books")
-        check(category.id == 3L)
+        loadingLists = false
+        frame()
+        val row = nodes().first { node ->
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Books" } == true
+        }.boundsInRoot.center
+        scene.sendPointerEvent(PointerEventType.Move, row, type = PointerType.Mouse)
+        delay(400)
+        frame()
+        scene.sendPointerEvent(PointerEventType.Press, row, type = PointerType.Mouse,
+            buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary)
+        frame()
+        scene.sendPointerEvent(PointerEventType.Release, row, type = PointerType.Mouse,
+            buttons = PointerButtons(), button = PointerButton.Primary)
+        frame()
+        check(category.id == 3L) { "Mouse click on category text was lost" }
         useRail = false
         frame()
         check("Books" in labels() && "All items" !in labels())
@@ -333,7 +352,10 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         input("gift 68")
         click("Gift 68")
         check(category.id == 68L)
+    }
 
+
+    suspend fun checkTimerPreview() {
         var mode by mutableStateOf(TimerMode.DOWN)
         scene.setContent { AppTheme { TimerModes(mode) { mode = it } } }
         frame()
@@ -384,7 +406,10 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         check(textNode(getString(Res.string.pomodoro_start)).config.contains(SemanticsProperties.Disabled))
         click(getString(Res.string.desk_focus_open))
         check(openedPhone)
+    }
 
+
+    suspend fun checkQuantity() {
         val quantityLabel = getString(Res.string.formula_amount)
         val plus = getString(Res.string.desk_quantity_plus, quantityLabel)
         val minus = getString(Res.string.desk_quantity_minus, quantityLabel)
@@ -414,7 +439,10 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         limit = Int.MAX_VALUE
         input(Int.MAX_VALUE.toString())
         check(quantity == Int.MAX_VALUE.toString() && disabled(plus))
+    }
 
+
+    suspend fun checkShopCards() {
         val unlisted = ShopItem.builder { setId(7); setName("Tea"); setOwnNumber(2) }.copy(unlist = true)
         var opened: ShopDialog? = null
         var relisting by mutableStateOf(false)
@@ -432,9 +460,6 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         check(relist !in visibleLabels())
         relisting = true
         frame()
-        fun labelBounds(label: String) = roots.flatMap { it.semanticsOwner.unmergedRootSemanticsNode.descendants() }
-            .single { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }
-            .boundsInRoot
         check(labelBounds(relist).top > labelBounds("Tea").bottom) { "Keep the relist action below the artwork" }
         val use = getString(Res.string.btn_use)
         check(labelBounds(use).height >= labelBounds(relist).height && labelBounds(use).top > labelBounds(relist).bottom)
@@ -476,14 +501,9 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         click(getString(Res.string.shopx_edit))
         check(opened == ShopDialog.Edit(stocked, stocked.categoryId))
 
-        fun snapshot(name: String) {
-            val dir = System.getenv("LIFEUP_DESKTOP_SCREENSHOTS") ?: return
-            surface.makeImageSnapshot().use { image ->
-                checkNotNull(image.encodeToData()).use { data ->
-                    java.io.File(dir, "$name.png").writeBytes(data.bytes)
-                }
-            }
-        }
+    }
+
+    suspend fun checkExportSettingsAndPreviews() {
         var export: Pair<String, Boolean>? = null
         scene.setContent {
             AppTheme(useDarkTheme = false) {
@@ -521,6 +541,20 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
             while (getString(Res.string.desktop_language_system) in labels()) frame()
         }
         snapshot("language")
+        var repoOpened = false
+        scene.setContent {
+            AppTheme(useDarkTheme = false) {
+                Panel(Modifier.fillMaxSize(), color = MaterialTheme.colors.background) {
+                    Box(Modifier.padding(20.dp)) { net.lifeupapp.app.ui.page.config.DesktopFeatures { repoOpened = true } }
+                }
+            }
+        }
+        frame()
+        check(getString(Res.string.desk_focus_here) in labels() && getString(Res.string.computer_editor_title) in labels())
+        check(getString(Res.string.desktop_features_items) in labels())
+        snapshot("desktop-features")
+        click(getString(Res.string.desktop_repo))
+        check(repoOpened)
         val voucher = ShopItem.builder {
             setId(97); setName(sample("Steam 游戏券", "Steam game voucher")); setPrice(100); setOwnNumber(3); setStockNumber(-1)
             setDesc(sample("玩 30 分钟游戏，到点提醒我休息。", "Play for 30 minutes, then take a break."))
@@ -540,17 +574,19 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         var editingActions by mutableStateOf(false)
         var tried: ComputerAction? = null
         var used = 0
-        var saved: List<ComputerAction>? = null
+        val form = ItemForm(ItemDraft(id = voucher.id, name = voucher.name, price = "100"),
+            sample.session, sample.key, sample.actions)
         scene.setContent {
             AppTheme(useDarkTheme = darkEffects, style = ThemeStyle.MODERN) {
                 Panel(Modifier.fillMaxSize(), color = MaterialTheme.colors.background) {
-                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (editingActions) ComputerEditor(voucher.name, sampleActions, false,
-                            onCancel = { editingActions = false },
-                            onSave = { saved = it; editingActions = false }, onTest = { tried = it })
-                        else TradeEditor(ShopDialog.Trade(voucher, false), false, {},
+                    if (editingActions) {
+                        ItemEditorContent(form, emptyList(), emptySet(), false, cancel = { editingActions = false },
+                            onTest = { tried = it }, submit = { _, _ -> error("An unchanged draft must not save") }
+                        ) { _, _, _, _ -> }
+                    } else Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TradeEditor(ShopDialog.Trade(voucher, false), false, {},
                             effects = { preview, _ -> check(preview.effects.isNullOrEmpty()) },
-                            computer = { TradeEffects(sample, false, false) { editingActions = true } }
+                            computer = { TradeEffects(sample, false) }
                         ) { used = it }
                     }
                 }
@@ -564,16 +600,19 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
             frame()
         }
         snapshot("steam-use")
-        click(getString(Res.string.computer_editor_edit))
-        check(editingActions && used == 0)
+        check(getString(Res.string.computer_editor_add) !in labels() && getString(Res.string.computer_editor_test) !in labels())
+        editingActions = true
+        frame()
+        click(getString(Res.string.computer_editor_title))
+        check(used == 0)
         snapshot("steam-editor")
         darkEffects = true
         frame()
         snapshot("steam-editor-dark")
         click(getString(Res.string.computer_editor_test))
         check(tried == sampleActions.first() && used == 0)
-        click(getString(Res.string.shopx_save))
-        check(saved == sampleActions && !editingActions && used == 0)
+        click(getString(Res.string.cancel))
+        check(form.actions == sampleActions && !editingActions && used == 0)
         frame()
         snapshot("steam-use-dark")
         click(getString(Res.string.btn_use))
@@ -647,6 +686,9 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
             })
         }
         snapshot("feeling-share")
+    }
+
+    suspend fun checkTaskAndAchievementDetails() {
         val skill = Skill.builder {
             setId(72); setType(1); setName(sample("力量", "Strength")); setLevel(6); setExp(940)
             setCurrentLevelExp(140); setUntilNextLevelExp(60); setDesc("每一次锻炼都会带来成长。")
@@ -861,8 +903,19 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         frame()
         check(getString(Res.string.desk_manual) !in visibleLabels() && getString(Res.string.desk_claim) !in visibleLabels())
         snapshot("achievement")
+    }
+
+    try {
+        checkInputsAndRewards()
+        checkSchedules()
+        checkCategoryModes()
+        checkTimerPreview()
+        checkQuantity()
+        checkShopCards()
+        checkExportSettingsAndPreviews()
+        checkTaskAndAchievementDetails()
     } finally {
-        scene.close()
+        host.close()
         surface.close()
     }
 }
@@ -906,8 +959,8 @@ private fun checkIconPadding() {
 private suspend fun renderHome(catalog: RewardCatalog, tasks: List<Task>, zh: Boolean) {
     val dir = System.getenv("LIFEUP_DESKTOP_SCREENSHOTS") ?: return
     val size = IntSize(1360, 850)
-    val scene = CanvasLayersComposeScene(density = Density(1f), size = size,
-        coroutineContext = kotlin.coroutines.coroutineContext)
+    val host = TestScene(kotlin.coroutines.coroutineContext, size)
+    val scene = host.scene
     val categories = (if (zh) listOf("所有任务", "今天", "本周", "工作", "运动", "读书", "生活")
         else listOf("All tasks", "Today", "This week", "Work", "Exercise", "Books", "Home")).mapIndexed { i, title ->
         TaskCategory.builder { setId(if (i < 3) -i - 1L else i.toLong()); setName(title) }
@@ -937,7 +990,7 @@ private suspend fun renderHome(catalog: RewardCatalog, tasks: List<Task>, zh: Bo
                 }
             }
             repeat(4) {
-                scene.render(surface.canvas.asComposeCanvas(), System.nanoTime())
+                host.render(surface.canvas.asComposeCanvas())
                 delay(40)
             }
             surface.makeImageSnapshot().use { image ->
@@ -945,6 +998,6 @@ private suspend fun renderHome(catalog: RewardCatalog, tasks: List<Task>, zh: Bo
             }
         }
     } finally {
-        scene.close()
+        host.close()
     }
 }

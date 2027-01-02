@@ -83,16 +83,10 @@ internal fun ComputerAction.label(): String {
 }
 
 @Composable
-internal fun ComputerSummary(actions: List<ComputerAction>, buy: Boolean, busy: Boolean, onEdit: () -> Unit) {
+internal fun ComputerSummary(actions: List<ComputerAction>) {
     val palette = LocalAppPalette.current
     AppCard(contentPadding = PaddingValues(horizontal = AppDimens.space24, vertical = AppDimens.space16)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(Res.string.computer_editor_title), Modifier.weight(1f), style = MaterialTheme.typography.subtitle1)
-            DeskTextButton(onEdit, enabled = !busy) {
-                Glyph(if (actions.isEmpty()) Mark.Plus else Mark.Sliders)
-                Text(stringResource(if (actions.isEmpty()) Res.string.computer_editor_add else Res.string.computer_editor_edit))
-            }
-        }
+        Text(stringResource(Res.string.computer_editor_title), style = MaterialTheme.typography.subtitle1)
         for (action in actions) {
             Row(Modifier.padding(vertical = AppDimens.space8), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(AppDimens.space12)) {
@@ -102,15 +96,8 @@ internal fun ComputerSummary(actions: List<ComputerAction>, buy: Boolean, busy: 
                     style = MaterialTheme.typography.subtitle2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (actions.isNotEmpty()) {
-            Divider(Modifier.padding(vertical = AppDimens.space12), color = palette.border)
-        }
-        val note = when {
-            buy -> stringResource(Res.string.pc_buy)
-            actions.isNotEmpty() -> stringResource(Res.string.pc_once)
-            else -> ""
-        }
-        Text(listOf(stringResource(Res.string.computer_editor_local), note).filter { it.isNotBlank() }.joinToString(" "),
+        Divider(Modifier.padding(vertical = AppDimens.space12), color = palette.border)
+        Text(stringResource(Res.string.computer_editor_local) + " " + stringResource(Res.string.pc_once),
             style = MaterialTheme.typography.caption, color = palette.muted)
     }
 }
@@ -118,15 +105,13 @@ internal fun ComputerSummary(actions: List<ComputerAction>, buy: Boolean, busy: 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ComputerEditor(
-    itemName: String, original: List<ComputerAction>, busy: Boolean,
-    onCancel: () -> Unit, onSave: (List<ComputerAction>) -> Unit, onTest: (ComputerAction) -> Unit,
+    itemName: String, actions: MutableList<ComputerAction>, busy: Boolean, onTest: (ComputerAction) -> Unit,
 ) {
-    val actions = remember(original, itemName) { original.toMutableStateList() }
     var adding by remember { mutableStateOf(false) }
     val palette = LocalAppPalette.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppDimens.space16)) {
         Column(verticalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
-            Text(itemName, style = MaterialTheme.typography.h6, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (itemName.isNotBlank()) Text(itemName, style = MaterialTheme.typography.h6, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(stringResource(Res.string.computer_editor_about), style = MaterialTheme.typography.body2, color = palette.muted)
         }
         actions.forEachIndexed { index, action ->
@@ -177,11 +162,6 @@ internal fun ComputerEditor(
                         }, enabled = !busy) { Text(stringResource(kind.title)) }
                     }
                 }
-            }
-            Spacer(Modifier.weight(1f))
-            DeskTextButton(onCancel, enabled = !busy) { Text(stringResource(Res.string.cancel)) }
-            DeskButton({ onSave(actions.toList()) }, Modifier.widthIn(min = 96.dp), enabled = !busy && actions.all { it.valid() }) {
-                Text(stringResource(Res.string.shopx_save))
             }
         }
     }

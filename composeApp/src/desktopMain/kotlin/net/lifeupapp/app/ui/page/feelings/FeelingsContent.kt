@@ -3,8 +3,7 @@ package net.lifeupapp.app.ui.page.feelings
 import net.lifeupapp.app.ui.view.ClickableTextWithUrl
 
 import net.lifeupapp.app.ui.component.HeaderAdd
-import net.lifeupapp.app.ui.component.HeaderRefresh
-import net.lifeupapp.app.ui.component.DeskOutline
+import net.lifeupapp.app.ui.component.PagedRefresh
 import net.lifeupapp.app.ui.component.DeskTextButton
 import net.lifeupapp.app.ui.component.DeskIconButton
 import androidx.compose.foundation.HorizontalScrollbar
@@ -49,14 +48,13 @@ import androidx.compose.ui.unit.dp
 import lifeupdesktop.composeapp.generated.resources.Res
 import lifeupdesktop.composeapp.generated.resources.feelings_delete
 import lifeupdesktop.composeapp.generated.resources.confirm_delete
-import lifeupdesktop.composeapp.generated.resources.load_more
 import lifeupdesktop.composeapp.generated.resources.download_24px
 import lifeupdesktop.composeapp.generated.resources.empty_feelings
 import lifeupdesktop.composeapp.generated.resources.ic_pic_loading_cir
 import net.lifeupapp.app.datasource.data.Feelings
 import net.lifeupapp.app.ui.component.AppCard
 import net.lifeupapp.app.ui.component.CardGroup
-import net.lifeupapp.app.ui.component.AppList
+import net.lifeupapp.app.ui.component.PagedAppList
 import net.lifeupapp.app.ui.component.PageScaffold
 import net.lifeupapp.app.ui.page.list.rememberScrollbarAdapter
 import net.lifeupapp.app.ui.text.StringText
@@ -84,6 +82,8 @@ internal fun FeelingsContent(
     onAddClicked: () -> Unit,
     onLoadMore: () -> Unit = {},
     hasMore: Boolean = false,
+    loading: Boolean = false,
+    moreError: Boolean = false,
     pageState: PageState,
     listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
 ) {
@@ -100,21 +100,28 @@ internal fun FeelingsContent(
         title = { Text(StringText.module_feelings) },
         views = {
             SegmentedChoice(listOf(stringResource(Res.string.desk_all), stringResource(Res.string.desk_fav)),
-                if (favorites) 1 else 0, { favorites = it == 1 }, inHeader = true)
+                if (favorites) 1 else 0, {
+                    listState.requestScrollToItem(0)
+                    favorites = it == 1
+                }, inHeader = true)
         },
         actions = {
             DeskTextButton(onExportClicked) { Icon(vectorResource(Res.drawable.download_24px), null, Modifier.size(18.dp)); Text(stringResource(Res.string.desk_export)) }
-            HeaderRefresh(stringResource(Res.string.desk_refresh), onRefreshClick)
+            PagedRefresh(listState, stringResource(Res.string.desk_refresh), onRefreshClick, enabled = !loading)
             HeaderAdd(stringResource(Res.string.feelings_input_dialog_title), onAddClicked)
         },
         pageState = pageState,
         emptyText = stringResource(Res.string.empty_feelings)
     ) {
         Column {
-            PageSearch(query, { query = it }, stringResource(Res.string.utilityui_find))
-            AppList(onNearEnd = onLoadMore, listState = listState, spacing = 0.dp) {
-                if (visible.isEmpty() && !hasMore) item {
-                    Text(stringResource(Res.string.desk_no_match), color = MaterialTheme.colors.unimportantText)
+            PageSearch(query, {
+                listState.requestScrollToItem(0)
+                query = it
+            }, stringResource(Res.string.utilityui_find))
+            PagedAppList(listState, hasMore, loading, onLoadMore, failed = moreError, spacing = 0.dp) {
+                if (visible.isEmpty()) item {
+                    Text(stringResource(if (hasMore) Res.string.history_no_loaded_match else Res.string.desk_no_match),
+                        color = MaterialTheme.colors.unimportantText)
                 }
                 itemsIndexed(visible, key = { index, item -> item.id ?: "anonymous-$index" }) { index, item ->
                     val time = Instant.ofEpochMilli(item.time).atZone(zone)
@@ -127,9 +134,6 @@ internal fun FeelingsContent(
                             onDeleteClicked = { item.id?.let(onDeleteClicked) },
                         )
                     }
-                }
-                if (hasMore) {
-                    item { DeskOutline(onClick = onLoadMore, modifier = Modifier.padding(top = AppDimens.space12)) { Text(stringResource(Res.string.load_more)) } }
                 }
             }
         }

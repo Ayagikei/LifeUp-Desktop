@@ -12,7 +12,16 @@ internal data class ReportPage(
     val rows: List<List<String>>,
     val note: String = "",
     val firstId: Long? = null,
+    val summary: Summary? = null,
 )
+
+internal val Summary.completionLabel: String
+    get() = if (tasksTotal == 0) "—" else NumberFormat.getPercentInstance().apply {
+        maximumFractionDigits = 1
+    }.format(taskCompleteRate)
+
+internal val Summary.tomatoLabel: String
+    get() = tomatoesExact?.toString()?.removeSuffix(".0") ?: tomatoes.toString()
 
 internal fun delta(amount: Long, decrease: Boolean): String {
     val magnitude = amount.toString().removePrefix("-")
@@ -51,26 +60,42 @@ internal class RecordReader(private val request: ReportRequest) {
         }
     }
 
-    private suspend fun overview(data: Summary): ReportPage {
-        val rate = NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 }
+    internal suspend fun overview(response: Summary): ReportPage {
+        val data = if (response.activity?.consistent() == false) response.copy(activity = null) else response
         val metrics = listOf(
             Res.string.recx_completed to "${data.tasksCompleted} / ${data.tasksTotal}",
-            Res.string.recx_rate to if (data.tasksTotal == 0) "—" else rate.format(data.taskCompleteRate),
+            Res.string.recx_rate to data.completionLabel,
             Res.string.recx_minutes to data.pomodoroMinutes,
             Res.string.recx_focus to data.focusCount,
-            Res.string.recx_tomatoes to (data.tomatoesExact?.toString()?.removeSuffix(".0") ?: data.tomatoes),
+            Res.string.recx_tomatoes to data.tomatoLabel,
             Res.string.recx_feelings to data.feelingsCount,
             Res.string.recx_purchases to data.coinPurchaseConsumed,
             Res.string.recx_interest to data.interestChanged,
             Res.string.recx_using to data.usingDays,
             Res.string.recx_companion to data.companionDays,
         )
+        val activity = data.activity?.let {
+            listOf(
+                Res.string.stats_xp_gain to it.expGained,
+                Res.string.stats_xp_loss to it.expLost,
+                Res.string.stats_xp_net to it.netXp,
+                Res.string.stats_items_gained to it.itemsGained,
+                Res.string.stats_bought to it.itemsPurchased,
+                Res.string.stats_loot to it.itemsFromLootBoxes,
+                Res.string.stats_other to it.otherItems,
+                Res.string.stats_consumed to it.consumed,
+                Res.string.stats_used to it.itemsUsed,
+                Res.string.stats_materials to it.itemsInSynthesis,
+                Res.string.stats_boxes to it.boxesOpened,
+            )
+        }.orEmpty()
         val dates = if (request.period == null && data.start != null && data.start != Long.MIN_VALUE && data.end != null) {
             request.time(data.start, true) + " – " + request.time(data.end, true)
         } else ""
         return ReportPage(
             labels(Res.string.recx_metric, Res.string.recx_value),
-            metrics.map { (label, value) -> listOf(getString(label), value.toString()) }, dates
+            (metrics + activity).map { (label, value) -> listOf(getString(label), value.toString()) }, dates,
+            summary = data,
         )
     }
 

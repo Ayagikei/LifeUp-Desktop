@@ -75,11 +75,20 @@ fun recordChecks() {
     check(Json.decodeFromString<LevelRules>(
         """{"custom":true,"levels":[{"levelStart":1,"levelEnd":5,"perLevelExp":120}]}"""
     ).levels.single().perLevelExp == 120)
-    check(Json.decodeFromString<Summary>(
+    val previous = Json.decodeFromString<Summary>(
         """{"tomatoes":3,"pomodoroMinutes":75,"focusCount":3,"tasksCompleted":2,"tasksTotal":4,
            "taskCompleteRate":0.5,"feelingsCount":1,"usingDays":80,"companionDays":100,
            "interestChanged":-12,"coinPurchaseConsumed":45}"""
-    ).taskCompleteRate == 0.5)
+    )
+    check(previous.taskCompleteRate == 0.5 && previous.activity == null)
+    val summary = Json.decodeFromString<Summary>(
+        """{"tomatoes":3,"pomodoroMinutes":75,"focusCount":3,"tasksCompleted":2,"tasksTotal":4,
+           "taskCompleteRate":0.5,"feelingsCount":1,"usingDays":80,"companionDays":100,
+           "interestChanged":-12,"coinPurchaseConsumed":45,"activity":{"expGained":3000000000,
+           "expLost":10,"itemsGained":4,"itemsPurchased":2,"itemsFromLootBoxes":1,
+           "itemsUsed":1,"itemsInSynthesis":2,"boxesOpened":3}}"""
+    )
+    check(summary == previous.copy(activity = StatisticsActivity(3000000000, 10, 4, 2, 1, 1, 2, 3)))
     check(markdownCell("a|b\r\n<x>") == "a\\|b<br>&lt;x&gt;")
     runBlocking {
         val calls = mutableListOf<Int>()

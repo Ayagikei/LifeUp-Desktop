@@ -1,5 +1,6 @@
 package net.lifeupapp.app.ui.page.save.records
 
+import net.lifeupapp.app.base.OkHttpClientHolder
 import net.lifeupapp.app.ui.component.DeskButton
 import net.lifeupapp.app.ui.component.DeskOutline
 import net.lifeupapp.app.ui.component.DeskTextButton
@@ -9,7 +10,6 @@ import net.lifeupapp.app.ui.component.CalendarDayDialog
 import androidx.compose.ui.platform.LocalDensity
 import java.time.format.DateTimeParseException
 import androidx.compose.foundation.VerticalScrollbar
-import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.text.style.TextAlign
@@ -171,6 +171,7 @@ private fun ReportBrowser(request: ReportRequest, exporting: (Boolean) -> Unit) 
     var retry by remember { mutableStateOf(0) }
     var caption by remember { mutableStateOf("") }
     val reader = remember { RecordReader(request) }
+    val session = remember(retry) { OkHttpClientHolder.generation }
     LaunchedEffect(offset, retry) {
         page = null
         failed = false
@@ -200,7 +201,7 @@ private fun ReportBrowser(request: ReportRequest, exporting: (Boolean) -> Unit) 
         if (current.note.isNotBlank()) Text(current.note, style = MaterialTheme.typography.body2)
         val rows = if (request.kind.paged) current.rows.take(PAGE_SIZE) else current.rows
         if (rows.isEmpty()) Text(stringResource(Res.string.recx_empty))
-        else if (request.kind == RecordKind.Overview) Overview(rows)
+        else if (current.summary != null) StatsOverview(current.summary, session)
         else key(offset) { RecordRows(current.headers, rows) }
     }
     if (request.kind.paged && (offset != 0 || (current?.rows?.size ?: 0) > PAGE_SIZE)) {
@@ -221,35 +222,6 @@ private fun ReportBrowser(request: ReportRequest, exporting: (Boolean) -> Unit) 
     ExportButton(request, current?.rows?.isNotEmpty() == true, exporting)
 }
 
-@Composable
-private fun Overview(rows: List<List<String>>) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth >= 680.dp) 4 else 2
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            rows.take(4).chunked(columns).forEach { group ->
-                Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    group.forEach { (label, value) ->
-                        Column(Modifier.weight(1f).fillMaxHeight().background(MaterialTheme.colors.primary.copy(alpha = .065f),
-                            MaterialTheme.shapes.small).padding(12.dp)) {
-                            Text(value, style = MaterialTheme.typography.h6, color = LocalAppPalette.current.accentInk)
-                            Text(label, style = MaterialTheme.typography.body2)
-                        }
-                    }
-                }
-            }
-            rows.drop(4).chunked(if (columns == 4) 2 else 1).forEach { group ->
-                Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                    group.forEach { (label, value) ->
-                        Column(Modifier.weight(1f)) {
-                            RecordPair(label, value)
-                            Divider(color = MaterialTheme.colors.cardBorder)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun RecordRows(headers: List<String>, rows: List<List<String>>) {

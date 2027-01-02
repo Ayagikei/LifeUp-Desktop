@@ -67,7 +67,7 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
             modifier = Modifier.weight(1f),
             title = { Text(stringResource(Res.string.module_history)) },
             actions = {
-                HeaderRefresh(stringResource(Res.string.taskx_refresh), {
+                PagedRefresh(listState, stringResource(Res.string.taskx_refresh), {
                     if (showRewards) catalog.refresh()
                     store.load()
                 }, enabled = !busy)
@@ -99,12 +99,18 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
                     Text(stringResource(Res.string.history_upgrade), Modifier.padding(horizontal = pageGutter),
                         style = MaterialTheme.typography.caption)
                 }
+                if (state.refreshError) {
+                    Text(stringResource(Res.string.taskx_refresh_failed), Modifier.padding(horizontal = pageGutter),
+                        color = MaterialTheme.colors.error)
+                }
                 val filtered = query.isNotBlank() || remote && dates != HistorySearch()
                 StateLayout(state.pageState, Modifier.weight(1f).fillMaxWidth(),
                     stringResource(if (filtered) Res.string.taskx_no_match else Res.string.empty_history)) {
-                    AppList(listState = listState, spacing = 0.dp, onNearEnd = {
-                        if ((remote || query.isBlank()) && !busy && !state.moreError) store.load(true)
-                    }) {
+                    PagedAppList(
+                        listState, state.hasMore, state.loading, { store.load(append = true) },
+                        failed = state.moreError, enabled = !store.action.busy,
+                        autoLoad = remote || query.isBlank(), spacing = 0.dp,
+                    ) {
                         if (showRewards && (catalog.itemError || catalog.skillError)) item { RewardRetry(catalog) }
                         if (visible.isEmpty()) item {
                             Text(stringResource(if (state.hasMore) Res.string.history_no_loaded_match else Res.string.taskx_no_match))
@@ -122,12 +128,6 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
                                 group = CardGroup(first, last, dividerInset = 66.dp),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                                 HistoryRow(task, end?.format(time), busy, catalog.takeIf { showRewards }, query.trim()) { pending = task to it }
-                            }
-                        }
-                        if (state.hasMore) item {
-                            if (state.moreError) Text(stringResource(Res.string.taskx_refresh_failed), color = MaterialTheme.colors.error)
-                            DeskTextButton({ store.load(true) }, enabled = !busy) {
-                                Text(stringResource(if (state.loading) Res.string.state_loading else Res.string.load_more))
                             }
                         }
                     }

@@ -32,16 +32,18 @@ internal class ComputerBindings(
         require(actions.distinctBy { it.kind }.size == actions.size && actions.all { it.valid() })
     }
 
-    suspend fun save(key: ItemIdentity, actions: List<ComputerAction>) = withContext(Dispatchers.IO) {
+    suspend fun save(key: ItemIdentity, actions: List<ComputerAction>, beforeCommit: () -> Unit = {}) = withContext(Dispatchers.IO) {
         validate(actions)
         val target = file(key)
         if (actions.isEmpty()) {
+            beforeCommit()
             Files.deleteIfExists(target)
         } else {
             Files.createDirectories(target.parent)
             val tmp = Files.createTempFile(target.parent, "actions-", ".tmp")
             try {
                 Files.writeString(tmp, Json.encodeToString(actions))
+                beforeCommit()
                 Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             } finally {
                 Files.deleteIfExists(tmp)

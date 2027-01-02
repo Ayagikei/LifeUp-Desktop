@@ -235,8 +235,9 @@ internal class PomodoroStore(
         loading = true
         pageError = null
         recordsJob = scope.launch {
-            request { api.getPomodoroRecords(before.offset, pageSize) }
-                .onSuccess { page = before.append(it, pageSize) }
+            val result = request { api.getPomodoroRecords(before.offset, pageSize) }
+            ensureActive()
+            result.onSuccess { page = before.append(it, pageSize) }
                 .onFailure {
                     pageError = it.message.orEmpty()
                     stopOnAuth(it)

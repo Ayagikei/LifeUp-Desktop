@@ -56,7 +56,7 @@ Keep LifeUp Cloud running to read or change phone data. Local focus sessions can
 
 ### Build and run from source
 
-Use a **full JDK 17** matching your CPU architecture (including `jpackage` for installers). The repository includes Gradle 8.7. You do not need an Android SDK, a phone, a signing key or a separate Gradle installation for local development. The first build downloads dependencies from the Gradle plugin portal, Maven Central and Google Maven.
+Use a **full JDK 17** matching your CPU architecture (including `jpackage` for installers). The repository includes Gradle 8.13. The desktop app uses Kotlin 2.4.21, Compose Multiplatform 1.12.2 and Vico 3.3.1 for statistics charts. You do not need an Android SDK, a phone, a signing key or a separate Gradle installation for local development. The first build downloads dependencies from the Gradle plugin portal, Maven Central and Google Maven.
 
 ```sh
 git clone https://github.com/Ayagikei/LifeUp-Desktop.git

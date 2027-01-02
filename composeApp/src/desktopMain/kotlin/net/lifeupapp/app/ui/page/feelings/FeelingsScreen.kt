@@ -34,12 +34,12 @@ import net.lifeupapp.app.ui.text.StringText
 fun FeelingsScreen(modifier: Modifier = Modifier) {
     val coroutineScope = rememberCoroutineScope()
     val globalStore = AppStore.current
-    val model = remember { FeelingsStore(coroutineScope, globalStore) }
+    val model = remember { FeelingsStore(coroutineScope) { globalStore.cacheDir } }
     val state = model.state
     val capabilities = net.lifeupapp.app.ui.component.rememberApiCapabilities()
 
     var selectedEntry by remember { mutableStateOf<Feelings?>(null) }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = key(state.pageState) { androidx.compose.foundation.lazy.rememberLazyListState() }
     OnCloudChange(CloudChange.Feelings, busy = selectedEntry != null || model.fetching || state.saving || state.showAddedDialog ||
         state.showingDialog || state.exported != null || listState.canScrollBackward) { model.onRefresh() }
     FeelingsContent(
@@ -56,6 +56,8 @@ fun FeelingsScreen(modifier: Modifier = Modifier) {
         onAddClicked = model::onAdd,
         onLoadMore = model::loadMore,
         hasMore = state.hasMore,
+        loading = model.fetching,
+        moreError = state.moreError,
         pageState = state.pageState
     )
 

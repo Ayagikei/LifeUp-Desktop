@@ -3,7 +3,6 @@
     <string name="computer_editor_local">Only on this computer. Phone effects still run.</string>
     <string name="computer_editor_about">Saved only on this computer. After you use the item here, these effects run in order. Phone effects still run.</string>
     <string name="computer_editor_add">Add effect</string>
-    <string name="computer_editor_edit">Edit</string>
     <string name="computer_editor_up">Move effect up</string>
     <string name="computer_editor_down">Move effect down</string>
     <string name="computer_editor_test">Run test</string>

@@ -45,6 +45,8 @@ import net.lifeupapp.app.ui.text.DesktopLanguage
 import net.lifeupapp.app.ui.page.list.Dialog
 import net.lifeupapp.app.ui.component.AppCard
 import net.lifeupapp.app.ui.component.AppList
+import net.lifeupapp.app.ui.component.Glyph
+import net.lifeupapp.app.ui.component.Mark
 import net.lifeupapp.app.ui.component.PageScaffold
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +84,19 @@ fun ConfigScreen(modifier: Modifier = Modifier, startFocus: (() -> Unit)? = null
                     }
                 }
             }
+            item {
+                val scope = rememberCoroutineScope()
+                val scaffold = ScaffoldState.current
+                val failure = stringResource(Res.string.desktop_link_failed)
+                DesktopFeatures {
+                    scope.launch {
+                        val link = net.lifeupapp.app.ui.view.desktopLinks("https://github.com/Ayagikei/LifeUp-Desktop").single()
+                        if (!withContext(Dispatchers.IO) { openDesktopLink(link) }) {
+                            scaffold.snackbarHostState.showSnackbar(failure)
+                        }
+                    }
+                }
+            }
             item { AppearancePanel() }
             item {
                 AppCard {
@@ -108,6 +123,62 @@ fun ConfigScreen(modifier: Modifier = Modifier, startFocus: (() -> Unit)? = null
             model.updateState {
                 this.copy(isDialogShowing = false)
             }
+        }
+    }
+}
+
+@Composable
+internal fun DesktopFeatures(openRepository: () -> Unit) {
+    val palette = LocalAppPalette.current
+    AppCard(contentPadding = PaddingValues(20.dp)) {
+        Subtitle(stringResource(Res.string.desktop_features))
+        Spacer16dpH()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val focus: @Composable () -> Unit = {
+                FeatureNote(Mark.Focus, stringResource(Res.string.desk_focus_here),
+                    stringResource(Res.string.desktop_features_timer)) {
+                    Text(stringResource(Res.string.desktop_features_reminder), color = palette.muted,
+                        style = MaterialTheme.typography.caption)
+                }
+            }
+            val effects: @Composable () -> Unit = {
+                FeatureNote(Mark.Desktop, stringResource(Res.string.computer_editor_title),
+                    stringResource(Res.string.desktop_features_items))
+            }
+            if (maxWidth >= 660.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale) {
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Box(Modifier.weight(1f)) { focus() }
+                    Box(Modifier.weight(1f)) { effects() }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    focus()
+                    effects()
+                }
+            }
+        }
+        Spacer16dpH()
+        Divider(color = palette.border)
+        Spacer16dpH()
+        FeatureNote(Mark.Link, stringResource(Res.string.desktop_customize),
+            stringResource(Res.string.desktop_customize_body)) {
+            DeskTextButton(openRepository) { Text(stringResource(Res.string.desktop_repo)) }
+        }
+    }
+}
+
+@Composable
+private fun FeatureNote(mark: Mark, title: String, body: String, footer: @Composable () -> Unit = {}) {
+    val palette = LocalAppPalette.current
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(36.dp).background(palette.accentSoft, MaterialTheme.shapes.small),
+            contentAlignment = Alignment.Center) {
+            Glyph(mark, tint = palette.accentInk)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.subtitle2)
+            Text(body, style = MaterialTheme.typography.body2, color = palette.muted)
+            footer()
         }
     }
 }
@@ -253,6 +324,7 @@ internal fun LanguagePicker(selected: DesktopLanguage, active: DesktopLanguage, 
 private fun AboutPanel() {
     val globalStore = AppStore.current
     val coroutineScope = rememberCoroutineScope()
+    val updater = globalStore.updater
     Subtitle(Strings.base_version)
     Spacer8dpH()
     Text(
@@ -271,33 +343,120 @@ private fun AboutPanel() {
     }
     Spacer8dpH()
     val scaffoldState = ScaffoldState.current
-    val update = globalStore.updateInfo?.takeIf { it.versionCode > Val.versionCode }
-    val link = updateLink(update?.downloadWebsite)
-    if (link != null) {
-        val failure = stringResource(Res.string.desk_update_open_failed)
-        DeskButton(onClick = {
+    val openFailure = stringResource(Res.string.desk_update_open_failed)
+    val checkFailure = stringResource(Res.string.desk_error)
+    val openFallback: (String?) -> Unit = { raw ->
+        val link = updateLink(raw)
+        if (link != null) {
             coroutineScope.launch {
                 val opened = withContext(Dispatchers.IO) { openDesktopLink(link) }
-                if (!opened) scaffoldState.snackbarHostState.showSnackbar(failure)
+                if (!opened) scaffoldState.snackbarHostState.showSnackbar(openFailure)
             }
-        }) { Text(Strings.about_update_button) }
-    } else {
-        if (update != null) Text(stringResource(Res.string.desk_update_unavailable), color = MaterialTheme.colors.error)
-        val failure = stringResource(Res.string.desk_error)
-
-        DeskOutline(
-            onClick = {
-                coroutineScope.launch {
-                    val result = globalStore.checkUpdateAwait()
-                    if (result == null) scaffoldState.snackbarHostState.showSnackbar(failure)
-                    if (result != null && result.versionCode <= Val.versionCode) {
-                        scaffoldState.snackbarHostState.showSnackbar(Strings.getAboutMessageNoUpdate())
-                        return@launch
+        }
+    }
+    when (val updateState = updater.state) {
+        is net.lifeupapp.app.service.update.DesktopUpdateState.Checking -> {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(stringResource(Res.string.desk_update_checking), style = MaterialTheme.typography.body2,
+                    color = MaterialTheme.colors.unimportantText)
+            }
+        }
+        is net.lifeupapp.app.service.update.DesktopUpdateState.Downloading -> {
+            val pct = updateState.progress?.let { (it * 100f).toInt().coerceIn(0, 100) }
+            val label = if (pct != null) {
+                stringResource(Res.string.desk_update_downloading_progress, updateState.version, pct)
+            } else {
+                stringResource(Res.string.desk_update_downloading, updateState.version)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(label, style = MaterialTheme.typography.body2, color = MaterialTheme.colors.unimportantText)
+                if (updateState.progress != null) {
+                    LinearProgressIndicator(progress = updateState.progress, modifier = Modifier.fillMaxWidth(0.6f))
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(0.6f))
+                }
+                if (updateLink(updateState.fallbackUrl) != null) {
+                    DeskTextButton(onClick = { openFallback(updateState.fallbackUrl) }) {
+                        Text(stringResource(Res.string.desk_update_open_page))
                     }
                 }
             }
-        ) {
-            Text(Strings.about_check_updates_button)
+        }
+        is net.lifeupapp.app.service.update.DesktopUpdateState.ReadyToRestart -> {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    stringResource(Res.string.desk_update_ready, updateState.version),
+                    style = MaterialTheme.typography.body2,
+                    color = LocalAppPalette.current.accentInk
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DeskButton(onClick = { globalStore.onRequestRestartForUpdate?.invoke() }) {
+                        Text(stringResource(Res.string.desk_update_restart))
+                    }
+                    if (updateLink(updateState.fallbackUrl) != null) {
+                        DeskTextButton(onClick = { openFallback(updateState.fallbackUrl) }) {
+                            Text(stringResource(Res.string.desk_update_open_page))
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = updater.autoApplyOnExit,
+                        onCheckedChange = { updater.setAutoApply(it) },
+                    )
+                    Text(
+                        stringResource(Res.string.desk_update_auto_exit),
+                        style = MaterialTheme.typography.caption,
+                        color = MaterialTheme.colors.unimportantText
+                    )
+                }
+            }
+        }
+        is net.lifeupapp.app.service.update.DesktopUpdateState.ManualOnly -> {
+            val link = updateLink(updateState.fallbackUrl)
+            if (link != null) {
+                DeskButton(onClick = { openFallback(updateState.fallbackUrl) }) {
+                    Text(Strings.about_update_button)
+                }
+            } else {
+                Text(stringResource(Res.string.desk_update_unavailable), color = MaterialTheme.colors.error)
+                DeskOutline(
+                    onClick = {
+                        coroutineScope.launch {
+                            val result = updater.check(manual = true)
+                            updater.legacyUpdateInfo?.let { globalStore.updateInfo = it }
+                            if (result is net.lifeupapp.app.service.update.DesktopUpdateState.Failed) {
+                                scaffoldState.snackbarHostState.showSnackbar(checkFailure)
+                            } else if (result is net.lifeupapp.app.service.update.DesktopUpdateState.UpToDate) {
+                                scaffoldState.snackbarHostState.showSnackbar(Strings.getAboutMessageNoUpdate())
+                            }
+                        }
+                    }
+                ) { Text(Strings.about_check_updates_button) }
+            }
+        }
+        is net.lifeupapp.app.service.update.DesktopUpdateState.Idle,
+        is net.lifeupapp.app.service.update.DesktopUpdateState.UpToDate,
+        is net.lifeupapp.app.service.update.DesktopUpdateState.Failed -> {
+            DeskOutline(
+                onClick = {
+                    coroutineScope.launch {
+                        val result = updater.check(manual = true)
+                        updater.legacyUpdateInfo?.let { globalStore.updateInfo = it }
+                        if (result is net.lifeupapp.app.service.update.DesktopUpdateState.Failed) {
+                            scaffoldState.snackbarHostState.showSnackbar(checkFailure)
+                        } else if (result is net.lifeupapp.app.service.update.DesktopUpdateState.UpToDate) {
+                            scaffoldState.snackbarHostState.showSnackbar(Strings.getAboutMessageNoUpdate())
+                        }
+                    }
+                }
+            ) {
+                Text(Strings.about_check_updates_button)
+            }
         }
     }
     Spacer16dpH()

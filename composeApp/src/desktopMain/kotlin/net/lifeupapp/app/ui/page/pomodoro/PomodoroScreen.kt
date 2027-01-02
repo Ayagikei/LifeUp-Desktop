@@ -76,7 +76,11 @@ fun PomodoroScreen(modifier: Modifier = Modifier) {
                 if (remote) 1 else 0, { if (!store.sending) phone = it == 1 }, inHeader = true)
         }) else null,
         actions = {
-            if (connected) HeaderRefresh(stringResource(Res.string.tmx_refresh), store::refresh, enabled = !store.sending)
+            if (connected) {
+                val label = stringResource(Res.string.tmx_refresh)
+                if (remote && history) PagedRefresh(recordsList, label, store::refresh, enabled = !store.sending && !store.loading)
+                else HeaderRefresh(label, store::refresh, enabled = !store.sending)
+            }
             if (history) DeskOutline({ history = false }) {
                 Glyph(Mark.Focus)
                 Text(stringResource(Res.string.cycle_back))
@@ -106,21 +110,18 @@ fun PomodoroScreen(modifier: Modifier = Modifier) {
                     }
                 }
                 item { TomatoPanel(store) }
-            } else AppList(listState = recordsList, onNearEnd = {
-                if (store.pageError == null) store.loadRecords(append = true)
-            }) {
+            } else PagedAppList(
+                recordsList, store.page.more && store.pageError == null, store.loading,
+                { store.loadRecords(append = true) }, moreLabel = stringResource(Res.string.tmx_more),
+            ) {
                 items(store.page.records) { record ->
                     RecordCard(record, store) { edit(record) }
                 }
-                item {
+                if (store.pageError != null || store.page.records.isEmpty()) item {
                     when {
                         store.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                         store.pageError != null -> ReadFailure(store.pageError, store::retryPage)
-                        store.page.records.isEmpty() -> Text(stringResource(Res.string.empty_pomodoro))
-                        store.page.more -> DeskOutline({ store.loadRecords(append = true) }) {
-                            Text(stringResource(Res.string.tmx_more))
-                        }
-                        else -> Unit
+                        else -> Text(stringResource(Res.string.empty_pomodoro))
                     }
                 }
             }

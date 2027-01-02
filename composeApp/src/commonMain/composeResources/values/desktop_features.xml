@@ -1,0 +1,28 @@
+<resources>
+    <string name="desktop_features">Desktop features</string>
+    <string name="desktop_features_timer">In Pomodoro, count up or down even when your phone is offline. Sync your focus records when you reconnect.</string>
+    <string name="desktop_features_items">When creating or editing an item in the Shop, combine actions to launch a desktop app, open a website, app link, file or folder, show a message, start a desktop countdown, run a macOS shortcut or send a local webhook.</string>
+    <string name="desktop_customize">Customize with an AI agent</string>
+    <string name="desktop_customize_body">The desktop source is public. Under the MITNC-1.0 license, you can ask an eligible AI agent to adapt the interface or add a stats card using the repository.</string>
+    <string name="desktop_repo">View source on GitHub</string>
+    <string name="stats_xp_net">Net XP recorded</string>
+    <string name="stats_spending">Purchases</string>
+    <string name="stats_xp_gain">XP earned</string>
+    <string name="stats_xp_loss">XP lost</string>
+    <string name="stats_items_gained">Items obtained</string>
+    <string name="stats_bought">Purchased</string>
+    <string name="stats_loot">From loot boxes</string>
+    <string name="stats_other">Other sources</string>
+    <string name="stats_consumed">Items consumed</string>
+    <string name="stats_used">Used directly</string>
+    <string name="stats_materials">Crafting materials</string>
+    <string name="stats_boxes">Boxes opened</string>
+    <string name="desktop_features_reminder">Item countdowns only remind you when time is up. They don’t earn Pomodoro rewards.</string>
+    <string name="item_desktop_unlisted">Desktop effects can only be set for listed items. Keep this item listed to save your changes.</string>
+    <string name="item_desktop_invalid">Finish setting up each desktop effect or remove it.</string>
+    <string name="item_desktop_not_saved">Item saved. Reopen it to set up desktop effects again.</string>
+    <string name="item_desktop_unconfirmed">Check the item on your phone before saving again. Desktop effects were not changed.</string>
+    <string name="item_desktop_setup">To set up desktop effects, update LifeUp and LifeUp Cloud, then reopen this item.</string>
+    <string name="stats_focus_time">Focus time</string>
+    <string name="stats_hours_minutes">%1$d h %2$d min</string>
+</resources>

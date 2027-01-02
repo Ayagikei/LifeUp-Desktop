@@ -26,7 +26,8 @@ kotlin {
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material)
-            implementation(compose.material3)
+            implementation(libs.material3)
+            implementation(libs.material.icons)
             implementation(compose.ui)
             implementation(compose.components.resources)
             implementation(compose.components.uiToolingPreview)
@@ -42,6 +43,7 @@ kotlin {
         }
         desktopMain.dependencies {
             implementation(compose.desktop.currentOs)
+            implementation(libs.vico)
             implementation(libs.kotlinx.coroutines.swing)
             implementation("ch.qos.logback:logback-classic:1.4.11")
         }

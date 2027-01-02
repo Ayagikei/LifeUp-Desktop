@@ -1,0 +1,28 @@
+<resources>
+    <string name="desktop_features">在电脑上可以做什么</string>
+    <string name="desktop_features_timer">在「番茄钟」里用正计时或倒计时专注。手机不在线也能计时，连接后可同步记录。</string>
+    <string name="desktop_features_items">在商店新建或编辑商品时，可以组合这些效果：启动桌面应用、打开网页或应用链接、打开文件或文件夹、显示消息、启动桌面端倒计时、运行 macOS 快捷指令、发送本机 Webhook。</string>
+    <string name="desktop_customize">用 AI Agent 定制桌面端</string>
+    <string name="desktop_customize_body">桌面端源码公开。你可以在 MITNC-1.0 许可范围内，请 AI Agent 基于仓库修改界面或添加统计卡片。</string>
+    <string name="desktop_repo">在 GitHub 查看源码</string>
+    <string name="stats_xp_net">经验记录净变化</string>
+    <string name="stats_spending">购物支出</string>
+    <string name="stats_xp_gain">获得经验</string>
+    <string name="stats_xp_loss">扣除经验</string>
+    <string name="stats_items_gained">获得物品</string>
+    <string name="stats_bought">购买所得</string>
+    <string name="stats_loot">开箱所得</string>
+    <string name="stats_other">其他来源</string>
+    <string name="stats_consumed">消耗物品</string>
+    <string name="stats_used">直接使用</string>
+    <string name="stats_materials">合成耗材</string>
+    <string name="stats_boxes">开启宝箱</string>
+    <string name="desktop_features_reminder">商品倒计时只在到点时提醒，不会获得番茄奖励。</string>
+    <string name="item_desktop_unlisted">下架商品无法设置桌面端扩展效果。请保持商品上架，再保存效果。</string>
+    <string name="item_desktop_invalid">请完善每个桌面效果的设置，或将其移除。</string>
+    <string name="item_desktop_not_saved">商品已保存。请重新打开商品，再次设置桌面效果。</string>
+    <string name="item_desktop_unconfirmed">请先在手机上检查商品，再决定是否重新保存。桌面效果未更改。</string>
+    <string name="item_desktop_setup">暂时无法设置桌面端扩展效果。请确认人升和云人升已更新，再重新打开商品。</string>
+    <string name="stats_focus_time">专注时长</string>
+    <string name="stats_hours_minutes">%1$d 小时 %2$d 分钟</string>
+</resources>

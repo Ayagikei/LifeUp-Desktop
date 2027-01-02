@@ -67,11 +67,23 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
     val coroutineScope: CoroutineScope = rememberCoroutineScope()
     val globalStore = remember { AppStoreImpl(coroutineScope) }
     var unsaved by remember { mutableStateOf(false) }
-    LaunchedEffect(closing) {
-        if (closing) {
-            if (globalStore.desktopFocus.flush()) close(true)
-            else {
+    var restartForUpdate by remember { mutableStateOf(false) }
+    var requestClose by remember { mutableStateOf(false) }
+    SideEffect {
+        globalStore.onRequestRestartForUpdate = {
+            restartForUpdate = true
+            requestClose = true
+        }
+    }
+    val effectiveClosing = closing || requestClose
+    LaunchedEffect(effectiveClosing) {
+        if (effectiveClosing) {
+            if (globalStore.desktopFocus.flush()) {
+                globalStore.updater.applyPendingOnExit(relaunch = restartForUpdate)
+                close(true)
+            } else {
                 unsaved = true
+                requestClose = false
                 close(false)
             }
         }
@@ -80,19 +92,33 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
     AppTheme(style = globalStore.themeStyle, accentArgb = globalStore.accentArgb) {
         if (unsaved) {
             AlertDialog(
-                onDismissRequest = { unsaved = false },
+                onDismissRequest = {
+                    unsaved = false
+                    restartForUpdate = false
+                },
                 title = { Text(stringResource(Res.string.desk_focus_unsaved)) },
                 text = { Text(stringResource(Res.string.desk_focus_exit_explain)) },
                 confirmButton = {
                     net.lifeupapp.app.ui.component.DeskButton({
-                        coroutineScope.launch { if (globalStore.desktopFocus.flush()) close(true) }
+                        coroutineScope.launch {
+                            if (globalStore.desktopFocus.flush()) {
+                                globalStore.updater.applyPendingOnExit(relaunch = restartForUpdate)
+                                close(true)
+                            }
+                        }
                     }) { Text(stringResource(Res.string.tmx_retry)) }
                 },
                 dismissButton = {
-                    net.lifeupapp.app.ui.component.DeskTextButton({ close(true) }) {
+                    net.lifeupapp.app.ui.component.DeskTextButton({
+                        globalStore.updater.applyPendingOnExit(relaunch = restartForUpdate)
+                        close(true)
+                    }) {
                         Text(stringResource(Res.string.desk_focus_discard_exit), color = MaterialTheme.colors.error)
                     }
-                    net.lifeupapp.app.ui.component.DeskOutline({ unsaved = false }) {
+                    net.lifeupapp.app.ui.component.DeskOutline({
+                        unsaved = false
+                        restartForUpdate = false
+                    }) {
                         Text(stringResource(Res.string.cancel))
                     }
                 }
@@ -190,6 +216,8 @@ fun app(window: java.awt.Window? = null, closing: Boolean = false, close: (Boole
                                 stringResource(if (globalStore.connectionIssue) Res.string.desk_balance_previous
                                     else Res.string.coins_count, it)
                             } ?: "—",
+                            updateReady = globalStore.updater.state is net.lifeupapp.app.service.update.DesktopUpdateState.ReadyToRestart ||
+                                globalStore.updater.state is net.lifeupapp.app.service.update.DesktopUpdateState.ManualOnly,
                             onItemSelected = ::go
                         )
                         Box(Modifier.fillMaxSize()) {

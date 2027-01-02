@@ -48,6 +48,7 @@ internal class HistoryStore(
         val hasMore: Boolean = false,
         val loading: Boolean = false,
         val moreError: Boolean = false,
+        val refreshError: Boolean = false,
         val offset: Int = 0,
     )
 
@@ -75,7 +76,7 @@ internal class HistoryStore(
             return
         }
         val filter = search
-        state.value = previous.copy(loading = true, moreError = false)
+        state.value = previous.copy(loading = true, moreError = false, refreshError = false)
         request = scope.launch {
             if (!append && !keepRange && !filter?.query.isNullOrBlank()) delay(250)
             val offset = if (append) previous.offset else 0
@@ -92,8 +93,11 @@ internal class HistoryStore(
                     offset = offset + page.size,
                 )
             }.onFailure {
-                state.value = if (append) previous.copy(moreError = true)
-                else State(pageState = PageState.Error(it.message.orEmpty()))
+                state.value = when {
+                    append -> previous.copy(loading = false, moreError = true)
+                    previous.items.isNotEmpty() && !keepRange -> previous.copy(loading = false, refreshError = true)
+                    else -> State(pageState = PageState.Error(it.message.orEmpty()))
+                }
             }
         }
     }
