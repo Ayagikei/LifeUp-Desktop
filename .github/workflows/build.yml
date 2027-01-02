@@ -71,7 +71,7 @@ jobs:
         run: |
           arch=arm64
           if [[ $TARGET == macos-x64 ]]; then arch=x86_64; fi
-          lipo -verify_arch "$arch" 'composeApp/build/compose/binaries/main/app/LifeUp Desktop.app/Contents/runtime/Contents/Home/lib/server/libjvm.dylib'
+          lipo 'composeApp/build/compose/binaries/main/app/LifeUp Desktop.app/Contents/runtime/Contents/Home/lib/server/libjvm.dylib' -verify_arch "$arch"
       - name: Sign and notarize macOS app and DMG
         if: runner.os == 'macOS'
         env:
