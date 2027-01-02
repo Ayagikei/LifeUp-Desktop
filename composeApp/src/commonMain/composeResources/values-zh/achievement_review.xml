@@ -1,0 +1,10 @@
+<resources>
+    <string name="ach_keep_skills">桌面版無法顯示原有屬性。直接儲存會保留手機上的設定。</string>
+    <string name="ach_replace_skills">替換屬性</string>
+    <string name="ach_replace_hint">可選擇多個屬性。儲存後，所選屬性將取代原有的所有獎勵屬性。</string>
+    <string name="ach_need_skill">請至少選擇一個屬性，否則手機不會發放經驗獎勵。</string>
+    <string name="ach_negative_exp">可以儲存負數，但手機不會增加或扣除經驗。</string>
+    <string name="ach_reset_warning">是否重設此成就？重設後，成就會重新鎖定，進度和次數會歸零。未領取的獎勵將失效，已領取的獎勵會保留。</string>
+    <string name="ach_nonzero">重複累計條件的目標值不能為 0。</string>
+    <string name="ach_integer">請輸入 −2147483648 到 2147483647 之間的整數。</string>
+</resources>

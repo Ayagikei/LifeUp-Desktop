@@ -1,230 +1,267 @@
-package ui.page.feelings
+package net.lifeupapp.app.ui.page.feelings
 
+import net.lifeupapp.app.ui.view.ClickableTextWithUrl
+
+import net.lifeupapp.app.ui.component.HeaderAdd
+import net.lifeupapp.app.ui.component.PagedRefresh
+import net.lifeupapp.app.ui.component.DeskTextButton
+import net.lifeupapp.app.ui.component.DeskIconButton
 import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.lerp
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.*
+import androidx.compose.material.Icon
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import net.lifeupapp.app.ui.component.PageSearch
+import net.lifeupapp.app.ui.component.SegmentedChoice
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import lifeupdesktop.composeapp.generated.resources.*
+import net.lifeupapp.app.datasource.ApiServiceImpl
+import androidx.compose.material.MaterialTheme
+import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import lifeupdesktop.composeapp.generated.resources.Res
+import lifeupdesktop.composeapp.generated.resources.feelings_delete
+import lifeupdesktop.composeapp.generated.resources.confirm_delete
 import lifeupdesktop.composeapp.generated.resources.download_24px
-import lifeupdesktop.composeapp.generated.resources.ic_coin
+import lifeupdesktop.composeapp.generated.resources.empty_feelings
 import lifeupdesktop.composeapp.generated.resources.ic_pic_loading_cir
 import net.lifeupapp.app.datasource.data.Feelings
-import net.lifeupapp.app.ui.text.Localization
+import net.lifeupapp.app.ui.component.AppCard
+import net.lifeupapp.app.ui.component.CardGroup
+import net.lifeupapp.app.ui.component.PagedAppList
+import net.lifeupapp.app.ui.component.PageScaffold
+import net.lifeupapp.app.ui.page.list.rememberScrollbarAdapter
 import net.lifeupapp.app.ui.text.StringText
-import net.lifeupapp.app.ui.theme.important
+import net.lifeupapp.app.ui.theme.AppDimens
+import net.lifeupapp.app.ui.theme.LocalAppPalette
 import net.lifeupapp.app.ui.theme.unimportantText
+import net.lifeupapp.app.ui.view.AsyncImage
+import net.lifeupapp.app.ui.view.PageState
+import net.lifeupapp.app.ui.view.loadImageBitmap
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
-import ui.page.config.Spacer4dpH
-import ui.page.config.Spacer8dpH
-import ui.page.list.MARGIN_SCROLLBAR
-import ui.page.list.rememberScrollbarAdapter
-import ui.view.AsyncImage
-import ui.view.loadImageBitmap
 
 @Composable
 internal fun FeelingsContent(
     modifier: Modifier = Modifier,
     items: List<Feelings>,
-    onItemClicked: (id: Long) -> Unit,
+    onItemClicked: (Feelings) -> Unit,
+    onEditClicked: (id: Long) -> Unit,
+    onFavoriteClicked: (id: Long) -> Unit,
+    onDeleteClicked: (id: Long) -> Unit,
     onExportClicked: () -> Unit,
     onRefreshClick: () -> Unit,
     onAttachmentClicked: (attachment: String) -> Unit,
-    onAddClicked: () -> Unit
+    onAddClicked: () -> Unit,
+    onLoadMore: () -> Unit = {},
+    hasMore: Boolean = false,
+    loading: Boolean = false,
+    moreError: Boolean = false,
+    pageState: PageState,
+    listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
 ) {
-
-    Column(modifier) {
-        TopAppBar(title = {
-            Text(text = StringText.module_feelings)
-        }, backgroundColor = MaterialTheme.colors.primarySurface, elevation = 0.dp, actions = {
-            IconButton(onAddClicked) {
-                Icon(Icons.Default.Add, "Add")
-            }
-            IconButton(onExportClicked) {
-                Icon(vectorResource(Res.drawable.download_24px), "Export")
-            }
-            IconButton(onRefreshClick) {
-                Icon(Icons.Default.Refresh, "Refresh")
-            }
-        })
-
-
-        Box(Modifier.weight(1F)) {
-            ListContent(
-                items = items,
-                onItemClicked = onItemClicked,
-                onAttachmentClicked = onAttachmentClicked
-            )
-        }
+    var query by remember { mutableStateOf("") }
+    var favorites by remember { mutableStateOf(false) }
+    val visible = remember(items, query, favorites) {
+        items.filter { (!favorites || it.isFav) &&
+            (it.content.contains(query.trim(), true) || it.title.contains(query.trim(), true)) }
     }
-}
-
-
-@Composable
-private fun ListContent(
-    items: List<Feelings>,
-    onItemClicked: (id: Long) -> Unit,
-    onAttachmentClicked: (attachment: String) -> Unit
-) {
-    Box {
-        val listState = rememberLazyListState()
-
-        LazyColumn(state = listState) {
-            items(items) { item ->
-                Item(
-                    item = item,
-                    onClicked = { onItemClicked(item.id ?: 0L) },
-                    onAttachmentClicked = onAttachmentClicked
-                )
-                Divider()
-            }
-        }
-
-        VerticalScrollbar(
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-            adapter = rememberScrollbarAdapter(scrollState = listState)
-        )
-    }
-}
-
-@Composable
-private fun CoinRow(
-    number: Long,
-    onClicked: () -> Unit
-) {
-    Row(
-        modifier = Modifier.clickable(onClick = onClicked).requiredSizeIn(minHeight = 56.dp)
-            .padding(vertical = 8.dp, horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val zone = ZoneId.systemDefault()
+    val timeFormat = remember { DateTimeFormatter.ofPattern("HH:mm") }
+    PageScaffold(
+        modifier = modifier,
+        title = { Text(StringText.module_feelings) },
+        views = {
+            SegmentedChoice(listOf(stringResource(Res.string.desk_all), stringResource(Res.string.desk_fav)),
+                if (favorites) 1 else 0, {
+                    listState.requestScrollToItem(0)
+                    favorites = it == 1
+                }, inHeader = true)
+        },
+        actions = {
+            DeskTextButton(onExportClicked) { Icon(vectorResource(Res.drawable.download_24px), null, Modifier.size(18.dp)); Text(stringResource(Res.string.desk_export)) }
+            PagedRefresh(listState, stringResource(Res.string.desk_refresh), onRefreshClick, enabled = !loading)
+            HeaderAdd(stringResource(Res.string.feelings_input_dialog_title), onAddClicked)
+        },
+        pageState = pageState,
+        emptyText = stringResource(Res.string.empty_feelings)
     ) {
-        Spacer(modifier = Modifier.width(8.dp))
-        Image(
-            painter = org.jetbrains.compose.resources.painterResource(Res.drawable.ic_coin),
-            contentDescription = "coin icon",
-            modifier = Modifier.size(40.dp)
-        )
-
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        Text(
-            text = AnnotatedString(StringText.coin),
-            modifier = Modifier.weight(1F).align(Alignment.CenterVertically),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-
-        val color = Color(255, 163, 0)
-        Text(number.toString(), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = color)
-
-        Spacer(modifier = Modifier.width(MARGIN_SCROLLBAR))
-    }
-}
-
-@Composable
-private fun Item(
-    item: Feelings,
-    onClicked: () -> Unit,
-    onAttachmentClicked: (attachment: String) -> Unit
-) {
-    Row(
-        modifier = Modifier.requiredSizeIn(minHeight = 56.dp)
-            .padding(vertical = 8.dp, horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Spacer(modifier = Modifier.width(16.dp))
-
         Column {
-            Spacer8dpH()
-            Row(modifier = Modifier.fillMaxWidth()) {
-                SelectionContainer(modifier = Modifier.weight(1F)) {
-                    Text(
-                        item.content,
-                        style = MaterialTheme.typography.body1,
-                        color = MaterialTheme.colors.important
-                    )
+            PageSearch(query, {
+                listState.requestScrollToItem(0)
+                query = it
+            }, stringResource(Res.string.utilityui_find))
+            PagedAppList(listState, hasMore, loading, onLoadMore, failed = moreError, spacing = 0.dp) {
+                if (visible.isEmpty()) item {
+                    Text(stringResource(if (hasMore) Res.string.history_no_loaded_match else Res.string.desk_no_match),
+                        color = MaterialTheme.colors.unimportantText)
                 }
-            }
-            if (item.attachments.isNotEmpty()) {
-                Spacer4dpH()
-
-                val listState = rememberLazyListState()
-                LazyRow(state = listState) {
-                    itemsIndexed(item.attachments) { index, item ->
-                        Box(modifier = Modifier.clickable {
-                            onAttachmentClicked(item)
-                        }.padding(8.dp)) {
-                            AsyncImage(
-                                condition = item.isNotBlank(),
-                                load = {
-                                    loadImageBitmap(item)
-                                },
-                                painterFor = {
-                                    remember { BitmapPainter(it) }
-                                },
-                                contentDescription = "skill icon",
-                                modifier = Modifier.size(156.dp),
-                                onError = {
-                                    Image(
-                                        painter = org.jetbrains.compose.resources.painterResource(
-                                            Res.drawable.ic_pic_loading_cir
-                                        ),
-                                        contentDescription = "skill icon",
-                                        modifier = Modifier.size(156.dp)
-                                    )
-                                }
-                            )
-                        }
+                itemsIndexed(visible, key = { index, item -> item.id ?: "anonymous-$index" }) { index, item ->
+                    val time = Instant.ofEpochMilli(item.time).atZone(zone)
+                    fun dayAt(i: Int) = visible.getOrNull(i)?.let { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
+                    val day = time.toLocalDate()
+                    JournalEntry(day, dayAt(index - 1) != day, dayAt(index + 1) != day, { onItemClicked(item) }) {
+                        FeelingRow(
+                            item, timeFormat.format(time), { item.id?.let(onEditClicked) }, onAttachmentClicked,
+                            onFavoriteClicked = { item.id?.let(onFavoriteClicked) },
+                            onDeleteClicked = { item.id?.let(onDeleteClicked) },
+                        )
                     }
                 }
-
-                HorizontalScrollbar(
-                    modifier = Modifier.align(Alignment.CenterHorizontally).wrapContentSize(),
-                    adapter = rememberScrollbarAdapter(scrollState = listState)
-                )
             }
-            Spacer4dpH()
-
-            Column(
-                horizontalAlignment = Alignment.End,
-                modifier = Modifier.fillMaxWidth().padding(end = 16.dp)
-            ) {
-                Text(
-                    item.title,
-                    style = MaterialTheme.typography.caption,
-                    color = MaterialTheme.colors.unimportantText
-                )
-                Spacer4dpH()
-                Text(
-                    Localization.dateTimeFormatter.format(item.time),
-                    style = MaterialTheme.typography.caption,
-                    color = MaterialTheme.colors.unimportantText
-                )
-            }
-
-            Spacer8dpH()
         }
-
-        Spacer(modifier = Modifier.width(MARGIN_SCROLLBAR))
     }
+}
+
+@Composable
+private fun JournalEntry(
+    day: LocalDate, first: Boolean, last: Boolean, open: () -> Unit, content: @Composable ColumnScope.() -> Unit,
+) {
+    val scale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = if (last) AppDimens.space16 else 0.dp)) {
+        val inline = maxWidth >= 560.dp * scale
+        Column {
+            if (first && !inline) JournalDate(day, inline = false)
+            Row(Modifier.fillMaxWidth()) {
+                if (inline) Box(Modifier.width(112.dp * scale).padding(top = AppDimens.space12)) {
+                    if (first) JournalDate(day, inline = true)
+                }
+                AppCard(onClick = open, group = CardGroup(first, last),
+                    contentPadding = PaddingValues(start = AppDimens.space16, end = AppDimens.space12,
+                        top = AppDimens.space8, bottom = AppDimens.space16),
+                    content = content)
+            }
+        }
+    }
+}
+
+@Composable
+private fun JournalDate(day: LocalDate, inline: Boolean) {
+    val palette = LocalAppPalette.current
+    val locale = Locale.getDefault()
+    val month = remember(locale) { DateTimeFormatter.ofPattern(if (locale.language == "zh") "yyyy年M月" else "MMM yyyy", locale) }
+    val number = day.dayOfMonth.toString().padStart(2, '0')
+    val weekday = day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+    if (inline) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppDimens.space8)) {
+                Text(number, style = MaterialTheme.typography.h5, color = palette.ink)
+                Text(weekday, style = MaterialTheme.typography.body2, color = palette.accentInk)
+            }
+            Text(month.format(day), style = MaterialTheme.typography.caption, color = palette.muted)
+        }
+    } else {
+        Text(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).format(day),
+            Modifier.padding(bottom = AppDimens.space4), style = MaterialTheme.typography.subtitle2, color = palette.muted)
+    }
+}
+
+@Composable
+private fun FeelingRow(
+    item: Feelings,
+    time: String,
+    onEdit: () -> Unit,
+    onAttachmentClicked: (attachment: String) -> Unit,
+    onFavoriteClicked: () -> Unit,
+    onDeleteClicked: () -> Unit,
+) {
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(AppDimens.space12),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (item.title.isNotBlank()) ClickableTextWithUrl(item.title, modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.subtitle1.copy(fontWeight = FontWeight.SemiBold, color = LocalAppPalette.current.ink))
+                Text(time, style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText)
+            }
+            DeskIconButton(onClick = onFavoriteClicked) {
+                Icon(if (item.isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    stringResource(if (item.isFav) Res.string.desk_unfav else Res.string.utilityui_fav),
+                    Modifier.size(19.dp), tint = if (item.isFav) LocalAppPalette.current.accentInk else MaterialTheme.colors.unimportantText)
+            }
+            var confirmDelete by remember { mutableStateOf(false) }
+            net.lifeupapp.app.ui.component.EditActions(
+                stringResource(Res.string.desk_editing), stringResource(Res.string.feelings_delete),
+                onEdit, { confirmDelete = true }
+            )
+            if (confirmDelete) {
+                net.lifeupapp.app.ui.DeferCloudRefresh()
+                net.lifeupapp.app.ui.component.ConfirmDialog(
+                    title = stringResource(Res.string.feelings_delete),
+                    message = stringResource(Res.string.confirm_delete),
+                    onDismiss = { confirmDelete = false },
+                    onConfirm = {
+                        onDeleteClicked()
+                        confirmDelete = false
+                    }
+                )
+            }
+        }
+        if (item.content.isNotBlank()) {
+            SelectionContainer {
+                ClickableTextWithUrl(item.content, modifier = Modifier.padding(top = AppDimens.space4),
+                    style = MaterialTheme.typography.body1.copy(
+                        color = lerp(LocalAppPalette.current.ink, LocalAppPalette.current.muted, .38f)))
+            }
+        }
+        FeelingAttachments(item.attachments, onAttachmentClicked)
+    }
+}
+
+@Composable
+internal fun ColumnScope.FeelingAttachments(attachments: List<String>, onAttachmentClicked: (String) -> Unit) {
+    if (attachments.isEmpty()) return
+    val listState = rememberLazyListState()
+    LazyRow(state = listState) {
+        itemsIndexed(attachments) { index, attachment ->
+            key(attachment) { AsyncImage(
+                condition = attachment.isNotBlank(),
+                load = { loadImageBitmap(ApiServiceImpl.getIconUrl(attachment)) },
+                painterFor = { remember(it) { BitmapPainter(it) } },
+                contentDescription = stringResource(Res.string.feelings_input_attachment_desc, index + 1),
+                modifier = Modifier
+                    .padding(end = AppDimens.space8, top = AppDimens.space8)
+                    .size(156.dp)
+                    .clip(RoundedCornerShape(AppDimens.radiusCard))
+                    .clickable { onAttachmentClicked(attachment) },
+                onError = {
+                    Image(
+                        painter = painterResource(Res.drawable.ic_pic_loading_cir),
+                        contentDescription = stringResource(Res.string.feelings_input_attachment_desc, index + 1),
+                        modifier = Modifier.size(156.dp)
+                    )
+                }
+            ) }
+        }
+    }
+    HorizontalScrollbar(
+        modifier = Modifier.align(Alignment.CenterHorizontally),
+        adapter = rememberScrollbarAdapter(scrollState = listState)
+    )
 }

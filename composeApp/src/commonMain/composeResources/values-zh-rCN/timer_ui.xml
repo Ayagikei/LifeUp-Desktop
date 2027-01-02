@@ -1,0 +1,7 @@
+<resources>
+    <string name="timerui_other_running">另一种模式正在计时。请先暂停，再开始这个模式。</string>
+    <string name="timerui_back_down">返回番茄钟</string>
+    <string name="timerui_back_up">返回正计时</string>
+    <string name="timerui_elapsed">已计时</string>
+    <string name="timerui_up_hint">正计时没有预设时长。完成时可以选择是否领取番茄奖励。</string>
+</resources>

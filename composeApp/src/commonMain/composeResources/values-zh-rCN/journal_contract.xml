@@ -1,0 +1,7 @@
+<resources>
+    <string name="journal_edit_conflict">手机上的感想已修改。请先复制你编辑的内容，关闭后列表会刷新，再打开这条感想核对。</string>
+    <string name="journal_usage_count">使用次数</string>
+    <string name="journal_usage_invalid">请输入大于 0 的整数。</string>
+    <string name="journal_legacy_images">旧版本保存时会替换全部图片。如果手机上刚加了图片，请先刷新列表再编辑。</string>
+    <string name="journal_delete_conflict">手机上的感想已修改。请刷新列表，核对后再删除。</string>
+</resources>

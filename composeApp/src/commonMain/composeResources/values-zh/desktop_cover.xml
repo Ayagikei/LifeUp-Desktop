@@ -1,0 +1,14 @@
+<resources>
+    <string name="desk_cover_title">任務封面與圖示</string>
+    <string name="desk_cover_clean">簡約</string>
+    <string name="desk_cover_hills">像素雪峰</string>
+    <string name="desk_cover_city">像素夜城</string>
+    <string name="desk_cover_custom">我的圖片</string>
+    <string name="desk_cover_import">選擇本機圖片…</string>
+    <string name="desk_cover_replace">更換本機圖片…</string>
+    <string name="desk_cover_copy">支援 PNG 和 JPEG，圖片副本僅儲存在這台電腦上。</string>
+    <string name="desk_cover_error">無法儲存封面，請檢查圖片能否開啟和電腦剩餘空間。</string>
+    <string name="desk_cover_loading">正在儲存封面…</string>
+    <string name="desk_cover_missing">無法讀取封面，請重新選擇圖片。</string>
+    <string name="desk_cover_label">更換封面</string>
+</resources>

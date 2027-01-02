@@ -1,0 +1,9 @@
+<resources>
+    <string name="desk_background">任务背景</string>
+    <string name="desk_picture">图片地址（HTTP 或 HTTPS）</string>
+    <string name="desk_photo_saved">当前背景保存在手机上。要更换背景，请填写新图片的地址。</string>
+    <string name="desk_bad_url">请填写有效的图片地址。如需移除现有背景，请在手机上操作。</string>
+    <string name="desk_opacity">不透明度 %1$d%%</string>
+    <string name="desk_outline">文字描边</string>
+    <string name="desk_light">备注使用浅色文字</string>
+</resources>

@@ -1,0 +1,11 @@
+<resources>
+    <string name="pc_check_inventory">手機未確認結果。請先核對庫存，避免重複操作。</string>
+    <string name="pc_changed">檔案或商品已變更，請從重新整理後的清單再次開啟。</string>
+    <string name="pc_load_failed">無法核對商品或讀取桌面端擴充效果，請檢查連線和本機設定。</string>
+    <string name="pc_local_failure">無法儲存或執行效果，請檢查目標和本機權限。</string>
+    <string name="pc_tested">已測試，未消耗物品。</string>
+    <string name="pc_once">一次使用多件，電腦也只執行一遍。</string>
+    <string name="pc_failed">物品已使用，部分電腦效果未確認完成。</string>
+    <string name="pc_retry">僅重試此效果</string>
+    <string name="pc_close">關閉</string>
+</resources>

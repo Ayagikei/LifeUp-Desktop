@@ -1,0 +1,8 @@
+<resources>
+    <string name="dtimer_name">专注名称（选填）</string>
+    <string name="dtimer_invalid">时长须大于零，秒数请填写 0 到 59。</string>
+    <string name="dtimer_record">专注记录会保存在这台电脑上。</string>
+    <string name="dtimer_break">休息时间不计入专注时长。</string>
+    <string name="dtimer_end_break">结束休息</string>
+    <string name="dtimer_discard">是否放弃本次专注？这段时间不会保存为专注记录。</string>
+</resources>

@@ -1,0 +1,14 @@
+<resources>
+    <string name="desk_cover_title">Task cover and icon</string>
+    <string name="desk_cover_clean">Minimal</string>
+    <string name="desk_cover_hills">Pixel peaks</string>
+    <string name="desk_cover_city">Pixel night</string>
+    <string name="desk_cover_custom">My photo</string>
+    <string name="desk_cover_import">Choose an image…</string>
+    <string name="desk_cover_replace">Replace image…</string>
+    <string name="desk_cover_copy">A copy stays on this computer. Supports PNG and JPEG.</string>
+    <string name="desk_cover_error">Could not save the cover. Choose a readable image and check available disk space.</string>
+    <string name="desk_cover_loading">Saving cover…</string>
+    <string name="desk_cover_missing">This image is unavailable. Choose it again.</string>
+    <string name="desk_cover_label">Change cover</string>
+</resources>

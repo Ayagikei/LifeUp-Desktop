@@ -1,0 +1,10 @@
+<resources>
+    <string name="ach_keep_skills">手机未提供原有奖励属性。直接保存会保留原设置。</string>
+    <string name="ach_replace_skills">替换属性</string>
+    <string name="ach_replace_hint">可以选择多个属性。保存后，所选属性将替换原有的全部奖励属性。</string>
+    <string name="ach_need_skill">请至少选择一个属性，否则手机不会发放经验奖励。</string>
+    <string name="ach_negative_exp">负数可以保存，但手机不会增加或扣除经验。</string>
+    <string name="ach_reset_warning">是否重置此成就？重置后，成就会重新锁定，进度和次数会清零。未领取的奖励将失效，已领取的奖励会保留。</string>
+    <string name="ach_nonzero">重复累计条件的目标值不能为 0。</string>
+    <string name="ach_integer">请输入 −2147483648 到 2147483647 之间的整数。</string>
+</resources>

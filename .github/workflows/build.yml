@@ -1,154 +1,211 @@
 name: Build Compose Desktop App
+run-name: Desktop ${{ inputs.tag_name || github.ref_name }} (${{ inputs.latest && 'Latest' || 'pre-release' }})
 
 on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Tag name (e.g., v1.0.0)'
+        description: 'Tag matching the packaged version (e.g. v2.0.0)'
         required: true
         type: string
+      expected_sha:
+        description: 'Optional commit checked by the release client'
+        type: string
+      latest:
+        description: 'Publish as Latest instead of a pre-release'
+        type: boolean
+        default: false
+      publish:
+        description: 'Publish a GitHub Release (set false for build + signing verification only)'
+        type: boolean
+        default: true
   push:
-    tags:
-      - "v*"
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ inputs.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag_name || github.ref_name }}
+  EXPECTED_SHA: ${{ inputs.expected_sha }}
 
 jobs:
   build:
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             target: linux
-          - os: windows-latest
+            format: deb
+          - os: windows-2025
             target: windows
-          - os: macos-latest
+            format: msi
+          - os: macos-15-intel
             target: macos-x64
-            gradle-args: "-Pcompose.desktop.mac.target=x64"
-          - os: macos-latest
+            format: dmg
+          - os: macos-15
             target: macos-arm64
-            gradle-args: "-Pcompose.desktop.mac.target=arm64"
+            format: dmg
     runs-on: ${{ matrix.os }}
-
     steps:
-      - uses: actions/checkout@v3
-
-      # 如果是手动触发，创建tag
-      - name: Create tag if workflow_dispatch
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          git config --global user.name 'github-actions[bot]'
-          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-          git remote set-url origin https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
-          git tag ${{ github.event.inputs.tag_name }}
-          git push origin ${{ github.event.inputs.tag_name }}
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v3
+      - uses: actions/checkout@v7
         with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
           java-version: '17'
-          distribution: 'temurin'
           cache: gradle
-
-      - name: Setup Gradle
-        uses: gradle/gradle-build-action@v2
-
-      - name: Grant execute permission for gradlew
-        if: runner.os != 'Windows'
-        run: chmod +x gradlew
-
-      - name: Build with Gradle
+      - name: Package for the native host
+        shell: bash
+        run: ./gradlew packageDistributionForCurrentOS --stacktrace
+      - name: Check bundled macOS runtime architecture
+        if: runner.os == 'macOS'
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
-          echo "Running: ./gradlew packageDistributionForCurrentOS ${{ matrix.gradle-args }}"
-          ./gradlew packageDistributionForCurrentOS ${{ matrix.gradle-args }} --stacktrace --info
+          arch=arm64
+          if [[ $TARGET == macos-x64 ]]; then arch=x86_64; fi
+          lipo -verify_arch "$arch" 'composeApp/build/compose/binaries/main/app/LifeUp Desktop.app/Contents/runtime/Contents/Home/lib/server/libjvm.dylib'
+      - name: Sign and notarize macOS app and DMG
+        if: runner.os == 'macOS'
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          missing=()
+          for var in MACOS_CERT_P12_BASE64 MACOS_CERT_PASSWORD MACOS_SIGNING_IDENTITY ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY; do
+            if [[ -z "${!var:-}" ]]; then missing+=("$var"); fi
+          done
+          if [[ ${#missing[@]} -eq 6 && "$GITHUB_REPOSITORY" != "Ayagikei/LifeUp-Desktop" ]]; then
+            echo "No macOS signing secrets configured on fork $GITHUB_REPOSITORY; skipping signing and notarization."
+            exit 0
+          fi
+          if [[ ${#missing[@]} -ne 0 ]]; then
+            echo "Missing macOS signing/notarization secrets: ${missing[*]}" >&2
+            exit 1
+          fi
 
-      - name: List files
-        run: ls -R composeApp/build/compose/binaries/main/
+          shopt -s nullglob
+          dmgs=(composeApp/build/compose/binaries/main/dmg/*.dmg)
+          if [[ ${#dmgs[@]} != 1 ]]; then
+            echo "Expected exactly one DMG before notarization, found ${#dmgs[@]}." >&2
+            exit 1
+          fi
+          DMG_PATH="${dmgs[0]}"
 
-      - name: Upload Windows artifact
-        if: matrix.target == 'windows'
-        uses: actions/upload-artifact@v3
+          KEYCHAIN_PATH="$RUNNER_TEMP/lifeup-signing.keychain-db"
+          P12_PATH="$RUNNER_TEMP/devid.p12"
+          KC_PASS=$(openssl rand -base64 24 | tr -d '\n')
+
+          (umask 077 && printf '%s' "$MACOS_CERT_P12_BASE64" | base64 --decode > "$P12_PATH")
+          security create-keychain -p "$KC_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KC_PASS" "$KEYCHAIN_PATH"
+          security import "$P12_PATH" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+
+          MACOS_KEYCHAIN="$KEYCHAIN_PATH" bash scripts/notarize-macos.sh \
+            "composeApp/build/compose/binaries/main/app/LifeUp Desktop.app" \
+            "$DMG_PATH"
+      - name: Clean up temporary macOS signing keychain
+        if: always() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          security delete-keychain "$RUNNER_TEMP/lifeup-signing.keychain-db" >/dev/null 2>&1 || true
+          rm -f "$RUNNER_TEMP/devid.p12" >/dev/null 2>&1 || true
+      - uses: actions/upload-artifact@v7
         with:
-          name: windows-distribution
-          path: composeApp/build/compose/binaries/main/msi/*.msi
-
-      - name: Upload macOS x64 artifact
-        if: matrix.target == 'macos-x64'
-        uses: actions/upload-artifact@v3
-        with:
-          name: macos-x64-distribution
-          path: composeApp/build/compose/binaries/main/dmg/*.dmg
-
-      - name: Upload macOS ARM64 artifact
-        if: matrix.target == 'macos-arm64'
-        uses: actions/upload-artifact@v3
-        with:
-          name: macos-arm64-distribution
-          path: composeApp/build/compose/binaries/main/dmg/*.dmg
-
-      - name: Upload Linux artifact
-        if: matrix.target == 'linux'
-        uses: actions/upload-artifact@v3
-        with:
-          name: linux-distribution
-          path: composeApp/build/compose/binaries/main/deb/*.deb
+          name: ${{ matrix.target }}-distribution
+          path: composeApp/build/compose/binaries/main/${{ matrix.format }}/*.${{ matrix.format }}
+          if-no-files-found: error
 
   create-release:
     needs: build
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    if: ${{ github.event_name == 'push' || inputs.publish != false }}
+    concurrency:
+      group: desktop-publish-${{ inputs.latest && 'stable' || inputs.tag_name || github.ref_name }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v3
-      
-      - name: Download all artifacts
-        uses: actions/download-artifact@v3
+      - uses: actions/checkout@v7
         with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '*-distribution'
           path: dist
-      
-      - name: List downloaded files
-        run: ls -R dist/
-      
-      - name: Get version
-        id: get_version
+      - name: Check the tag and stage all four installers
+        shell: bash
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "VERSION=${{ github.event.inputs.tag_name }}" >> $GITHUB_OUTPUT
-          else
-            echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'Expected a tag like v2.0.0 matching the packaged version.' >&2
+            exit 1
           fi
-      
-      - name: Prepare release files
-        run: |
-          VERSION=${{ steps.get_version.outputs.VERSION }}
-          VERSION=${VERSION#v}  # Remove 'v' prefix if present
+          if git show-ref --verify --quiet "refs/tags/$TAG" && [[ $(git rev-parse "refs/tags/$TAG^{commit}") != "$GITHUB_SHA" ]]; then
+            echo "Tag $TAG belongs to another commit." >&2
+            exit 1
+          fi
+
+          version=${TAG#v}
           mkdir release
-          
-          # Copy and rename files
-          find dist/windows-distribution -name "*.msi" -exec cp {} release/LifeUp-Desktop-${VERSION}-windows.msi \;
-          find dist/macos-x64-distribution -name "*.dmg" -exec cp {} release/LifeUp-Desktop-${VERSION}-macos-x64.dmg \;
-          find dist/macos-arm64-distribution -name "*.dmg" -exec cp {} release/LifeUp-Desktop-${VERSION}-macos-arm64.dmg \;
-          find dist/linux-distribution -name "*.deb" -exec cp {} release/lifeup-desktop_${VERSION}_amd64.deb \;
-          
-          echo "Release contents:"
-          ls -la release/
-      
-      - name: Create Release
-        uses: softprops/action-gh-release@v1
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag_name: ${{ steps.get_version.outputs.VERSION }}
-          name: Release ${{ steps.get_version.outputs.VERSION }}
-          draft: false
-          prerelease: true
-          files: release/*
-          body: |
-            ## Compose Desktop Application Release ${{ steps.get_version.outputs.VERSION }}
-            
-            ### Downloads
-            - Windows: LifeUp Desktop.msi
-            - macOS Intel (x64): LifeUp-Desktop-x64.dmg
-            - macOS Apple Silicon (ARM64): LifeUp-Desktop-arm64.dmg
-            - Linux: lifeup-desktop.deb
+          shopt -s nullglob
+          stage() {
+            local files=(dist/"$1"-distribution/*."$2")
+            if [[ ${#files[@]} != 1 || ! -s ${files[0]} ]]; then
+              echo "Expected one non-empty $1 installer." >&2
+              exit 1
+            fi
+            local file=${files[0]}
+            if [[ $2 == deb ]]; then
+              local deb_version
+              deb_version=$(dpkg-deb -f "$file" Version)
+              [[ ${deb_version%%-*} == "$version" && $(dpkg-deb -f "$file" Architecture) == amd64 ]]
+            else
+              [[ $file == *-"$version"."$2" ]]
+            fi || { echo "Unexpected version or architecture: $file for $TAG" >&2; exit 1; }
+            cp "$file" "release/$3"
+          }
+          stage windows msi "LifeUp-Desktop-$version-windows.msi"
+          stage macos-x64 dmg "LifeUp-Desktop-$version-macos-x64.dmg"
+          stage macos-arm64 dmg "LifeUp-Desktop-$version-macos-arm64.dmg"
+          stage linux deb "lifeup-desktop_${version}_amd64.deb"
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ inputs.latest }}
+        shell: bash
+        run: |
+          if [[ -n $EXPECTED_SHA && $EXPECTED_SHA != "$GITHUB_SHA" ]]; then
+            echo 'Branch changed after preview. Not publishing this build.' >&2
+            exit 1
+          fi
+          mode=--prerelease
+          if [[ $LATEST == true ]]; then
+            current=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            if [[ $current == "$TAG" || $(printf '%s\n' "$current" "$TAG" | sort -V | tail -1) != "$TAG" ]]; then
+              echo "Refusing to replace Latest ($current) with $TAG." >&2
+              exit 1
+            fi
+            mode=--latest
+          fi
+          tag_args=(--verify-tag)
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            tag_args=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$TAG" release/* "${tag_args[@]}" "$mode" \
+            --title "Release $TAG" --generate-notes

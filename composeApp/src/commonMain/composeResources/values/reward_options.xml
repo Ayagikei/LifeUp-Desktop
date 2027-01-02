@@ -1,0 +1,9 @@
+<resources>
+    <string name="desk_reward_partial">Settle rewards as the count changes</string>
+    <string name="desk_reward_scale">Adjust item quantities by completion percentage</string>
+    <string name="desk_reward_date">Choose date and time</string>
+    <string name="desk_reward_auto">The saved coin amount will be used as a fixed reward. You can change it here.</string>
+    <string name="desk_reward_need_skill">Select an attribute to receive experience.</string>
+    <string name="desk_tag_pending">A tag edit is pending. Return to apply it.</string>
+    <string name="desk_reward_remove">Remove %1$s from rewards</string>
+</resources>

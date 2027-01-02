@@ -1,0 +1,36 @@
+<resources>
+    <string name="desk_ui_expand">展開側邊欄</string>
+    <string name="desk_ui_collapse">收合側邊欄</string>
+    <string name="desk_ui_today">今天到期</string>
+    <string name="desk_ui_overdue">已逾期</string>
+    <string name="desk_ui_nodue">無期限</string>
+    <string name="desk_ui_more">清單操作</string>
+    <string name="desk_ui_search_tasks">搜尋任務、標籤、屬性或物品</string>
+    <string name="desk_ui_all_tasks">全部</string>
+    <string name="desk_ui_clear">清除搜尋</string>
+    <string name="desk_ui_now">今天</string>
+    <string name="desk_ui_late">已逾期</string>
+    <string name="desk_ui_tomorrow">明天</string>
+    <string name="desk_ui_done">完成任務 %1$s</string>
+    <string name="desk_quantity_plus">將%1$s加一</string>
+    <string name="desk_quantity_minus">將%1$s減一</string>
+    <string name="desk_ui_find_list">搜尋清單</string>
+    <string name="desk_ui_change">切換清單</string>
+    <string name="desk_ui_open">查看 %1$s</string>
+    <string name="desk_ui_back">清除篩選</string>
+    <string name="desk_ui_check">目前沒有待辦任務</string>
+    <string name="desk_ui_subtask">展開子任務</string>
+    <string name="desk_ui_hide_sub">收合子任務</string>
+    <string name="desk_ui_lookup">搜尋</string>
+    <string name="desk_ui_count">%1$d 項任務</string>
+    <string name="desk_ui_no_phone">連接手機</string>
+    <string name="desk_ui_tags">標籤</string>
+    <string name="desk_ui_edit_tag">編輯 %1$s</string>
+    <string name="desk_ui_list">清單</string>
+    <string name="desk_ui_history">搜尋已載入的歷史</string>
+    <string name="desk_ui_pick">選擇</string>
+    <string name="desk_ui_options">選項</string>
+    <string name="desk_ui_due">截止日期</string>
+    <string name="desk_ui_reward">獎勵</string>
+    <string name="desk_ui_untitled">新增任務</string>
+</resources>

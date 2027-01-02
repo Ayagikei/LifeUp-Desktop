@@ -1,0 +1,4 @@
+<resources>
+    <string name="focusui_unlocked">本清单已解锁</string>
+    <string name="focusui_pending">%1$d 项奖励待领取</string>
+</resources>

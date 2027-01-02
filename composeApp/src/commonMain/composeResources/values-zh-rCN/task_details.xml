@@ -1,0 +1,8 @@
+<resources>
+    <string name="task_details_more_subtasks">还有 %1$d 个子任务</string>
+    <string name="task_details_subtasks">子任务</string>
+    <string name="task_details_item_count_reward">%1$d 种物品</string>
+    <string name="task_details_item_count">×%1$d</string>
+    <string name="task_details_exp_reward">%1$d 经验</string>
+    <string name="task_details_coin_reward">%1$d 金币</string>
+</resources>

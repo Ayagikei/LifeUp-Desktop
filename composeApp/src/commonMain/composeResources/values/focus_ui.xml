@@ -1,0 +1,4 @@
+<resources>
+    <string name="focusui_unlocked">Unlocked in this list</string>
+    <string name="focusui_pending">%1$d ready to claim</string>
+</resources>

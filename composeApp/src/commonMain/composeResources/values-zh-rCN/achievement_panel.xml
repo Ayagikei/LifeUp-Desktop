@@ -1,0 +1,22 @@
+<resources>
+    <string name="desk_ach_redeem">一键领取</string>
+    <string name="desk_ach_claiming">领取中 %1$d / %2$d</string>
+    <string name="desk_ach_result">已领取 %1$d 项成就奖励</string>
+    <string name="desk_ach_skipped">%1$d 项状态已变化，已跳过</string>
+    <string name="desk_ach_unknown">有 %1$d 项未能确认，请刷新清单后核对。</string>
+    <string name="desk_ach_clear">关闭领取结果</string>
+    <string name="desk_ach_all">已全部领取</string>
+    <string name="desk_ach_edit">编辑成就</string>
+    <string name="desk_ach_picture">成就图标</string>
+    <string name="desk_ach_manual_help">未设置解锁条件时，可手动解锁成就。</string>
+    <string name="desk_ach_rule_help">满足以下所有条件后自动解锁。</string>
+    <string name="desk_ach_invalid">请检查本组的数值和选项。</string>
+    <string name="desk_ach_need_name">请填写成就名称。</string>
+    <string name="desk_ach_need_list">请选择成就清单。</string>
+    <string name="desk_ach_list">成就清单</string>
+    <string name="desk_ach_claim_scope">领取本清单全部待领取奖励</string>
+    <string name="desk_ach_name_long">手机只保留名称的前 500 个字符，请缩短名称。</string>
+    <string name="desk_ach_desc_long">手机只保留描述的前 20 万个字符，请缩短描述。</string>
+    <string name="desk_ach_default_icon">使用默认图标</string>
+    <string name="desk_ach_enter_exp">填写大于零的经验值后，可以选择获得经验的属性。</string>
+</resources>

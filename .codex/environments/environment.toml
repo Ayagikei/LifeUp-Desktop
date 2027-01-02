@@ -1,0 +1,15 @@
+version = 1
+name = "LifeUp Desktop"
+
+[setup]
+script = ""
+
+[[actions]]
+name = "运行桌面端"
+icon = "run"
+command = "./gradlew :composeApp:run"
+
+[[actions]]
+name = "安装到本机并运行（macOS）"
+icon = "run"
+command = "./scripts/install-macos.sh"

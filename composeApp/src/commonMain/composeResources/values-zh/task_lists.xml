@@ -1,0 +1,8 @@
+<resources>
+    <string name="lists_smart">智慧清單</string>
+    <string name="lists_regular">我的清單</string>
+    <string name="lists_archive">已封存</string>
+    <string name="lists_on_phone">僅手機端可檢視</string>
+    <string name="lists_order_invalid">請輸入整數作為排列順序。</string>
+    <string name="task_timed_phone">請在手機上透過計時完成</string>
+</resources>

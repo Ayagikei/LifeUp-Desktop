@@ -1,0 +1,7 @@
+<resources>
+    <string name="status_skill_details">Skill details</string>
+    <string name="status_unknown_group">Group unavailable</string>
+    <string name="status_level_progress">Level progress</string>
+    <string name="status_level_exp">EXP this level</string>
+    <string name="status_remaining_exp">EXP to next level</string>
+</resources>

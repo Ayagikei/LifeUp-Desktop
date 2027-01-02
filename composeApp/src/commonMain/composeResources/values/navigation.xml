@@ -1,0 +1,10 @@
+<resources>
+    <string name="desk_wait_unlock">All conditions are met. Open LifeUp on the phone and refresh to check the reward.</string>
+    <string name="desk_more">More actions</string>
+    <string name="desk_coins">%1$s coins</string>
+    <string name="desk_automate">Completed via an external API</string>
+    <string name="desk_calls">Shortcut runs</string>
+    <string name="desk_repeat_calls">Repeat after a number of shortcut runs</string>
+    <string name="desk_auth">Incorrect access token. Check the token shown in LifeUp Cloud.</string>
+    <string name="desk_check_phone">LifeUp Cloud is connected. Open LifeUp on the phone and grant access to Cloud.</string>
+</resources>

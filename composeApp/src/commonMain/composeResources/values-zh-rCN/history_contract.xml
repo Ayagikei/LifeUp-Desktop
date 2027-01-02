@@ -1,0 +1,9 @@
+<resources>
+    <string name="history_search_all">搜索历史记录</string>
+    <string name="history_search_rewards">搜索历史记录、属性或物品</string>
+    <string name="history_upgrade">当前只搜索已加载的记录。更新人升和云人升后，即可搜索全部历史记录。</string>
+    <string name="history_no_loaded_match">已加载的记录中没有匹配项，可以加载更多记录继续查找。</string>
+    <string name="history_dates">按结束时间筛选</string>
+    <string name="history_unbounded">不限时间</string>
+    <string name="history_invalid_range">结束时间不能早于开始时间。</string>
+</resources>

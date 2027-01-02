@@ -1,0 +1,28 @@
+<resources>
+    <string name="desk_remove_background">Remove background</string>
+    <string name="desk_cycle_underflow">The last cycle cannot be earlier than the current one.</string>
+    <string name="desk_cycle_number">Current cycle %1$d</string>
+    <string name="desk_need_deadline">Set a deadline or change the reminder.</string>
+    <string name="desk_reminder_specific">Choose a date and time</string>
+    <string name="desk_reminder_before_start">Before the start</string>
+    <string name="desk_reminder_before_end">Before the deadline</string>
+    <string name="desk_reminder_at_start">At the start</string>
+    <string name="desk_reminder_at_end">At the deadline</string>
+    <string name="desk_reminder_offset">Minutes in advance (0 for on time)</string>
+    <string name="desk_reminder_start_time">%1$s min before the start</string>
+    <string name="desk_reminder_due_time">%1$s min before the deadline</string>
+    <string name="desk_stored_end">The saved end rule will still apply.</string>
+    <string name="desk_remove_end">Remove end rule</string>
+    <string name="desk_end_removed">This task will no longer have an end rule.</string>
+    <string name="desk_restore_end">Keep previous rule</string>
+    <string name="desk_account_backup">Include sensitive account information</string>
+    <string name="desk_emoji_backup">Include emoji images</string>
+    <string name="desk_private_backup">Keep this backup private. It includes sensitive account data.</string>
+    <string name="desk_legacy_backup">This phone may include sensitive account data. Update LifeUp and LifeUp Cloud to choose what to include.</string>
+    <string name="desk_start_on_due">Starts on the due date</string>
+    <string name="desk_shared_schedule">The team sets the schedule. You can change your own reminder.</string>
+    <string name="desk_legacy_freeze">If this is the last cycle, completing it here may end the task. Complete it on your phone to keep the next cycle frozen. Continue here?</string>
+    <string name="desk_invalid_offset">Enter a valid interval in minutes, such as 0, 1.5 or 10.</string>
+    <string name="desk_cannot_open_backup">LifeUp could not open this backup. Open LifeUp Cloud on your phone and check that LifeUp supports the file format.</string>
+    <string name="desk_reminder_preserved">The saved reminder stays in place. Reconnect or use your phone to change or remove it.</string>
+</resources>

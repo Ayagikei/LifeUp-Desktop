@@ -1,0 +1,15 @@
+<resources>
+    <string name="desktop_share_button">分享</string>
+    <string name="desktop_share_title">分享任务清单</string>
+    <string name="desktop_share_image">图片</string>
+    <string name="desktop_share_notes">包含备注</string>
+    <string name="desktop_share_copy">复制</string>
+    <string name="desktop_share_page">复制本页</string>
+    <string name="desktop_share_save">保存到文件夹</string>
+    <string name="desktop_share_saveall">保存所有页面</string>
+    <string name="desktop_share_copied">已复制到剪贴板</string>
+    <string name="desktop_share_failed">无法复制，请检查剪贴板后重试。</string>
+    <string name="desktop_share_writefail">未能保存全部内容，请检查文件夹权限和可用空间。</string>
+    <string name="desktop_share_imagefail">无法生成图片，仍可分享 Markdown。</string>
+    <string name="desktop_share_count">当前显示 %1$d 项任务</string>
+</resources>

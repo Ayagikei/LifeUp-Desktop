@@ -1,0 +1,12 @@
+<resources>
+    <string name="template_browse">Use or manage templates</string>
+    <string name="template_save_draft">Save as template</string>
+    <string name="template_select">Select template</string>
+    <string name="template_copy_draft">Copy to draft</string>
+    <string name="template_apply_separate">Create task uses the full template on your phone. It creates a separate task and leaves this draft open.</string>
+    <string name="template_copy_warning">Copy “%1$s” into this draft? This can replace text, list, type, schedule and rewards. Current tags stay. Subtasks, backgrounds and advanced phone settings are not copied. Review dates and reminders before saving.</string>
+    <string name="template_save_limits">Creates a new template without saving the task. Item rewards, subtasks, backgrounds, relative reminders and start-at-deadline rules are excluded. Automatic rewards become fixed amounts. The phone sets the deadline time and may add a deadline for recurring tasks.</string>
+    <string name="template_draft_saved">Template created. Your task draft is still open.</string>
+    <string name="template_selection_changed">The template changed or was deleted on your phone. Select a template again.</string>
+    <string name="template_copy_no_preview">Without a phone preview, the template’s start time is not copied. Recurring deadlines may use this computer’s calendar.</string>
+</resources>

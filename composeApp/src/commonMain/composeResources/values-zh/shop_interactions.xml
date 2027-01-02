@@ -1,0 +1,15 @@
+<resources>
+    <string name="shopui_find_shop">搜尋在售商品的名稱或說明</string>
+    <string name="shopui_find_inventory">搜尋背包裡的物品</string>
+    <string name="shopui_visit_shop">前往商店</string>
+    <string name="shopui_empty_shop">此清單暫無販售的商品。</string>
+    <string name="shopui_empty_inventory">你還沒有這份清單裡的物品。</string>
+    <string name="shopui_search_shop">找不到符合條件的商品。</string>
+    <string name="shopui_search_inventory">背包中找不到符合條件的物品。</string>
+    <string name="shopui_category">%1$s / %2$s</string>
+    <string name="shopui_stock">售價與庫存</string>
+    <string name="shopui_display">外觀</string>
+    <string name="shopui_listing">商店顯示設定</string>
+    <string name="shopui_recipe_list">配方清單</string>
+    <string name="shopui_cart">商品資料</string>
+</resources>

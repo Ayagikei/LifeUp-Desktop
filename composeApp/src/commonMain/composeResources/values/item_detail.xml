@@ -1,0 +1,8 @@
+<resources>
+    <string name="desk_seconds">%1$s seconds</string>
+    <string name="desk_color">Name color</string>
+    <string name="desk_choose_color">Choose a color</string>
+    <string name="desk_unknown_effect">The phone did not return all usage effects. Check the item in LifeUp before using it.</string>
+    <string name="desk_selected">Selected</string>
+    <string name="desk_note">Notes</string>
+</resources>

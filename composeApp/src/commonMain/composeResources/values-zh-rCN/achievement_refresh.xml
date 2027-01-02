@@ -1,0 +1,8 @@
+<resources>
+    <string name="ach_manual_mode">手动解锁</string>
+    <string name="ach_details_title">成就详情</string>
+    <string name="ach_close">关闭</string>
+    <string name="ach_unlock_time">解锁时间</string>
+    <string name="ach_no_rewards">无奖励</string>
+    <string name="ach_progress">解锁进度</string>
+</resources>

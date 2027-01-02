@@ -1,0 +1,7 @@
+<resources>
+    <string name="computer_runtime_message">LifeUp · 消息</string>
+    <string name="computer_runtime_countdown">LifeUp · 倒计时</string>
+    <string name="computer_runtime_close">关闭</string>
+    <string name="computer_runtime_cancel">取消倒计时</string>
+    <string name="computer_runtime_done">时间到！</string>
+</resources>

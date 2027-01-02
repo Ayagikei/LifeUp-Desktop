@@ -1,218 +1,209 @@
-package ui.page.feelings
+package net.lifeupapp.app.ui.page.feelings
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import datasource.ApiServiceImpl
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import logger
-import net.lifeupapp.app.base.launchSafely
+import androidx.compose.runtime.*
+import kotlinx.coroutines.*
+import net.lifeupapp.app.base.OkHttpClientHolder
+import net.lifeupapp.app.datasource.ApiServiceImpl
 import net.lifeupapp.app.datasource.data.Feelings
-import net.lifeupapp.app.ui.AppStoreImpl
-import net.lifeupapp.app.ui.text.Localization
-import utils.md5
+import net.lifeupapp.app.ui.view.PageState
 import java.io.File
-import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.logging.Level
+import java.io.IOException
+import java.util.UUID
 
-
-internal class FeelingsStore(
-    private val coroutineScope: CoroutineScope,
-    private val globalStore: AppStoreImpl
-) {
-
-    private val limit = 30
-    private var offset = 0
-    private var end: Boolean = false
-    private val mutex = Mutex()
-
-    private val apiService = ApiServiceImpl
-    var state: FeelingsState by mutableStateOf(FeelingsState(0))
+internal class FeelingsStore(private val scope: CoroutineScope, private val cacheDir: () -> File) {
+    private val api = ApiServiceImpl
+    private val size = 30
+    private var fetchJob: Job? = null
+    var fetching by mutableStateOf(false)
+        private set
+    private var exportJob: Job? = null
+    var state by mutableStateOf(FeelingsState())
         private set
 
     data class FeelingsState(
-        val state: Int,
+        val pageState: PageState = PageState.Loading,
         val feelings: List<Feelings> = emptyList(),
+        val nextOffset: Int = 0,
         val showingDialog: Boolean = false,
-        val exportProgress: Float = -1f,
-        val showAddedDialog: Boolean = false
-    )
+        val exported: Int? = null,
+        val saved: File? = null,
+        val showAddedDialog: Boolean = false,
+        val editingFeeling: Feelings? = null,
+        val saving: Boolean = false,
+        val failed: Boolean = false,
+        val conflict: Boolean = false,
+        val hasMore: Boolean = false,
+        val moreError: Boolean = false
+    ) {
+        fun loadFailed() = if (feelings.isEmpty()) copy(pageState = PageState.Error(""), hasMore = false)
+            else copy(failed = true)
 
-    init {
-        fetchFeelings()
+        fun appendPage(page: List<Feelings>, pageSize: Int): FeelingsState {
+            // 手机在前面插入新记录时，下一页可能重复返回上一页末尾的记录。
+            val seen = feelings.mapNotNullTo(hashSetOf()) { it.id }
+            val entries = feelings + page.filter { it.id == null || seen.add(it.id) }
+            return copy(
+                feelings = entries, moreError = false, nextOffset = nextOffset + page.size, hasMore = page.size == pageSize,
+                pageState = if (entries.isEmpty()) PageState.Empty else PageState.Content
+            )
+        }
     }
 
-    fun onRefresh() {
-        coroutineScope.launchSafely {
-            mutex.withLock {
-                offset = 0
-                end = false
-                setState {
-                    copy(feelings = emptyList())
-                }
-                fetchFeelings()
+    init { onRefresh() }
+
+    fun onRefresh() = fetch(append = false)
+
+    fun loadMore() {
+        if (fetching || !state.hasMore) return
+        fetch(append = true)
+    }
+
+    private fun fetch(append: Boolean) {
+        fetchJob?.cancel()
+        val offset = if (append) state.nextOffset else 0
+        if (state.feelings.isEmpty()) state = state.copy(pageState = PageState.Loading)
+        fetching = true
+        fetchJob = scope.launch {
+            try {
+                val page = api.getFeelings(offset, size)
+                ensureActive()
+                val base = if (append) state else state.copy(feelings = emptyList(), nextOffset = 0)
+                state = base.appendPage(page, size)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                ensureActive()
+                state = if (append) state.copy(moreError = true) else state.loadFailed()
+            } finally {
+                if (isActive) fetching = false
             }
         }
     }
 
-    fun onAdd() {
-        setState {
-            copy(showAddedDialog = true)
-        }
+    // After a confirmed write the old rows are no longer a valid fallback.
+    private fun reloadAfterWrite() {
+        state = state.copy(feelings = emptyList(), nextOffset = 0, hasMore = false, moreError = false)
+        onRefresh()
+    }
+
+    fun onAdd() { state = state.copy(showAddedDialog = true, editingFeeling = null, failed = false, conflict = false) }
+
+    fun onEdit(id: Long) {
+        val entry = state.feelings.find { it.id == id } ?: return
+        state = state.copy(showAddedDialog = true, editingFeeling = entry, failed = false, conflict = false)
     }
 
     fun onCloseAddDialog() {
-        setState {
-            copy(showAddedDialog = false)
+        if (state.saving) return
+        val refresh = state.conflict
+        state = state.copy(showAddedDialog = false, editingFeeling = null, failed = false, conflict = false)
+        if (refresh) reloadAfterWrite()
+    }
+
+    fun toggleFavorite(id: Long) {
+        val entry = state.feelings.firstOrNull { it.id == id } ?: return
+        mutate {
+            api.createOrUpdateFeeling(id = id, isFavorite = !entry.isFav).getOrThrow()
+            state = state.copy(feelings = state.feelings.map { if (it.id == id) it.copy(isFav = !entry.isFav) else it })
         }
     }
 
-    // ...
-
-    fun onExportDirSelected(dir: File, dateFormat: String) {
-        coroutineScope.launchSafely(Dispatchers.IO) {
-            setState {
-                copy(showingDialog = false, exportProgress = 0f)
-            }
-
-            // wait for loading all feelings
-            while (end.not()) {
-                delay(1000L)
-            }
-
-            // group feelings by date
-            val feelings = state.feelings
-            val feelingsByDate = feelings.groupBy {
-                SimpleDateFormat(dateFormat, Locale.US).format(it.time)
-            }
-
-            // create attachments directory
-            val attachmentsDir = File(dir, "attachments")
-            attachmentsDir.mkdir()
-
-            // write each group to a markdown file
-            val total = feelings.size
-            var index = 0
-            feelingsByDate.mapValues { (date, feelings) ->
-                val file = File(dir, "$date.md")
-                file.createNewFile()
-                file.writeText("## $date\n\n")
-                var previousDate: String? = null
-                feelings.forEach { feeling ->
-                    val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(feeling.time)
-                    if (currentDate != previousDate && dateFormat != "yyyy-MM-dd") {
-                        file.appendText("### $currentDate\n\n")
-                        previousDate = currentDate
-                    }
-                    file.appendText("${feeling.content}\n\n")
-                    feeling.attachments.forEach { attachment ->
-                        val attachmentFile = File(attachmentsDir, attachment.md5() + ".jpg")
-                        saveAttachmentFileTo(attachment, attachmentFile)
-                        file.appendText("![](${attachmentFile.absolutePath})\n\n")
-                    }
-
-                    file.appendText(
-                        "> ${feeling.title}\n> ${
-                            Localization.dateTimeFormatter.format(
-                                feeling.time
-                            )
-                        }\n\n<br />\n\n"
-                    )
-                    index++
-                    setState {
-                        copy(exportProgress = index / total.toFloat())
-                    }
-                }
-            }
-            setState { copy(exportProgress = -1f) }
+    fun deleteFeeling(id: Long, capabilities: Set<String>) = mutate {
+        val entry = state.feelings.firstOrNull { it.id == id } ?: return@mutate
+        val params = buildList {
+            add("id" to id.toString())
+            add("delete" to "true")
+            if ("feeling.edit_fields" in capabilities) entry.revision?.let { add("expected_revision" to it) }
+            if ("feeling.image_patch" in capabilities) entry.imageRevision?.let { add("expected_image_revision" to it) }
         }
+        api.callApiWithResult("feeling", params)
+        reloadAfterWrite()
     }
 
-    private fun saveAttachmentFileTo(attachment: String, destFile: File) {
-        val connection = URL(attachment).openConnection()
-        if (destFile.exists() && destFile.length() == connection.contentLengthLong) {
-            return
-        }
-        destFile.createNewFile()
-        val copied = connection.getInputStream().buffered().use {
-            it.copyTo(destFile.outputStream())
-        }
-        // maybe failed
-
-        if (copied == 0L) {
+    private fun mutate(action: suspend () -> Unit) {
+        if (state.saving) return
+        state = state.copy(saving = true, failed = false, conflict = false)
+        scope.launch {
             try {
-                val cachedFile = File(globalStore.cacheDir, attachment.md5() + ".jpg")
-                if (cachedFile.exists() && cachedFile.length() >= 0) {
-                    cachedFile.copyTo(destFile, overwrite = true)
-                }
-            } catch (ignore: Exception) {
-                // do nothing
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                state = state.copy(failed = true, conflict = e.message?.contains("feeling_revision_conflict") == true)
+            } catch (_: Exception) {
+                state = state.copy(failed = true)
+            } finally {
+                state = state.copy(saving = false)
             }
         }
     }
 
-    inline fun setState(update: FeelingsState.() -> FeelingsState) {
-        state = state.update()
+    fun saveFeeling(
+        content: String, time: Long, kept: List<String>, files: List<File>, type: Int?, target: Long?,
+        usageCount: Int?, capabilities: Set<String>
+    ) = mutate {
+        val entry = state.editingFeeling
+        val uploaded = if (files.isEmpty()) emptyList() else api.uploadFilesToUris(files)
+        if (uploaded.size != files.size || uploaded.any { it.isBlank() }) throw IOException("Incomplete upload")
+        val canPatch = "feeling.image_patch" in capabilities
+        val images = journalImageUpdate(entry?.attachments, kept, uploaded, canPatch)
+        val fields = journalEditFields(entry, content, time, type, target, usageCount, capabilities)
+        api.sendFeeling(
+            id = entry?.id, content = fields.content, time = fields.time,
+            imageUris = images?.uris, appendImages = images?.append == true,
+            removeImages = images?.removed.orEmpty(),
+            relateType = fields.type, relateId = fields.target, usageCount = fields.usageCount,
+            expectedRevision = fields.expectedRevision,
+            expectedImageRevision = entry?.imageRevision?.takeIf { canPatch && images?.append == false }
+        ).getOrThrow()
+        state = state.copy(showAddedDialog = false, editingFeeling = null)
+        reloadAfterWrite()
     }
 
-    private fun fetchFeelings() {
-        coroutineScope.launchSafely(Dispatchers.IO) {
-            while (globalStore.isReadyToCall.not()) {
-                delay(1000L)
-            }
-            mutex.withLock {
-                runCatching {
-                    apiService.getFeelings(offset, limit)
-                }.onSuccess { it ->
-                    offset += it.size
-                    end = it.size < limit
+    fun showExport(show: Boolean) { state = state.copy(showingDialog = show) }
+    fun cancelExport() { exportJob?.cancel() }
+    fun dismissMessage() { state = state.copy(saved = null, failed = false, conflict = false) }
 
-                    setState {
-                        copy(feelings = feelings + it.map {
-                            it.copy(attachments = it.attachments.map {
-                                apiService.getIconUrl(it)
-                            })
-                        })
+    fun export(dir: File, dateFormat: String, favoritesOnly: Boolean) {
+        if (exportJob?.isActive == true) return
+        state = state.copy(showingDialog = false, exported = 0, saved = null, failed = false)
+        exportJob = scope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    JournalExport(api::getFeelings, ::download).write(dir, dateFormat, favoritesOnly) { count ->
+                        withContext(Dispatchers.Main) { state = state.copy(exported = count) }
                     }
-
-                    if (!end) {
-                        fetchFeelings()
-                    }
-                }.onFailure {
-                    logger.log(Level.SEVERE, it.stackTraceToString())
-                    delay(2000L)
-                    fetchFeelings()
                 }
+                state = state.copy(saved = saved)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state = state.copy(failed = true)
+            } finally {
+                state = state.copy(exported = null)
             }
         }
     }
 
-    fun addFeeling(content: String, time: Long, attachments: List<String>) {
-        coroutineScope.launchSafely {
-            val finalFiles = attachments.map { File(it) }.filter { it.exists() }
-            logger.info("addFeeling finalFiles: $finalFiles")
-            val transformUris = if (finalFiles.isEmpty()) emptyList<String>() else {
-                apiService.uploadFilesToUris(finalFiles)
-            }
-            logger.info("addFeeling transformUris: $transformUris")
-            apiService.createOrUpdateFeeling(
-                content = content,
-                time = time,
-                imageUris = transformUris
-            ).onSuccess {
-                onCloseAddDialog()
-                onRefresh()
-            }.onFailure {
-                // handle error toast
+    private fun download(uri: String, file: File) {
+        val bytes = OkHttpClientHolder.readFile(api.getIconUrl(uri)) { input ->
+            file.outputStream().use { input.copyTo(it) }
+        }
+        if (bytes == 0L) throw IOException("Empty image")
+    }
 
+    fun openAttachment(uri: String) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val file = downloadJournalImage(cacheDir(), "photo-${UUID.randomUUID()}", uri, ::download)
+                    java.awt.Desktop.getDesktop().open(file)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state = state.copy(failed = true)
             }
         }
-
     }
 }

@@ -1,0 +1,13 @@
+<resources>
+    <string name="desk_reward_exp">%1$d 經驗</string>
+    <string name="desk_reward_item">物品</string>
+    <string name="desk_reward_x">×%1$d</string>
+    <string name="desk_reward_unavailable">未知屬性</string>
+    <string name="desk_reward_config">顯示獎勵設定</string>
+    <string name="desk_reward_hint">每項選取的屬性都按此經驗值計算。</string>
+    <string name="desk_reward_preview">獎勵預覽</string>
+    <string name="desk_reward_item_unavailable">部分物品名稱暫時無法顯示。</string>
+    <string name="desk_reward_one">%1$s獲得 %2$d 經驗</string>
+    <string name="desk_reward_each">%1$s各獲得 %2$d 經驗</string>
+    <string name="desk_reward_separator">、</string>
+</resources>

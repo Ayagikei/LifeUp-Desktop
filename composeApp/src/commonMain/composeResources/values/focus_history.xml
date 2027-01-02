@@ -1,0 +1,30 @@
+<resources>
+    <string name="desk_focus_here">On this computer</string>
+    <string name="desk_focus_phone">Control phone</string>
+    <string name="desk_focus_offline">You can time sessions and add records offline.</string>
+    <string name="desk_focus_local_running">A timer is running on this computer.</string>
+    <string name="desk_focus_return">Back to desktop timer</string>
+    <string name="desk_focus_end">End time</string>
+    <string name="desk_focus_heading">Desktop sessions</string>
+    <string name="desk_focus_empty">Sessions finished or added here will appear in this list.</string>
+    <string name="desk_focus_missing">Could not read local sessions. The existing file has not been changed.</string>
+    <string name="desk_focus_write">Not saved to disk. Check disk space and folder permissions before closing.</string>
+    <string name="desk_focus_synced">Synced</string>
+    <string name="desk_focus_upload">Sync to phone</string>
+    <string name="desk_focus_stored">Saved on this computer</string>
+    <string name="desk_focus_busy">Syncing…</string>
+    <string name="desk_focus_problem">Sync not confirmed. Check the phone connection and retry.</string>
+    <string name="desk_focus_short">Only sessions over 30 seconds can sync to the phone.</string>
+    <string name="desk_focus_confirm">Sync this session to the connected phone? The phone may complete the linked timed task. No tomato reward will be requested.</string>
+    <string name="desk_focus_remove">Remove from this computer</string>
+    <string name="desk_focus_question">Remove this local record? Any copy on the phone will stay there.</string>
+    <string name="desk_focus_automatic">Sync new sessions automatically during this connection</string>
+    <string name="desk_focus_privacy">Only the times and duration are synced. Linked tasks need confirmation. Manual entries sync on request. No tomato rewards are requested.</string>
+    <string name="desk_focus_name">Session name (optional, stays on this computer)</string>
+    <string name="desk_focus_positive">Enter a duration greater than zero. Seconds must be between 0 and 59.</string>
+    <string name="desk_focus_start">Started at %1$s</string>
+    <string name="desk_focus_local_save">Save on this computer</string>
+    <string name="desk_focus_open">View the running timer on your phone</string>
+    <string name="desk_focus_finished">Your desktop timer has finished.</string>
+    <string name="desk_focus_offline_link">Connect a phone to sync this session.</string>
+</resources>

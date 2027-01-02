@@ -1,0 +1,28 @@
+<resources>
+    <string name="desk_remove_background">移除背景</string>
+    <string name="desk_cycle_underflow">結束週期不能早於目前週期。</string>
+    <string name="desk_cycle_number">目前是第 %1$d 個週期</string>
+    <string name="desk_need_deadline">請設定截止日期或更改提醒方式。</string>
+    <string name="desk_reminder_specific">指定日期與時間</string>
+    <string name="desk_reminder_before_start">開始前提醒</string>
+    <string name="desk_reminder_before_end">截止前提醒</string>
+    <string name="desk_reminder_at_start">開始時提醒</string>
+    <string name="desk_reminder_at_end">截止時提醒</string>
+    <string name="desk_reminder_offset">提前幾分鐘（填 0 表示準時）</string>
+    <string name="desk_reminder_start_time">開始前 %1$s 分鐘</string>
+    <string name="desk_reminder_due_time">截止前 %1$s 分鐘</string>
+    <string name="desk_stored_end">原來的結束條件仍會生效。</string>
+    <string name="desk_remove_end">取消結束條件</string>
+    <string name="desk_end_removed">儲存後將取消原來的結束條件。</string>
+    <string name="desk_restore_end">保留原結束條件</string>
+    <string name="desk_account_backup">包含帳號敏感資訊</string>
+    <string name="desk_emoji_backup">包含表情圖片</string>
+    <string name="desk_private_backup">這份備份包含帳號敏感資訊，請妥善保管。</string>
+    <string name="desk_legacy_backup">目前版本可能會匯出帳號敏感資訊。更新人升和雲人升後可自行選擇。</string>
+    <string name="desk_start_on_due">於截止日期當天開始</string>
+    <string name="desk_shared_schedule">團隊任務的時間由團隊設定，你可以調整自己的提醒。</string>
+    <string name="desk_legacy_freeze">如果這是最後一期，在這裡完成可能會終止任務。要讓下一期保持凍結，請在手機上完成。仍要在這裡完成嗎？</string>
+    <string name="desk_invalid_offset">請填寫有效的提前分鐘數，例如 0、1.5 或 10。</string>
+    <string name="desk_cannot_open_backup">手機上的人升無法開啟備份。請打開雲人升，並檢查人升是否支援這個檔案格式。</string>
+    <string name="desk_reminder_preserved">已保留原提醒。如需調整或取消，請重新連線或在手機上修改。</string>
+</resources>

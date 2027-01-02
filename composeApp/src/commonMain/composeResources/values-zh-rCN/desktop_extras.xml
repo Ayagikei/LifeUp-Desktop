@@ -1,0 +1,4 @@
+<resources>
+    <string name="desk_share_done">已完成 %1$d / %2$d</string>
+    <string name="desk_focus_without_phone">先在电脑上专注</string>
+</resources>

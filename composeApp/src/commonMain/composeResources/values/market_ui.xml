@@ -1,0 +1,16 @@
+<resources>
+    <string name="marketui_shortage">Owned %1$d, need %2$d more</string>
+    <string name="marketui_disabled">Unavailable</string>
+    <string name="marketui_buy_restricted">This item is unavailable for purchase. Check its purchase settings and requirements.</string>
+    <string name="marketui_use_exp">You do not have enough XP for this effect.</string>
+    <string name="marketui_use_coins">You do not have enough coins to use this item.</string>
+    <string name="marketui_use_stock">You do not have enough of the other item this effect consumes.</string>
+    <string name="marketui_use_level">Your attribute level is outside the required range.</string>
+    <string name="marketui_use_time">This item cannot be used at this time. Check its available dates and times.</string>
+    <string name="marketui_use_owned">The quantity you own of a required item is outside the allowed range.</string>
+    <string name="marketui_use_task">Complete the required task before using this item.</string>
+    <string name="marketui_use_achievement">Unlock the required achievement before using this item.</string>
+    <string name="marketui_use_period">This would exceed the usage limit for the current period.</string>
+    <string name="marketui_use_cycle">The task requirement for this cycle has not been met.</string>
+    <string name="marketui_use_skill_exp">Your attribute XP is outside the required range.</string>
+</resources>

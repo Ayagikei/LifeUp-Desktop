@@ -1,0 +1,15 @@
+<resources>
+    <string name="shopui_find_shop">Search items for sale</string>
+    <string name="shopui_find_inventory">Search your inventory</string>
+    <string name="shopui_visit_shop">Visit shop</string>
+    <string name="shopui_empty_shop">No items for sale in this list.</string>
+    <string name="shopui_empty_inventory">You don’t own any items in this list yet.</string>
+    <string name="shopui_search_shop">No matching items for sale.</string>
+    <string name="shopui_search_inventory">No matching items in your inventory.</string>
+    <string name="shopui_category">%1$s / %2$s</string>
+    <string name="shopui_stock">Pricing and stock</string>
+    <string name="shopui_display">Appearance</string>
+    <string name="shopui_listing">Shop visibility</string>
+    <string name="shopui_recipe_list">Recipe list</string>
+    <string name="shopui_cart">Item details</string>
+</resources>

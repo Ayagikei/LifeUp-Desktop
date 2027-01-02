@@ -1,0 +1,9 @@
+<resources>
+    <string name="desk_due_none">无期限</string>
+    <string name="desk_reminder_none">不提醒</string>
+    <string name="desk_start_auto">开始时间为自动</string>
+    <string name="desk_start_adjust">调整开始时间</string>
+    <string name="desk_start_reset">恢复自动开始</string>
+    <string name="desk_start_restore">保留原开始时间</string>
+    <string name="desk_repeat_rule">结束方式</string>
+</resources>

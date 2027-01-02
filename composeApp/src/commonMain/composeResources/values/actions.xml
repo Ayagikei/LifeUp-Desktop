@@ -1,0 +1,14 @@
+<resources>
+    <string name="desk_claim">Claim reward</string>
+    <string name="desk_manual">Complete and claim</string>
+    <string name="desk_claimed">Reward claimed</string>
+    <string name="desk_earned">Ready to claim</string>
+    <string name="desk_automated">Complete the conditions above to unlock this achievement.</string>
+    <string name="desk_conditions_reset">Saving these changes replaces all conditions and resets their progress. Existing external shortcuts will need new links. Continue?</string>
+    <string name="desk_copy_link">Copy shortcut link</string>
+    <string name="desk_gave_up">The phone marked the negative task as given up and applied its penalty.</string>
+    <string name="desk_actual">Value saved on the phone: %1$s</string>
+    <string name="desk_uncertain">Sent to phone. Refresh to check the saved value.</string>
+    <string name="desk_data">Reports and backups</string>
+    <string name="desk_new_task">New task</string>
+</resources>

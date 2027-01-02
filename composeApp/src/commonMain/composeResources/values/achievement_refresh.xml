@@ -1,0 +1,8 @@
+<resources>
+    <string name="ach_manual_mode">Manual unlock</string>
+    <string name="ach_details_title">Achievement details</string>
+    <string name="ach_close">Close</string>
+    <string name="ach_unlock_time">Unlocked</string>
+    <string name="ach_no_rewards">No rewards</string>
+    <string name="ach_progress">Progress</string>
+</resources>

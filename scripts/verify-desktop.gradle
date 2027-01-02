@@ -1,0 +1,2 @@
+// Backward compatibility for checkouts using -I scripts/verify-desktop.gradle.
+// The task is now registered directly by composeApp/build.gradle.kts.

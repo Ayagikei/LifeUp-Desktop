@@ -1,0 +1,16 @@
+<resources>
+    <string name="desk_backup_failed">傳輸失敗，請檢查手機連線、檔案權限與剩餘磁碟空間。</string>
+    <string name="desk_formula_hidden">所有合成清單均已隱藏，請先在管理清單中顯示或建立清單。</string>
+    <string name="desk_formula_default">將使用手機上的預設合成清單。</string>
+    <string name="desk_formula_max">最大次數</string>
+    <string name="desk_formula_review">保留原配方嗎？</string>
+    <string name="desk_formula_lost_text">手機僅儲存配方清單、材料和產物。覆寫原配方會清空它的名稱和說明。另存為新配方可保留原配方的所有內容。</string>
+    <string name="desk_formula_overwrite">覆寫原配方</string>
+    <string name="desk_formula_copy">另存為新配方</string>
+    <string name="desk_connection_issue">連線異常</string>
+    <string name="desk_balance_previous">上次餘額 %1$d</string>
+    <string name="desk_connection_retry">重新連線</string>
+    <string name="desk_endpoint_ready">已填入 %1$s，點選連線後切換手機。</string>
+    <string name="desk_update_unavailable">未取得有效下載位址，請稍後重新檢查更新。</string>
+    <string name="desk_update_open_failed">無法開啟更新連結，請檢查預設瀏覽器。</string>
+</resources>

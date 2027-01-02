@@ -1,0 +1,8 @@
+<resources>
+    <string name="desk_picker_add_item">Add item</string>
+    <string name="desk_picker_search_items">Search by item name</string>
+    <string name="desk_picker_quantity">Quantity of %1$s</string>
+    <string name="desk_picker_unknown_skill">Unknown attribute #%1$s</string>
+    <string name="desk_picker_unknown_item">Unknown item #%1$s</string>
+    <string name="desk_picker_search_skills">Search by attribute name</string>
+</resources>

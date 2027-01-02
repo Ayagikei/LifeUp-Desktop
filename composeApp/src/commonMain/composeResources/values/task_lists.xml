@@ -1,0 +1,8 @@
+<resources>
+    <string name="lists_smart">Smart lists</string>
+    <string name="lists_regular">My lists</string>
+    <string name="lists_archive">Archived</string>
+    <string name="lists_on_phone">On phone only</string>
+    <string name="lists_order_invalid">Enter a whole number for the sort order.</string>
+    <string name="task_timed_phone">Complete with the timer on your phone</string>
+</resources>

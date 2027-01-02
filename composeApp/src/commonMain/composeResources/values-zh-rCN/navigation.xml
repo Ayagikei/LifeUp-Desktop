@@ -1,0 +1,10 @@
+<resources>
+    <string name="desk_wait_unlock">条件已达标。请在手机上打开人升，再刷新确认能否领取奖励。</string>
+    <string name="desk_more">更多操作</string>
+    <string name="desk_coins">%1$s 金币</string>
+    <string name="desk_automate">由外部 API 完成</string>
+    <string name="desk_calls">快捷指令触发次数</string>
+    <string name="desk_repeat_calls">每触发指定次数的快捷指令</string>
+    <string name="desk_auth">访问令牌不正确，请核对云人升里显示的令牌。</string>
+    <string name="desk_check_phone">已连接云人升。请在手机上打开人升，并允许云人升访问数据。</string>
+</resources>

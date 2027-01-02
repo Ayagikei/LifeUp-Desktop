@@ -1,0 +1,17 @@
+<resources>
+    <string name="market_formula_name">Recipe name</string>
+    <string name="market_formula_desc">Recipe description</string>
+    <string name="market_relist">Relist</string>
+    <string name="market_relist_confirm">Relist “%1$s” with unlimited stock? The quantity you own will stay the same.</string>
+    <string name="market_buy_left">You can buy up to %1$d now.</string>
+    <string name="market_buy_period">Purchase limit reached</string>
+    <string name="market_buy_skill">Skill requirement unmet</string>
+    <string name="market_buy_time">Outside purchase hours</string>
+    <string name="market_buy_owned">Ownership requirement unmet</string>
+    <string name="market_buy_condition">Prerequisite unmet</string>
+    <string name="market_unlisted">Unlisted</string>
+    <string name="market_choose_icon">Choose image</string>
+    <string name="market_choose_sound">Choose sound</string>
+    <string name="market_play_sound">Preview sound</string>
+    <string name="market_bad_sound">Preview unavailable for this audio format.</string>
+</resources>

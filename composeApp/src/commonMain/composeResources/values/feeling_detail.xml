@@ -1,0 +1,8 @@
+<resources>
+    <string name="feeling_detail_title">Feeling details</string>
+    <string name="feeling_detail_copy">Copy text</string>
+    <string name="feeling_detail_share">Share card</string>
+    <string name="feeling_detail_local">Save or copy a PNG on this computer. Attachments are excluded. Nothing is posted online.</string>
+    <string name="feeling_detail_image_failed">Could not create the card. You can still copy the text from the entry.</string>
+    <string name="feeling_detail_empty">No text or attachments.</string>
+</resources>

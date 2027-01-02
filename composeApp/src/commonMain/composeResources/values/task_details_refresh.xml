@@ -1,0 +1,7 @@
+<resources>
+    <string name="task_sub_immediate">Subtask changes are saved to your phone immediately. Canceling the parent edit will not undo them.</string>
+    <string name="task_sub_edit">Edit subtask</string>
+    <string name="task_sub_order">Display order (lower numbers first)</string>
+    <string name="task_sub_invalid_order">Enter a whole number from −2147483648 to 2147483647.</string>
+    <string name="task_sub_saved">Subtask changes saved to your phone.</string>
+</resources>

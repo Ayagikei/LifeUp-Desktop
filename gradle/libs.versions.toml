@@ -1,14 +1,17 @@
 [versions]
 androidx-lifecycle = "2.8.0"
-compose-plugin = "1.7.0-beta02"
+compose-plugin = "1.12.2"
 junit = "4.13.2"
-kotlin = "2.0.20"
-kotlinx-coroutines = "1.8.1"
+kotlin = "2.4.21"
+kotlinx-coroutines = "1.11.0"
 okhttp = "4.12.0"
 kotlinx-serialization = "1.7.2"
 jmdns = "3.5.12"
 
 [libraries]
+vico = { module = "com.patrykandpatrick.vico:compose", version = "3.3.1" }
+material-icons = { module = "org.jetbrains.compose.material:material-icons-core", version = "1.7.3" }
+material3 = { module = "org.jetbrains.compose.material3:material3", version = "1.9.0" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlin-test-junit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

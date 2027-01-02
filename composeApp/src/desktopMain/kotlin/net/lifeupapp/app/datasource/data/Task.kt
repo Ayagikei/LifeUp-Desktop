@@ -1,7 +1,15 @@
-package datasource.data
+package net.lifeupapp.app.datasource.data
 
 import kotlinx.serialization.Serializable
 
+
+@Serializable
+data class TaskBackground(
+    val url: String,
+    val alpha: Float = 1f,
+    val enableOutline: Boolean = false,
+    val useLightRemarkTextColor: Boolean = false
+)
 
 @Serializable
 data class Task(
@@ -22,7 +30,31 @@ data class Task(
     val words: String,
     val categoryId: Long,
     val order: Int,
-    val nameExtended: String
+    val nameExtended: String,
+    val endTime: Long,
+    val items: List<RewardItem>,
+    val subTasks: List<SubTask>,
+    val countProgress: TaskCountProgress? = null,
+    val repeatEndCondition: TaskRepeatEndCondition? = null,
+    val itemAmount: Int = 0,
+    val weekdays: String = "",
+    val schemeFrequency: Int? = null,
+    val importance: Int? = null,
+    val difficulty: Int? = null,
+    val isFrozen: Boolean? = null,
+    val background: TaskBackground? = null,
+    val taskType: Int? = null,
+    val currentCycle: Int? = null,
+    val isAutoStart: Boolean? = null,
+    val startAtDeadline: Boolean? = null,
+    val isTeamTask: Boolean? = null,
+    val isAffectShopReward: Boolean? = null,
+    val enableProportionalSettlement: Boolean? = null,
+    val expectedFocusMinutes: Int? = null,
+    val reminderBeforeStartMillis: Long? = null,
+    val reminderBeforeDeadlineMillis: Long? = null,
+    val autoUseItem: Boolean? = null,
+    val writeFeelings: Boolean? = null,
 ) {
     class Builder {
         private var id: Long? = null
@@ -44,6 +76,11 @@ data class Task(
         private var categoryId: Long? = null
         private var order: Int = 0
         private var nameExtended: String = ""
+        private var endTime: Long = 0
+        private var items: List<RewardItem> = emptyList()
+        private var subTasks: List<SubTask> = emptyList()
+        private var countProgress: TaskCountProgress? = null
+        private var repeatEndCondition: TaskRepeatEndCondition? = null
 
         fun setId(id: Long?) = apply { this.id = id }
 
@@ -81,6 +118,15 @@ data class Task(
 
         fun setNameExtended(nameExtended: String) = apply { this.nameExtended = nameExtended }
 
+        fun setEndTime(endTime: Long) = apply { this.endTime = endTime }
+
+        fun setItems(items: List<RewardItem>) = apply { this.items = items }
+
+        fun setSubTasks(subTasks: List<SubTask>) = apply { this.subTasks = subTasks }
+        fun setCountProgress(countProgress: TaskCountProgress?) = apply { this.countProgress = countProgress }
+        fun setRepeatEndCondition(repeatEndCondition: TaskRepeatEndCondition?) = apply {
+            this.repeatEndCondition = repeatEndCondition
+        }
         fun build(): Task {
             return Task(
                 id = id,
@@ -97,10 +143,16 @@ data class Task(
                 coin = coin,
                 coinVariable = coinVariable,
                 itemId = itemId ?: 0,
+                itemAmount = itemAmount,
                 words = words,
                 categoryId = categoryId ?: 0,
                 order = order,
-                nameExtended = nameExtended
+                nameExtended = nameExtended,
+                endTime = endTime,
+                items = items,
+                subTasks = subTasks,
+                countProgress = countProgress,
+                repeatEndCondition = repeatEndCondition
             )
         }
     }

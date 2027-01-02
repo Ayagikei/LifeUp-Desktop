@@ -1,0 +1,12 @@
+<resources>
+    <string name="status_no_items">目前沒有可選的物品。</string>
+    <string name="status_reason">原因（必填）</string>
+    <string name="status_quantity">請輸入 1 到 %1$s 之間的整數。</string>
+    <string name="status_add_description">新增描述</string>
+    <string name="status_bad_exp">總經驗值須為 0 到 2,147,483,647 之間的整數。</string>
+    <string name="status_bad_color">請輸入六位十六進位色碼，例如 #2563EB。</string>
+    <string name="status_missing_group">無法讀取目前的群組。若未重新選擇，將保留原群組。</string>
+    <string name="status_bad_level">請輸入可用等級範圍內的整數。</string>
+    <string name="status_level_preview">總經驗值將變為 %1$d，等級內進度將歸零。</string>
+    <string name="status_remove_range">移除第 %1$d 個等級區間</string>
+</resources>

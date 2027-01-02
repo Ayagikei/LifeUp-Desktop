@@ -1,0 +1,4 @@
+<resources>
+    <string name="desk_level_effective">按当前经验设置，手机最高可生成 %1$s 级。只会保存截至该等级的规则。</string>
+    <string name="desk_level_max">已满级</string>
+</resources>

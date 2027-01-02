@@ -1,0 +1,9 @@
+<resources>
+    <string name="focus_separate_edits">请分开保存任务关联和时长或奖励的修改。</string>
+    <string name="focus_unlink">保存后将解除任务关联，时长和奖励保持不变。</string>
+    <string name="focus_relink">保存后只会更改关联任务，时长和奖励保持不变。</string>
+    <string name="focus_pending_retry">还没收到手机的保存确认。请用原来的任务和奖励设置重试。</string>
+    <string name="focus_duplicate">这条记录已保存，没有重复发放奖励。</string>
+    <string name="focus_link_saved">任务关联已更新。</string>
+    <string name="focus_original_phone">请连接原来的手机，确认关联任务的专注记录是否已保存。</string>
+</resources>

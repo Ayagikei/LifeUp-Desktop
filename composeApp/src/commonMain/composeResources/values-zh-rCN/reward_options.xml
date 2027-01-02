@@ -1,0 +1,9 @@
+<resources>
+    <string name="desk_reward_partial">按完成比例实时结算奖励</string>
+    <string name="desk_reward_scale">物品数量也按完成比例调整</string>
+    <string name="desk_reward_date">选择日期和时间</string>
+    <string name="desk_reward_auto">已沿用模板自动计算的金币数，创建后作为固定金额。你可以在这里修改。</string>
+    <string name="desk_reward_need_skill">选择属性后才能获得对应的经验。</string>
+    <string name="desk_tag_pending">还有标签未应用，返回编辑</string>
+    <string name="desk_reward_remove">从奖励中移除%1$s</string>
+</resources>

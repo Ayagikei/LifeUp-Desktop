@@ -1,68 +1,112 @@
 package net.lifeupapp.app.ui.theme
 
+import androidx.compose.material.Colors
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 
-val md_theme_light_primary = Color(0xFF006A65)
-val md_theme_light_onPrimary = Color(0xFFFFFFFF)
-val md_theme_light_primaryContainer = Color(0xFF70F7EE)
-val md_theme_light_onPrimaryContainer = Color(0xFF00201E)
-val md_theme_light_secondary = Color(0xFF4A6361)
-val md_theme_light_onSecondary = Color(0xFFFFFFFF)
-val md_theme_light_secondaryContainer = Color(0xFFCCE8E5)
-val md_theme_light_onSecondaryContainer = Color(0xFF051F1E)
-val md_theme_light_tertiary = Color(0xFF48607B)
-val md_theme_light_onTertiary = Color(0xFFFFFFFF)
-val md_theme_light_tertiaryContainer = Color(0xFFD0E4FF)
-val md_theme_light_onTertiaryContainer = Color(0xFF001D34)
-val md_theme_light_error = Color(0xFFBA1A1A)
-val md_theme_light_errorContainer = Color(0xFFFFDAD6)
-val md_theme_light_onError = Color(0xFFFFFFFF)
-val md_theme_light_onErrorContainer = Color(0xFF410002)
-val md_theme_light_background = Color(0xFFFAFDFB)
-val md_theme_light_onBackground = Color(0xFF191C1C)
-val md_theme_light_surface = Color(0xFFFAFDFB)
-val md_theme_light_onSurface = Color(0xFF191C1C)
-val md_theme_light_surfaceVariant = Color(0xFFDAE5E3)
-val md_theme_light_onSurfaceVariant = Color(0xFF3F4947)
-val md_theme_light_outline = Color(0xFF6F7978)
-val md_theme_light_inverseOnSurface = Color(0xFFEFF1F0)
-val md_theme_light_inverseSurface = Color(0xFF2D3130)
-val md_theme_light_inversePrimary = Color(0xFF4FDAD2)
-val md_theme_light_shadow = Color(0xFF000000)
-val md_theme_light_surfaceTint = Color(0xFF006A65)
-val md_theme_light_outlineVariant = Color(0xFFBEC9C7)
-val md_theme_light_scrim = Color(0xFF000000)
+enum class ThemeStyle { JOURNAL, MODERN }
 
-val md_theme_dark_primary = Color(0xFF4FDAD2)
-val md_theme_dark_onPrimary = Color(0xFF003734)
-val md_theme_dark_primaryContainer = Color(0xFF00504C)
-val md_theme_dark_onPrimaryContainer = Color(0xFF70F7EE)
-val md_theme_dark_secondary = Color(0xFFB0CCC9)
-val md_theme_dark_onSecondary = Color(0xFF1C3533)
-val md_theme_dark_secondaryContainer = Color(0xFF324B49)
-val md_theme_dark_onSecondaryContainer = Color(0xFFCCE8E5)
-val md_theme_dark_tertiary = Color(0xFFB0C9E7)
-val md_theme_dark_onTertiary = Color(0xFF19324A)
-val md_theme_dark_tertiaryContainer = Color(0xFF304962)
-val md_theme_dark_onTertiaryContainer = Color(0xFFD0E4FF)
-val md_theme_dark_error = Color(0xFFFFB4AB)
-val md_theme_dark_errorContainer = Color(0xFF93000A)
-val md_theme_dark_onError = Color(0xFF690005)
-val md_theme_dark_onErrorContainer = Color(0xFFFFDAD6)
-val md_theme_dark_background = Color(0xFF191C1C)
-val md_theme_dark_onBackground = Color(0xFFE0E3E2)
-val md_theme_dark_surface = Color(0xFF191C1C)
-val md_theme_dark_onSurface = Color(0xFFE0E3E2)
-val md_theme_dark_surfaceVariant = Color(0xFF3F4947)
-val md_theme_dark_onSurfaceVariant = Color(0xFFBEC9C7)
-val md_theme_dark_outline = Color(0xFF889391)
-val md_theme_dark_inverseOnSurface = Color(0xFF191C1C)
-val md_theme_dark_inverseSurface = Color(0xFFE0E3E2)
-val md_theme_dark_inversePrimary = Color(0xFF006A65)
-val md_theme_dark_shadow = Color(0xFF000000)
-val md_theme_dark_surfaceTint = Color(0xFF4FDAD2)
-val md_theme_dark_outlineVariant = Color(0xFF3F4947)
-val md_theme_dark_scrim = Color(0xFF000000)
+data class AppPalette(
+    val desk: Color,
+    val page: Color,
+    val sidebar: Color,
+    val ink: Color,
+    val muted: Color,
+    val border: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val accentSoft: Color,
+    val coin: Color,
+    val success: Color,
+    val error: Color,
+    val isLight: Boolean,
+) {
+    val field get() = lerp(page, ink, if (isLight) 0.035f else 0.065f)
+    val hover get() = lerp(page, accent, if (isLight) 0.055f else 0.12f)
+    val reward get() = if (isLight) Color(0xFF6941B2) else Color(0xFFC8AAFF)
+    val accentInk = legible(accent, accentSoft, ink, page)
+    val buttonFill = legible(accent, onAccent, if (onAccent.luminance() > .5f) Color.Black else Color.White)
+    val secondaryLine get() = lerp(page, ink, if (isLight) 0.18f else 0.26f)
 
+    fun toColors(): Colors = Colors(
+        primary = accent,
+        onPrimary = onAccent,
+        // Material 2 checkboxes and radio buttons read secondary, not primary.
+        secondary = accentInk,
+        onSecondary = page,
+        error = error,
+        onError = if (isLight) Color.White else desk,
+        background = desk,
+        onBackground = ink,
+        surface = page,
+        onSurface = ink,
+        isLight = isLight,
+        primaryVariant = accent,
+        secondaryVariant = accentInk
+    )
 
-val seed = Color(0xFF006A65)
+    companion object {
+        fun resolve(style: ThemeStyle, dark: Boolean): AppPalette = when (style) {
+            ThemeStyle.JOURNAL -> if (dark) JournalDark else JournalLight
+            ThemeStyle.MODERN -> if (dark) ModernDark else ModernLight
+        }
+    }
+}
+
+private val JournalLight = AppPalette(
+    desk = Color(0xFFFAF7F2), page = Color(0xFFFFFDFC), sidebar = Color(0xFFF5F0E8),
+    ink = Color(0xFF2C231E), muted = Color(0xFF706259), border = Color(0xFFE9E1D7),
+    accent = Color(0xFFC45C26), onAccent = Color.White, accentSoft = Color(0xFFFCE9D9),
+    coin = Color(0xFF92550B), success = Color(0xFF237251), error = Color(0xFFB33C2D), isLight = true
+)
+
+private val JournalDark = AppPalette(
+    desk = Color(0xFF191714), page = Color(0xFF24201C), sidebar = Color(0xFF201D19),
+    ink = Color(0xFFF5EBDF), muted = Color(0xFFC0B4A7), border = Color(0xFF3B352F),
+    accent = Color(0xFFF39759), onAccent = Color(0xFF231910), accentSoft = Color(0xFF462D20),
+    coin = Color(0xFFFFCA68), success = Color(0xFF83D2AC), error = Color(0xFFFFA59C), isLight = false
+)
+
+private val ModernLight = AppPalette(
+    desk = Color(0xFFF5F7FB), page = Color.White, sidebar = Color(0xFFFCFDFF),
+    ink = Color(0xFF17243C), muted = Color(0xFF5C6A81), border = Color(0xFFE2E7F0),
+    accent = Color(0xFF2563EB), onAccent = Color.White, accentSoft = Color(0xFFE7EFFF),
+    coin = Color(0xFF935401), success = Color(0xFF0A755B), error = Color(0xFFC43844), isLight = true
+)
+
+private val ModernDark = AppPalette(
+    desk = Color(0xFF10141C), page = Color(0xFF1A202D), sidebar = Color(0xFF151A24),
+    ink = Color(0xFFF0F5FE), muted = Color(0xFFACB9CD), border = Color(0xFF2C3546),
+    accent = Color(0xFF83ADFF), onAccent = Color(0xFF0C1D39), accentSoft = Color(0xFF20365D),
+    coin = Color(0xFFFFCE6E), success = Color(0xFF6ED7B1), error = Color(0xFFFF939B), isLight = false
+)
+
+internal fun contrast(a: Color, b: Color): Float {
+    val x = a.luminance() + 0.05f
+    val y = b.luminance() + 0.05f
+    return maxOf(x, y) / minOf(x, y)
+}
+
+internal fun legible(color: Color, background: Color, ink: Color, other: Color = background): Color {
+    var candidate = color
+    repeat(16) {
+        if (contrast(candidate, background) >= 4.5f && contrast(candidate, other) >= 4.5f) return candidate
+        candidate = lerp(candidate, ink, .1f)
+    }
+    return ink
+}
+
+val AccentPresets = listOf(
+    Color(0xFFC45C26),
+    Color(0xFF0D9488),
+    Color(0xFF2563EB),
+    Color(0xFF16A34A),
+    Color(0xFFE11D48),
+    Color(0xFF7C3AED),
+)
+
+fun AppPalette.withAccent(accent: Color): AppPalette {
+    val on = if (contrast(accent, Color.White) >= contrast(accent, Color.Black)) Color.White else Color.Black
+    return copy(accent = accent, onAccent = on, accentSoft = lerp(page, accent, if (isLight) 0.12f else 0.22f))
+}

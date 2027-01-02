@@ -1,0 +1,12 @@
+<resources>
+    <string name="status_no_items">There are no items to choose from.</string>
+    <string name="status_reason">Reason (required)</string>
+    <string name="status_quantity">Enter a whole number from 1 to %1$s.</string>
+    <string name="status_add_description">Add description</string>
+    <string name="status_bad_exp">Enter a whole number from 0 to 2,147,483,647.</string>
+    <string name="status_bad_color">Enter a six-digit hex color such as #2563EB.</string>
+    <string name="status_missing_group">The current group is unavailable. Leave it unchanged to keep the existing group.</string>
+    <string name="status_bad_level">Enter a whole number in the available level range.</string>
+    <string name="status_level_preview">Total EXP will change to %1$d and progress in this level will reset to zero.</string>
+    <string name="status_remove_range">Remove level range %1$d</string>
+</resources>

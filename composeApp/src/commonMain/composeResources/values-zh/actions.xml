@@ -1,0 +1,14 @@
+<resources>
+    <string name="desk_claim">領取獎勵</string>
+    <string name="desk_manual">完成並領取</string>
+    <string name="desk_claimed">已領取獎勵</string>
+    <string name="desk_earned">待領取獎勵</string>
+    <string name="desk_automated">達成以上條件後即可解鎖。</string>
+    <string name="desk_conditions_reset">儲存後將替換所有條件並重設進度，原有的外部捷徑也需要更換連結。是否繼續？</string>
+    <string name="desk_copy_link">複製捷徑連結</string>
+    <string name="desk_gave_up">手機已將這條負面任務視為放棄，並執行了相應懲罰。</string>
+    <string name="desk_actual">手機實際儲存的值為 %1$s</string>
+    <string name="desk_uncertain">已傳送到手機，請重新整理以確認實際儲存的值。</string>
+    <string name="desk_data">統計與備份</string>
+    <string name="desk_new_task">新增任務</string>
+</resources>

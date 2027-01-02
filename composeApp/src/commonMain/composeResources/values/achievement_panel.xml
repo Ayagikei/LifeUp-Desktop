@@ -1,0 +1,22 @@
+<resources>
+    <string name="desk_ach_redeem">Claim all</string>
+    <string name="desk_ach_claiming">Claiming %1$d of %2$d</string>
+    <string name="desk_ach_result">Rewards claimed for %1$d achievements</string>
+    <string name="desk_ach_skipped">Skipped %1$d whose status changed</string>
+    <string name="desk_ach_unknown">Could not confirm %1$d. Refresh the list before trying again.</string>
+    <string name="desk_ach_clear">Dismiss claim results</string>
+    <string name="desk_ach_all">All rewards claimed</string>
+    <string name="desk_ach_edit">Edit achievement</string>
+    <string name="desk_ach_picture">Achievement icon</string>
+    <string name="desk_ach_manual_help">With no conditions, you can unlock this achievement manually.</string>
+    <string name="desk_ach_rule_help">Meet all of these conditions to unlock this achievement.</string>
+    <string name="desk_ach_invalid">Check the numbers and selections in this section.</string>
+    <string name="desk_ach_need_name">Enter an achievement name.</string>
+    <string name="desk_ach_need_list">Choose an achievement list.</string>
+    <string name="desk_ach_list">Achievement list</string>
+    <string name="desk_ach_claim_scope">Claim all pending rewards in this list</string>
+    <string name="desk_ach_name_long">The phone saves up to 500 characters in the name. Shorten it to keep the full text.</string>
+    <string name="desk_ach_desc_long">The phone saves up to 200,000 characters in the description. Shorten it before saving.</string>
+    <string name="desk_ach_default_icon">Use default icon</string>
+    <string name="desk_ach_enter_exp">Enter a positive XP amount to choose which attributes will receive it.</string>
+</resources>

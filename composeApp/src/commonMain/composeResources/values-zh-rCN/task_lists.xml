@@ -1,0 +1,8 @@
+<resources>
+    <string name="lists_smart">智能清单</string>
+    <string name="lists_regular">我的清单</string>
+    <string name="lists_archive">已归档</string>
+    <string name="lists_on_phone">仅手机端可查看</string>
+    <string name="lists_order_invalid">请用整数填写排列顺序。</string>
+    <string name="task_timed_phone">请在手机上通过计时完成</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="desk_background">Task background</string>
+    <string name="desk_picture">Image address (HTTP or HTTPS)</string>
+    <string name="desk_photo_saved">The current background is stored on the phone. Enter an image address only to replace it.</string>
+    <string name="desk_bad_url">Enter a valid image address. To remove the current background, use your phone.</string>
+    <string name="desk_opacity">Opacity %1$d%%</string>
+    <string name="desk_outline">Outline text</string>
+    <string name="desk_light">Light text for notes</string>
+</resources>

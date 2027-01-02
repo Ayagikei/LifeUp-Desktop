@@ -1,0 +1,11 @@
+<resources>
+    <string name="utilityui_offline">Not connected</string>
+    <string name="utilityui_privacy">Use a trusted network. The connection uses HTTP without encryption.</string>
+    <string name="utilityui_dark">Both styles follow system dark mode.</string>
+    <string name="utilityui_related">Link to</string>
+    <string name="utilityui_find">Search titles and entries</string>
+    <string name="utilityui_fav">Add to favorites</string>
+    <string name="utilityui_color">Accent color %1$s</string>
+    <string name="utilityui_backup">Backups</string>
+    <string name="utilityui_details">Connection details</string>
+</resources>

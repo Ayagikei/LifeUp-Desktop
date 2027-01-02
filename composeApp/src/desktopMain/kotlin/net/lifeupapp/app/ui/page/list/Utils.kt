@@ -1,28 +1,20 @@
 @file:JvmName("Utils")
 
-package ui.page.list
+package net.lifeupapp.app.ui.page.list
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import net.lifeupapp.app.ui.component.DeskIconButton
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.rememberScrollbarAdapter as composeScrollbarAdapter
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.Icon
-import androidx.compose.material.IconButton
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Surface
-import androidx.compose.material.Text
-import androidx.compose.material.TopAppBar
+import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindow
@@ -31,12 +23,11 @@ import androidx.compose.ui.window.rememberDialogState
 
 internal val MARGIN_SCROLLBAR: Dp = 8.dp
 
-@Suppress("ACTUAL_WITHOUT_EXPECT") // Workaround https://youtrack.jetbrains.com/issue/KT-37316
 internal typealias ScrollbarAdapter = androidx.compose.foundation.v2.ScrollbarAdapter
 
 @Composable
 internal fun rememberScrollbarAdapter(scrollState: LazyListState): ScrollbarAdapter =
-    rememberScrollbarAdapter(scrollState)
+    composeScrollbarAdapter(scrollState)
 
 @Composable
 internal fun VerticalScrollbar(
@@ -53,20 +44,28 @@ internal fun VerticalScrollbar(
 internal fun Dialog(
     title: String,
     onCloseRequest: () -> Unit,
+    scrollContent: Boolean = true,
+    preferredHeight: Dp? = null,
     content: @Composable () -> Unit
 ) {
-    androidx.compose.ui.window.DialogWindow(
+    val bounds = androidx.compose.runtime.remember { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
+    val height = preferredHeight?.times(LocalDensity.current.fontScale.coerceAtLeast(1f)) ?: 796.dp
+    DialogWindow(
         onCloseRequest = onCloseRequest,
-        focusable = true,
         title = title,
+        state = rememberDialogState(width = minOf(712, bounds.width - 40).dp, height = minOf(height, (bounds.height - 48).dp)),
+        resizable = true
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            content()
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colors.background) {
+            if (!scrollContent) {
+                content()
+                return@Surface
+            }
+            val scroll = rememberScrollState()
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().verticalScroll(scroll).padding(24.dp)) { content() }
+                VerticalScrollbar(Modifier.align(Alignment.CenterEnd).fillMaxHeight(), composeScrollbarAdapter(scroll))
+            }
         }
     }
 }
@@ -99,11 +98,12 @@ fun EnhancedLargeDialog(
                 TopAppBar(
                     title = { Text(title) },
                     actions = {
-                        IconButton(onClick = onCloseRequest) {
+                        DeskIconButton(onClick = onCloseRequest) {
                             Icon(Icons.Default.Close, contentDescription = "Close")
                         }
                     },
-                    backgroundColor = MaterialTheme.colors.primary
+                    backgroundColor = MaterialTheme.colors.surface,
+                    contentColor = MaterialTheme.colors.onSurface
                 )
 
                 // Content area with scrollbar
@@ -113,7 +113,7 @@ fun EnhancedLargeDialog(
                         .fillMaxWidth()
                 ) {
                     val scrollState = rememberScrollState()
-                    val scrollAdapter = rememberScrollbarAdapter(scrollState)
+                    val scrollAdapter = composeScrollbarAdapter(scrollState)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()

@@ -1,0 +1,12 @@
+<resources>
+    <string name="skill_hidden">已隐藏的属性</string>
+    <string name="skill_hidden_empty">没有隐藏的属性。</string>
+    <string name="skill_restore_visibility">恢复显示</string>
+    <string name="level_preview_builtin">预览内置规则</string>
+    <string name="level_preview_custom">预览已保存的自定义规则</string>
+    <string name="level_preview_empty">还没有保存自定义规则。</string>
+    <string name="level_preview_range">第 %1$s 至 %2$s 级，每级需要 %3$s 经验。</string>
+    <string name="level_preview_confirm">要为所有属性启用这份自定义规则吗？总经验值不变，等级可能变化。</string>
+    <string name="skill_hidden_xp">累计 %1$s 经验</string>
+    <string name="level_preview_single">第 %1$s 级需要 %2$s 经验。</string>
+</resources>

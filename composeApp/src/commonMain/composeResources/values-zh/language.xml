@@ -1,0 +1,6 @@
+<resources>
+    <string name="desktop_language">語言</string>
+    <string name="desktop_language_system">跟隨系統</string>
+    <string name="desktop_language_restart">重新啟動人升桌面端後生效。</string>
+    <string name="desktop_time_alert">時間到時會播放提示音。</string>
+</resources>

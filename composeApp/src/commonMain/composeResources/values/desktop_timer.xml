@@ -1,0 +1,8 @@
+<resources>
+    <string name="dtimer_name">Session name (optional)</string>
+    <string name="dtimer_invalid">Enter a positive duration with seconds from 0 to 59.</string>
+    <string name="dtimer_record">Focus records are saved on this computer.</string>
+    <string name="dtimer_break">Breaks do not count toward focus time.</string>
+    <string name="dtimer_end_break">End break</string>
+    <string name="dtimer_discard">Abandon this session? Your focus time will not be saved.</string>
+</resources>

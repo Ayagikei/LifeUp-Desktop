@@ -1,0 +1,8 @@
+<resources>
+    <string name="desk_seconds">%1$s 秒</string>
+    <string name="desk_color">名稱顏色</string>
+    <string name="desk_choose_color">選擇顏色</string>
+    <string name="desk_unknown_effect">手機未回傳完整的使用效果，使用前請在手機上確認。</string>
+    <string name="desk_selected">已選</string>
+    <string name="desk_note">備註</string>
+</resources>

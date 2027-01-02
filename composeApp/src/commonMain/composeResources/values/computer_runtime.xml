@@ -1,0 +1,7 @@
+<resources>
+    <string name="computer_runtime_message">LifeUp · Message</string>
+    <string name="computer_runtime_countdown">LifeUp · Countdown</string>
+    <string name="computer_runtime_close">Close</string>
+    <string name="computer_runtime_cancel">Cancel countdown</string>
+    <string name="computer_runtime_done">Time is up!</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="desk_share_done">Completed %1$d of %2$d</string>
+    <string name="desk_focus_without_phone">Start a session without a phone</string>
+</resources>
