@@ -183,7 +183,7 @@ private fun HistoryDates(value: HistorySearch, apply: (HistorySearch) -> Unit) {
 }
 
 @Composable
-private fun HistoryRow(task: Task, time: String?, busy: Boolean, catalog: RewardCatalog?, query: String, request: (HistoryCommand) -> Unit) {
+internal fun HistoryRow(task: Task, time: String?, busy: Boolean, catalog: RewardCatalog?, query: String, request: (HistoryCommand) -> Unit) {
     val colors = LocalAppPalette.current
     val (label, color, mark) = when (task.status) {
         1 -> Triple(Res.string.task_details_completed, colors.success, Mark.Check)
@@ -192,7 +192,8 @@ private fun HistoryRow(task: Task, time: String?, busy: Boolean, catalog: Reward
         else -> Triple(Res.string.common_unknown, colors.muted, Mark.History)
     }
     BoxWithConstraints {
-        val compact = maxWidth < 530.dp * LocalDensity.current.fontScale
+        // Reserve the status and two actions at their fixed sizes; only the text scales.
+        val compact = maxWidth < 150.dp + 120.dp * LocalDensity.current.fontScale
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(36.dp).background(color.copy(.1f), CircleShape), contentAlignment = Alignment.Center) {
@@ -219,8 +220,17 @@ private fun HistoryRow(task: Task, time: String?, busy: Boolean, catalog: Reward
             }
             if (task.id != null) {
                 val commands = HistoryCommand.entries.filter { it.available(task.status) }
-                if (!compact) DeskTextButton({ request(commands.first()) }, enabled = !busy) {
-                    Text(stringResource(commands.first().title))
+                if (!compact) {
+                    val action = commands.first()
+                    val mark = when (action) {
+                        HistoryCommand.COMPLETE -> Mark.Tasks
+                        HistoryCommand.UNDO -> Mark.Undo
+                        else -> Mark.Repeat
+                    }
+                    RowActionIcon(mark, stringResource(action.title),
+                        if (action == HistoryCommand.COMPLETE) colors.success else colors.accentInk, !busy) {
+                        request(action)
+                    }
                 }
                 MoreActions(!busy) { close ->
                     commands.drop(if (compact) 0 else 1).forEach { command ->

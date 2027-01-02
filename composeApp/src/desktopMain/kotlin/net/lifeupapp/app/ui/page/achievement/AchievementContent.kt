@@ -4,8 +4,8 @@ import net.lifeupapp.app.ui.theme.LocalAppPalette
 import net.lifeupapp.app.ui.component.HeaderAdd
 import net.lifeupapp.app.ui.component.HeaderRefresh
 import net.lifeupapp.app.ui.component.DeskTextButton
-import net.lifeupapp.app.ui.component.DeskButton
-import net.lifeupapp.app.ui.component.DeskTonal
+import net.lifeupapp.app.ui.component.Mark
+import net.lifeupapp.app.ui.component.RowActionIcon
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -190,10 +190,14 @@ internal fun AchievementRow(
                     color = if (item.status == 2) MaterialTheme.colors.success else LocalAppPalette.current.accentInk,
                     backgroundColor = MaterialTheme.colors.cardBorder)
             }
-            if (item.canClaim()) DeskButton({ onClaim(item) }, enabled = enabled) {
-                Text(stringResource(Res.string.desk_claim))
-            } else if (item.canComplete(mode)) DeskTonal({ onComplete(item) }, enabled = enabled) {
-                Text(stringResource(Res.string.desk_manual))
+            if (item.canClaim()) {
+                RowActionIcon(Mark.Gift, stringResource(Res.string.desk_claim), LocalAppPalette.current.accentInk, enabled) {
+                    onClaim(item)
+                }
+            } else if (item.canComplete(mode)) {
+                RowActionIcon(Mark.Trophy, stringResource(Res.string.desk_manual), LocalAppPalette.current.reward, enabled) {
+                    onComplete(item)
+                }
             }
         }
     }

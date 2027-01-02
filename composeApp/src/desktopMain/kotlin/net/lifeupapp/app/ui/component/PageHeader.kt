@@ -2,6 +2,7 @@ package net.lifeupapp.app.ui.component
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.TooltipArea
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.ProvideTextStyle
@@ -10,6 +11,7 @@ import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.dp
 import net.lifeupapp.app.ui.theme.AppDimens
@@ -81,16 +83,32 @@ internal fun HeaderRefresh(label: String, onClick: () -> Unit, enabled: Boolean 
     HeaderIcon(Mark.Refresh, label, enabled, onClick)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun HeaderIcon(mark: Mark, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    ActionTooltip(label) {
+        DeskIconButton(onClick, enabled = enabled) { Glyph(mark, label) }
+    }
+}
+
+@Composable
+internal fun RowActionIcon(mark: Mark, label: String, tone: Color, enabled: Boolean, onClick: () -> Unit) {
+    val ink = if (enabled) tone else LocalAppPalette.current.muted
+    ActionTooltip(label) {
+        val background = ink.copy(alpha = if (enabled) .12f else .05f)
+        DeskIconButton(onClick, Modifier.background(background, MaterialTheme.shapes.small), enabled) {
+            Glyph(mark, label, tint = if (enabled) ink else ink.copy(.6f), weight = 2.1f)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ActionTooltip(label: String, content: @Composable () -> Unit) {
     val colors = LocalAppPalette.current
     TooltipArea(tooltip = {
         Surface(shape = MaterialTheme.shapes.small, color = colors.ink, contentColor = colors.page) {
             Text(label, Modifier.padding(horizontal = AppDimens.space12, vertical = AppDimens.space4),
                 style = MaterialTheme.typography.caption)
         }
-    }) {
-        DeskIconButton(onClick, enabled = enabled) { Glyph(mark, label) }
-    }
+    }, content = content)
 }

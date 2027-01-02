@@ -115,7 +115,10 @@ fun PomodoroScreen(modifier: Modifier = Modifier) {
                 { store.loadRecords(append = true) }, moreLabel = stringResource(Res.string.tmx_more),
             ) {
                 items(store.page.records) { record ->
-                    RecordCard(record, store) { edit(record) }
+                    val taskName = record.taskId?.let { id -> store.tasks.find { it.id == id }?.name }
+                    RecordCard(record, taskName, !store.sending && !store.loading, edit = { edit(record) }) { id ->
+                        store.send("edit_pomodoro", listOf("edit_item_id" to id.toString(), "delete" to "true"))
+                    }
                 }
                 if (store.pageError != null || store.page.records.isEmpty()) item {
                     when {

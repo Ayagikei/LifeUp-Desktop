@@ -1,11 +1,16 @@
 package net.lifeupapp.app.ui.page.pomodoro
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import lifeupdesktop.composeapp.generated.resources.*
@@ -16,6 +21,7 @@ import net.lifeupapp.app.ui.theme.AppDimens
 import net.lifeupapp.app.ui.theme.LocalAppPalette
 import net.lifeupapp.app.ui.theme.cardBorder
 import net.lifeupapp.app.ui.theme.unimportantText
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import java.time.DateTimeException
 import java.time.Instant
@@ -50,7 +56,9 @@ private fun recordRange(startTime: Long?, endTime: Long?): String {
 }
 
 @Composable
-internal fun RecordCard(record: PomodoroRecord, store: PomodoroStore, edit: () -> Unit) {
+internal fun RecordCard(
+    record: PomodoroRecord, taskName: String?, enabled: Boolean, edit: () -> Unit, delete: (Long) -> Unit,
+) {
     var confirm by remember(record) { mutableStateOf(false) }
     val id = record.id?.takeIf { it > 0 }
     AppCard {
@@ -67,17 +75,13 @@ internal fun RecordCard(record: PomodoroRecord, store: PomodoroStore, edit: () -
                 val range = record.range()
                 if (range.isNotEmpty()) Text(range, style = MaterialTheme.typography.caption, color = MaterialTheme.colors.unimportantText)
                 record.taskId?.let { taskId ->
-                    LinkedTaskName(store.tasks.find { it.id == taskId }?.name ?: "#$taskId")
-                }
-                if (record.reward > 0) {
-                    RewardPill(stringResource(Res.string.tmx_paid, record.reward.toString().removeSuffix(".0")),
-                        LocalAppPalette.current.accentInk)
+                    LinkedTaskName(taskName ?: "#$taskId")
                 }
             }
+            if (record.reward > 0) TomatoReward(record.reward)
             if (id != null) {
-                net.lifeupapp.app.ui.component.EditActions(stringResource(Res.string.tmx_edit),
-                    stringResource(Res.string.pomodoro_delete), edit, { confirm = true }, !store.sending && !store.loading)
-
+                EditActions(stringResource(Res.string.tmx_edit), stringResource(Res.string.pomodoro_delete),
+                    edit, { confirm = true }, enabled)
             }
         }
     }
@@ -85,8 +89,27 @@ internal fun RecordCard(record: PomodoroRecord, store: PomodoroStore, edit: () -
         stringResource(Res.string.pomodoro_delete), record.range() + "\n" + stringResource(Res.string.tmx_delete),
         onDismiss = { confirm = false }, onConfirm = {
             confirm = false
-            store.send("edit_pomodoro", listOf("edit_item_id" to id.toString(), "delete" to "true"))
+            delete(id)
         })
+}
+
+@Composable
+private fun TomatoReward(reward: Double) {
+    val amount = reward.toString().removeSuffix(".0")
+    val description = stringResource(Res.string.tmx_paid, amount)
+    val tomato = painterResource(Res.drawable.ic_tomato)
+    Row(
+        Modifier.padding(horizontal = AppDimens.space8).clearAndSetSemantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppDimens.space4),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
+            repeat(reward.toInt().coerceIn(1, 3)) {
+                Image(tomato, null, Modifier.size(24.dp).background(LocalAppPalette.current.page, CircleShape))
+            }
+        }
+        Text("+$amount", style = MaterialTheme.typography.subtitle1, color = LocalAppPalette.current.ink)
+    }
 }
 
 // A newly entered end time must be reproducible with the minute picker on retry.

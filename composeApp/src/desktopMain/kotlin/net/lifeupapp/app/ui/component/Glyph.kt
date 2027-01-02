@@ -36,6 +36,7 @@ enum class Mark(val data: String) {
     Plus("M5 12H19 M12 5V19"),
     Minus("M5 12H19"),
     Check("M4 12L9 17L20 6"),
+    Undo("M9 4L3 10L9 16 M3 10H14Q21 10 21 17V20"),
     Next("M9 6L15 12L9 18"),
     Down("M6 9L12 15L18 9"),
     Up("M6 15L12 9L18 15"),

@@ -10,10 +10,9 @@ import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
-import net.lifeupapp.app.ui.page.pomodoro.DesktopTimer
-import net.lifeupapp.app.ui.page.pomodoro.DesktopTimerPanel
-import net.lifeupapp.app.ui.page.pomodoro.TimerMode
-import net.lifeupapp.app.ui.page.pomodoro.TimerModes
+import net.lifeupapp.app.ui.page.history.HistoryRow
+import net.lifeupapp.app.ui.page.history.HistoryCommand
+import net.lifeupapp.app.ui.page.pomodoro.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asComposeCanvas
@@ -55,6 +54,7 @@ import net.lifeupapp.app.ui.page.config.PairingIntro
 import androidx.compose.foundation.background
 import androidx.compose.material.MaterialTheme
 import net.lifeupapp.app.ui.theme.ThemeStyle
+import net.lifeupapp.app.ui.theme.LocalAppPalette
 import net.lifeupapp.app.datasource.data.*
 import net.lifeupapp.app.datasource.PhoneRejection
 import androidx.compose.material.Surface as Panel
@@ -688,6 +688,72 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         snapshot("feeling-share")
     }
 
+    suspend fun checkRecordRows() {
+        val first = Task.builder { setId(12); setStatus(1); setName(sample("午间散步", "Lunchtime walk")) }
+        val second = first.copy(id = 13L, status = 2, name = sample("阅读二十页", "Read twenty pages"))
+        val actions = mutableListOf<HistoryCommand>()
+        val start = 1_798_848_000_000L
+        val directory = java.nio.file.Files.createTempDirectory("desktop-row-check")
+        try {
+            val file = FocusFile(directory.resolve("focus.json"))
+            val local = LocalFocusRecord(start, start + 1500000, 1500000)
+            file.write(FocusJournal(entries = listOf(FocusEntry(local), FocusEntry(local.copy(endTime = start + 20000, duration = 20000)))))
+            val store = DesktopFocusStore(this, { null }, file)
+            kotlinx.coroutines.withTimeout(6000) { while (store.journal == null) delay(10) }
+            for (theme in listOf("light", "dark", "narrow")) {
+                val dark = theme != "light"
+                val narrow = theme == "narrow"
+                scene.setContent {
+                    AppTheme(useDarkTheme = dark) {
+                        val width = if (narrow) 372.dp else 600.dp
+                        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                            androidx.compose.ui.unit.Density(1f, if (narrow) 1.2f else 1f)) {
+                            Column(Modifier.width(width).fillMaxHeight().background(LocalAppPalette.current.desk).padding(12.dp)) {
+                                listOf(first, second).forEachIndexed { i, task ->
+                                    AppCard(group = CardGroup(i == 0, i == 1, 66.dp),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
+                                        HistoryRow(task, if (i == 0) "12:30" else "10:00", false, null, "") { actions += it }
+                                    }
+                                }
+                                listOf(1.0, 2.5, 12.0, 0.0).forEachIndexed { i, reward ->
+                                    Spacer(Modifier.height(10.dp))
+                                    val duration = (i + 1) * 1500000L
+                                    RecordCard(PomodoroRecord(i + 1L, start, start + duration, duration, reward),
+                                        null, true, {}, {})
+                                }
+                            }
+                        }
+                    }
+                }
+                frame()
+                snapshot("row-rewards-$theme")
+                check(listOf("+1", "+2.5", "+12").all { it in visibleLabels() })
+                check("+0" !in visibleLabels())
+                check(getString(Res.string.tmx_paid, "2.5") in descriptions())
+                check(getString(Res.string.history_undo) in descriptions())
+                check(getString(Res.string.taskx_complete) in descriptions())
+                actions.clear()
+                click(getString(Res.string.history_undo))
+                click(getString(Res.string.taskx_complete))
+                check(actions == listOf(HistoryCommand.UNDO, HistoryCommand.COMPLETE))
+                if (narrow) continue
+                scene.setContent {
+                    AppTheme(useDarkTheme = dark) {
+                        Column(Modifier.fillMaxSize().background(LocalAppPalette.current.desk)) {
+                            DesktopFocus(store, emptyList(), false, false, true) {}
+                        }
+                    }
+                }
+                frame()
+                snapshot("row-local-$theme")
+                check(getString(Res.string.desk_focus_short) in labels())
+                check(getString(Res.string.desk_focus_stored) !in labels())
+            }
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
     suspend fun checkTaskAndAchievementDetails() {
         val skill = Skill.builder {
             setId(72); setType(1); setName(sample("力量", "Strength")); setLevel(6); setExp(940)
@@ -890,6 +956,8 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         frame()
         check(visibleLabels().filter { it.endsWith("%") } == listOf("60%"))
         snapshot("achievements")
+        check(getString(Res.string.desk_manual) in descriptions())
+        check(getString(Res.string.desk_claim) in descriptions())
         click(getString(Res.string.desk_manual))
         click(getString(Res.string.desk_claim))
         check(marked && claimed)
@@ -902,6 +970,7 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         }
         frame()
         check(getString(Res.string.desk_manual) !in visibleLabels() && getString(Res.string.desk_claim) !in visibleLabels())
+        check(getString(Res.string.desk_manual) !in descriptions() && getString(Res.string.desk_claim) !in descriptions())
         snapshot("achievement")
     }
 
@@ -913,6 +982,7 @@ internal suspend fun componentChecks() = withContext(Dispatchers.Main) {
         checkQuantity()
         checkShopCards()
         checkExportSettingsAndPreviews()
+        checkRecordRows()
         checkTaskAndAchievementDetails()
     } finally {
         host.close()

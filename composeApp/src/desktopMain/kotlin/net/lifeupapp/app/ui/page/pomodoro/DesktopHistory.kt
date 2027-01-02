@@ -58,7 +58,7 @@ private fun DesktopHistory(
             }
         }
         item {
-            Text(stringResource(Res.string.desk_focus_heading), Modifier.padding(top = 8.dp),
+            Text(stringResource(Res.string.desk_focus_heading), Modifier.padding(top = 8.dp), color = palette.ink,
                 style = MaterialTheme.typography.h6)
             if (data.entries.isEmpty()) Text(stringResource(Res.string.desk_focus_empty),
                 Modifier.padding(top = 10.dp), color = palette.muted)
@@ -102,8 +102,7 @@ private fun FocusEntryCard(store: DesktopFocusStore, entry: FocusEntry, connecte
             when {
                 entry.taskUnverified -> MetaChip(stringResource(Res.string.focus_existing))
                 entry.synced -> MetaChip(stringResource(Res.string.desk_focus_synced), palette.success)
-                !valid || !connected -> MetaChip(stringResource(Res.string.desk_focus_stored))
-                else -> DeskOutline({
+                valid && connected -> DeskOutline({
                     if (record.taskId == null) store.send(entry.id) else confirm = true
                 }, enabled = !sending) {
                     Text(stringResource(if (sending) Res.string.desk_focus_busy else Res.string.desk_focus_upload))
@@ -184,7 +183,7 @@ internal fun LocalRecordForm(store: DesktopFocusStore, tasks: List<PickerOption>
                 }
             }
             AppCard(contentPadding = PaddingValues(20.dp)) {
-                DeskField(name, { name = it }, singleLine = true, label = { Text(stringResource(Res.string.desk_focus_name)) })
+                DeskField(name, { name = it }, singleLine = true, label = { Text(stringResource(Res.string.dtimer_name)) })
                 if (tasks.isNotEmpty()) {
                     Text(stringResource(Res.string.tmx_task), Modifier.padding(top = 16.dp, bottom = 6.dp))
                     NamePicker(tasks, task, { task = it })
@@ -199,7 +198,7 @@ internal fun LocalRecordForm(store: DesktopFocusStore, tasks: List<PickerOption>
                             name.trim().ifBlank { taskName }, taskName))
                         close()
                     }
-                }, Modifier.weight(1f), enabled = duration != null) { Text(stringResource(Res.string.desk_focus_local_save)) }
+                }, Modifier.weight(1f), enabled = duration != null) { Text(stringResource(Res.string.tmx_save)) }
             }
         }
     }
